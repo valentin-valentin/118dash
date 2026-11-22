@@ -136,12 +136,8 @@ const historyColumns = [
     { key: 'record', label: 'Conversation' },
 ]
 
-// Un clic sur une ligne ouvre la fenêtre de l'appel, sans lancer le son (seuls les boutons ▶ l'écoutent).
-// Ligne sélectionnée = le dernier appel ouvert, pour retrouver où on en est dans la liste après la fenêtre.
-const lastOpenedId = ref(null)
-const selectedRowClass = (row) => (row.id === lastOpenedId.value ? 'bg-gray-50 shadow-[inset_2px_0_0_var(--color-gray-900)]' : '')
+// Un clic sur une ligne ouvre la fenêtre de l'appel, sans lancer le son (seuls les boutons ▶ l'écoutent) ; la ligne ne reste pas marquée
 function openRow(row) {
-    lastOpenedId.value = row.id
     reviewId.value = row.id
 }
 
@@ -295,7 +291,6 @@ onUnmounted(() => audio?.pause())
                         :rows="data?.items ?? []"
                         :loading="!data && !error"
                         empty-message="Aucun appel à vérifier sur la période"
-                        :row-class="selectedRowClass"
                         :row-click="openRow"
                     >
                         <template #at="{ row }"><span class="text-sm whitespace-nowrap text-gray-700 tabular-nums">{{ when(row.at) }}</span></template>

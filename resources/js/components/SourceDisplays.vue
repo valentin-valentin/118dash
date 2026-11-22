@@ -1,7 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 /**
  * Affichages des numéros par source (dashboard complet, sous le tableau jour par jour) : mois choisi et filtre Sources,
@@ -26,17 +25,6 @@ const MODES = {
 }
 // (intitulés courts : le tableau tient dans la largeur du dashboard complet, à côté du menu)
 const COLUMNS = ['Source', 'Mode', 'Affichages', 'Visiteurs', 'Robots', 'Appels', 'Appels / 100 aff.', 'Service fermé', 'Sans numéro']
-// Définitions, dans l'infobulle de l'en-tête (intitulé souligné en pointillé, comme « Qualité audio »)
-const HINTS = {
-    Mode: "D'où viennent la plupart des demandes : navigateur du visiteur, serveur du site avec l'IP du visiteur, ou serveur du site.",
-    Affichages: "Demandes de numéro d'un site servies par un numéro.",
-    Visiteurs: "Adresses IP différentes, quand l'IP est celle du visiteur.",
-    Robots: "Moteurs de recherche, contrôle des annonces Google, robots d'IA : comptés à part. Vus seulement quand la source demande depuis le navigateur du visiteur.",
-    Appels: 'Appels de 10 s et plus.',
-    'Appels / 100 aff.': 'Appels de 10 s et plus pour 100 affichages service ouvert.',
-    'Service fermé': "Affichages hors des horaires d'ouverture.",
-    'Sans numéro': 'Demandes sans numéro libre.',
-}
 
 const formatNumber = (v) => (v == null ? '-' : new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(v).replace(/,/g, ' '))
 const formatRate = (v) => (v == null ? '-' : String(v).replace('.', ','))
@@ -47,7 +35,6 @@ const variationClass = (v) => (v >= 0 ? 'text-green-600' : 'text-red-600')
 // ─── Une source jour par jour ─────────────────────────────────────────────────
 const DAY_COLUMNS = ['Date', 'Affichages', 'Visiteurs', 'Robots', 'Appels', 'Appels / 100 aff.', 'Service fermé', 'Sans numéro']
 const openId = ref(null)
-const lastOpenedId = ref(null)
 const days = ref(null)
 const daysError = ref(null)
 const open = computed({
@@ -56,7 +43,6 @@ const open = computed({
 })
 const openRow = computed(() => (props.data?.rows ?? []).find((r) => r.source_id === openId.value) ?? null)
 function openSource(row) {
-    lastOpenedId.value = row.source_id
     openId.value = row.source_id
 }
 // Réponses dans le désordre (sources ouvertes vite l'une après l'autre) : seule la dernière est affichée
@@ -97,13 +83,7 @@ const monthLabel = computed(() => {
                                 class="px-1.5 py-1.5 text-xs font-medium tracking-wide text-gray-400 uppercase"
                                 :class="i < 2 ? 'text-left' : 'text-right'"
                             >
-                                <Tooltip v-if="HINTS[label]">
-                                    <TooltipTrigger as-child>
-                                        <span class="cursor-help underline decoration-dotted underline-offset-2">{{ label }}</span>
-                                    </TooltipTrigger>
-                                    <TooltipContent class="max-w-xs text-left tracking-normal normal-case">{{ HINTS[label] }}</TooltipContent>
-                                </Tooltip>
-                                <template v-else>{{ label }}</template>
+                                {{ label }}
                             </th>
                         </tr>
                     </thead>
@@ -148,7 +128,6 @@ const monthLabel = computed(() => {
                             v-for="row in data?.rows || []"
                             :key="row.source_id"
                             class="cursor-pointer border-b border-gray-50 hover:bg-gray-100/80"
-                            :class="row.source_id === lastOpenedId && 'bg-gray-50 shadow-[inset_2px_0_0_var(--color-gray-900)]'"
                             @click="openSource(row)"
                         >
                             <td class="px-1.5 py-1.5 font-medium text-gray-900">{{ row.name }}</td>
@@ -196,6 +175,8 @@ const monthLabel = computed(() => {
                 </table>
             </div>
         </div>
+        <!-- Seuls faits qui ne se devinent pas en lisant le tableau -->
+        <p class="mt-2 text-xs text-gray-400">« - » en visiteurs ou robots : la source demande le numéro depuis son serveur. Appels / 100 aff. : sur les affichages service ouvert.</p>
 
         <!-- Une source jour par jour : mêmes colonnes que sa ligne (sans le mode), chaque jour comparé à J-7 -->
         <Dialog v-model:open="open">
@@ -216,13 +197,7 @@ const monthLabel = computed(() => {
                                     class="px-1.5 py-1.5 text-xs font-medium tracking-wide text-gray-400 uppercase"
                                     :class="i ? 'text-right' : 'text-left'"
                                 >
-                                    <Tooltip v-if="HINTS[label]">
-                                        <TooltipTrigger as-child>
-                                            <span class="cursor-help underline decoration-dotted underline-offset-2">{{ label }}</span>
-                                        </TooltipTrigger>
-                                        <TooltipContent class="max-w-xs text-left tracking-normal normal-case">{{ HINTS[label] }}</TooltipContent>
-                                    </Tooltip>
-                                    <template v-else>{{ label }}</template>
+                                    {{ label }}
                                 </th>
                             </tr>
                         </thead>

@@ -229,7 +229,6 @@ const columns = [
     { key: 'brand', label: 'Marque', class: 'align-top py-2' },
     { key: 'aliases', label: 'Autres noms', class: 'align-top py-2' },
 ]
-const rowClass = (row) => (row.key === lastOpenedKey.value ? 'bg-gray-50 shadow-[inset_2px_0_0_var(--color-gray-900)]' : '')
 
 // ─── Lecteur : le même que la page d'une demande (repère du nom, retour au nom) ─────
 const audio = typeof Audio !== 'undefined' ? new Audio() : null
@@ -303,7 +302,6 @@ onUnmounted(() => audio?.pause())
 
 // ─── Fenêtre d'une demande ──────────────────────────────────────────────────────
 const openKey = ref(null)
-const lastOpenedKey = ref(null)
 const detail = ref(null)
 const detailError = ref(null)
 const modalOpen = computed({
@@ -313,7 +311,6 @@ const modalOpen = computed({
 const current = computed(() => rows.value.find((r) => r.key === openKey.value) ?? null)
 const cs = computed(() => (current.value ? state[current.value.key] : null))
 function openRow(row) {
-    lastOpenedKey.value = row.key
     openKey.value = row.key
 }
 watch(openKey, async (key) => {
@@ -421,7 +418,7 @@ const googleUrl = computed(() => `https://www.google.com/search?q=${encodeURICom
                 </div>
 
                 <div class="rounded-lg border border-gray-100 bg-white">
-                    <DataTable :columns="columns" :rows="rows" :loading="loading" empty-message="Aucune marque à traiter" :row-class="rowClass">
+                    <DataTable :columns="columns" :rows="rows" :loading="loading" empty-message="Aucune marque à traiter">
                         <template #header-check>
                             <Checkbox :model-value="allChecked" :disabled="!open.length" aria-label="Tout cocher" @update:model-value="checkAll" />
                         </template>
