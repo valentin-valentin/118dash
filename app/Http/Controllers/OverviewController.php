@@ -115,11 +115,17 @@ class OverviewController extends Controller
             ->selectRaw('source_id, COUNT(*) AS n')->groupBy('source_id')->pluck('n', 'source_id');
         $curCalls = $calls($start, $last);
         $prevCalls = $calls($prevStart, $prevLast);
+        // Appels pour 100 affichages : appels de la même période que les affichages (depuis la première demande
+        // enregistrée quand le mois a commencé avant), pas du mois entier, pour 100 affichages service ouvert (un numéro
+        // affiché service fermé ne peut pas donner d'appel pris)
+        $startAt = $this->displaysStartAt();
+        $ratioFrom = $startAt && $startAt->greaterThan($start) ? $startAt : $start;
+        $ratioCalls = $startAt && $ratioFrom->lessThanOrEqualTo($last) ? $calls($ratioFrom, $last) : collect();
         $names = DB::table('sources')->pluck('name', 'id');
 
         $ids = collect($cur['by'])->keys()->merge($curCalls->keys())->unique();
         $variation = fn ($a, $b) => $a !== null && $b ? round(($a - $b) / $b * 100, 1) : null;
-        $rows = $ids->map(function ($id) use ($cur, $prev, $month, $curCalls, $prevCalls, $names, $variation) {
+        $rows = $ids->map(function ($id) use ($cur, $prev, $month, $curCalls, $prevCalls, $ratioCalls, $names, $variation) {
             $d = $cur['by'][$id] ?? null;
             $p = $prev['by'][$id] ?? null;
             $m = $month[$id] ?? null;
@@ -142,7 +148,8 @@ class OverviewController extends Controller
                 'calls' => $calls,
                 'prev_calls' => $prevCallsN,
                 'calls_var' => $variation($calls, $prevCallsN),
-                'calls_per_100' => $displays ? round($calls / $displays * 100, 1) : null,
+                'calls_per_100' => $displays && $displays > (int) ($d->displays_closed ?? 0) ? round((int) ($ratioCalls[$id] ?? 0) / ($displays - (int) $d->displays_closed) * 100, 1) : null,
+                'ratio_calls' => (int) ($ratioCalls[$id] ?? 0),
                 'displays_closed' => $d ? (int) $d->displays_closed : null,
                 'no_number' => $d ? (int) $d->no_number : null,
                 'requests' => $d ? (int) $d->requests : null,
@@ -160,7 +167,8 @@ class OverviewController extends Controller
         ];
         $total['displays_var'] = $variation($total['displays'], $total['prev_displays']);
         $total['calls_var'] = $variation($total['calls'], $total['prev_calls']);
-        $total['calls_per_100'] = $total['displays'] ? round($total['calls'] / $total['displays'] * 100, 1) : null;
+        $openDisplays = ($total['displays'] ?? 0) - ($total['displays_closed'] ?? 0);
+        $total['calls_per_100'] = $openDisplays > 0 ? round($rows->sum('ratio_calls') / $openDisplays * 100, 1) : null;
 
         return response()->json(['rows' => $rows, 'total' => $total]);
     }
@@ -182,6 +190,7 @@ class OverviewController extends Controller
         $variation = fn ($a, $b) => $a !== null && $b ? round(($a - $b) / $b * 100, 1) : null;
         $mode = $this->mode(DB::table('number_display_stats')->where('period', 'month')->where('period_start', $start->toDateString())
             ->where('source_id', $source)->first());
+        $startAt = $this->displaysStartAt();
 
         $items = [];
         for ($day = $start->copy(); $day->lessThanOrEqualTo($last); $day->addDay()) {
@@ -207,7 +216,10 @@ class OverviewController extends Controller
                 'calls' => $n,
                 'prev_calls' => $prevN,
                 'calls_var' => $variation($n, $prevN),
-                'calls_per_100' => $displays ? round($n / $displays * 100, 1) : null,
+                // (appels de la même période que les affichages — le premier jour, depuis la première demande enregistrée —
+                // pour 100 affichages service ouvert)
+                'calls_per_100' => $displays && $displays > (int) ($d->displays_closed ?? 0)
+                    ? round(($startAt && $startAt->greaterThan($day->copy()->startOfDay()) ? $calls($startAt, $to) : $n) / ($displays - (int) $d->displays_closed) * 100, 1) : null,
                 'displays_closed' => $d ? (int) $d->displays_closed : null,
                 'no_number' => $d ? (int) $d->no_number : null,
                 'requests' => $d ? (int) $d->requests : null,
@@ -241,6 +253,22 @@ class OverviewController extends Controller
      * it, see displaysBySource); null if nothing is recorded yet or the tables are not there (téléphonie not deployed yet:
      * "-", never an error).
      */
+    /** Moment of the first request recorded (Paris time), else the start of the first day recorded (rows purged). */
+    private function displaysStartAt(): ?Carbon
+    {
+        static $at = false;
+        if ($at === false) {
+            try {
+                $first = DB::table('number_displays')->min('at');
+            } catch (\Throwable $e) {
+                $first = null;
+            }
+            $at = $first ? Carbon::parse($first, 'UTC')->setTimezone(self::TZ) : $this->displaysStart();
+        }
+
+        return $at;
+    }
+
     private function displaysStart(): ?Carbon
     {
         static $start = false;

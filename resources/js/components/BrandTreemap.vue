@@ -177,6 +177,10 @@ const chartOptions = computed(() => ({
     legend: {
         show: false,
     },
+    // Pas de marge en haut : le titre est au-dessus de la boîte (avant, il était dedans et recouvrait cette marge)
+    grid: {
+        padding: { top: -30, right: 0, bottom: -10, left: 0 },
+    },
 }))
 
 const series = computed(() => {
@@ -243,13 +247,13 @@ const series = computed(() => {
 </style>
 
 <template>
-    <div class="rounded-lg border border-gray-200 bg-white p-6 treemap-hover">
-        <h3 class="-mb-3 text-lg font-semibold text-gray-900">
-            Répartition par marques
-            <span v-if="totalCount > 0" class="text-sm font-normal text-gray-500">
-                ({{ totalCount }} marques)
-            </span>
-        </h3>
+    <!-- Titre de bloc au-dessus de la boîte, comme les tableaux du dashboard ; le nombre de marques en gris -->
+    <section>
+    <h2 class="mb-2 text-sm font-semibold text-gray-900">
+        Répartition par marque
+        <span v-if="totalCount > 0" class="ml-1 font-normal tabular-nums text-gray-400">{{ totalCount.toLocaleString('fr-FR') }}</span>
+    </h2>
+    <div class="rounded-lg border border-gray-200 bg-white p-4 treemap-hover">
 
         <div v-if="loading" class="flex h-[500px] items-center justify-center">
             <div class="text-gray-500">Chargement...</div>
@@ -268,4 +272,5 @@ const series = computed(() => {
             />
         </div>
     </div>
+    </section>
 </template>

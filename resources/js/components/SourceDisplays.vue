@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 /**
  * Affichages des numéros par source (dashboard complet, sous le tableau jour par jour) : mois choisi et filtre Sources,
@@ -25,6 +26,17 @@ const MODES = {
 }
 // (intitulés courts : le tableau tient dans la largeur du dashboard complet, à côté du menu)
 const COLUMNS = ['Source', 'Mode', 'Affichages', 'Visiteurs', 'Robots', 'Appels', 'Appels / 100 aff.', 'Service fermé', 'Sans numéro']
+// Définitions, dans l'infobulle de l'en-tête (intitulé souligné en pointillé, comme « Qualité audio »)
+const HINTS = {
+    Mode: "D'où viennent la plupart des demandes : navigateur du visiteur, serveur du site avec l'IP du visiteur, ou serveur du site.",
+    Affichages: "Demandes de numéro d'un site servies par un numéro.",
+    Visiteurs: "Adresses IP différentes, quand l'IP est celle du visiteur.",
+    Robots: "Moteurs de recherche, contrôle des annonces Google, robots d'IA : comptés à part. Vus seulement quand la source demande depuis le navigateur du visiteur.",
+    Appels: 'Appels de 10 s et plus.',
+    'Appels / 100 aff.': 'Appels de 10 s et plus pour 100 affichages service ouvert.',
+    'Service fermé': "Affichages hors des horaires d'ouverture.",
+    'Sans numéro': 'Demandes sans numéro libre.',
+}
 
 const formatNumber = (v) => (v == null ? '-' : new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(v).replace(/,/g, ' '))
 const formatRate = (v) => (v == null ? '-' : String(v).replace('.', ','))
@@ -73,13 +85,7 @@ const monthLabel = computed(() => {
 
 <template>
     <section>
-        <h2 class="mb-1 text-sm font-semibold text-gray-900">Affichages des numéros, par source</h2>
-        <p class="mb-2 text-sm text-gray-500">
-            Un affichage : une demande de numéro d'un site, servie par un numéro. Mois et sources choisis, comparés au mois précédent à jour égal. Visiteurs : adresses IP
-            différentes, quand l'IP est celle du visiteur. Robots (moteurs de recherche, contrôle des annonces Google, robots d'IA) : à part, hors des affichages ; on ne
-            les voit que si la source demande depuis le navigateur du visiteur, « - » si elle demande depuis son serveur. Service fermé : affiché hors des horaires
-            d'ouverture.
-        </p>
+        <h2 class="mb-2 text-sm font-semibold text-gray-900">Affichages des numéros, par source</h2>
         <div class="overflow-hidden rounded-lg border border-gray-200 bg-white">
             <div class="overflow-x-auto">
                 <table class="w-full text-sm whitespace-nowrap">
@@ -91,7 +97,13 @@ const monthLabel = computed(() => {
                                 class="px-1.5 py-1.5 text-xs font-medium tracking-wide text-gray-400 uppercase"
                                 :class="i < 2 ? 'text-left' : 'text-right'"
                             >
-                                {{ label }}
+                                <Tooltip v-if="HINTS[label]">
+                                    <TooltipTrigger as-child>
+                                        <span class="cursor-help underline decoration-dotted underline-offset-2">{{ label }}</span>
+                                    </TooltipTrigger>
+                                    <TooltipContent class="max-w-xs text-left tracking-normal normal-case">{{ HINTS[label] }}</TooltipContent>
+                                </Tooltip>
+                                <template v-else>{{ label }}</template>
                             </th>
                         </tr>
                     </thead>
@@ -190,7 +202,7 @@ const monthLabel = computed(() => {
             <DialogContent class="max-h-[calc(100vh-6rem)] overflow-y-auto sm:max-w-5xl">
                 <DialogHeader>
                     <DialogTitle>{{ openRow?.name ?? days?.source?.name ?? 'Source' }}</DialogTitle>
-                    <DialogDescription>Jour par jour, {{ monthLabel }}. Appels de 10 s et plus ; chaque jour comparé au même jour de la semaine précédente.</DialogDescription>
+                    <DialogDescription>Jour par jour, {{ monthLabel }}</DialogDescription>
                 </DialogHeader>
 
                 <p v-if="daysError" class="rounded-md bg-red-50 p-3 text-sm text-red-700">Chargement impossible : {{ daysError }}</p>
@@ -204,7 +216,13 @@ const monthLabel = computed(() => {
                                     class="px-1.5 py-1.5 text-xs font-medium tracking-wide text-gray-400 uppercase"
                                     :class="i ? 'text-right' : 'text-left'"
                                 >
-                                    {{ label }}
+                                    <Tooltip v-if="HINTS[label]">
+                                        <TooltipTrigger as-child>
+                                            <span class="cursor-help underline decoration-dotted underline-offset-2">{{ label }}</span>
+                                        </TooltipTrigger>
+                                        <TooltipContent class="max-w-xs text-left tracking-normal normal-case">{{ HINTS[label] }}</TooltipContent>
+                                    </Tooltip>
+                                    <template v-else>{{ label }}</template>
                                 </th>
                             </tr>
                         </thead>

@@ -733,278 +733,281 @@ onMounted(() => {
             </FilterBar>
 
             <!-- Tableau jour par jour -->
-            <div class="rounded-lg border border-gray-200 bg-white overflow-hidden">
-                <div class="overflow-x-auto">
-                    <!-- Valeurs et comparaisons sur une ligne : le tableau garde sa hauteur quand on ajoute des colonnes ; seuls les
-                         en-têtes passent sur deux lignes s'il manque de la place ; cellules px-1.5
-                         (comme DataTable) pour que les colonnes optionnelles tiennent -->
-                    <table class="w-full text-sm whitespace-nowrap">
-                        <thead>
-                            <tr class="border-b border-gray-200">
-                                <th
-                                    v-for="col in columns"
-                                    :key="col.key"
-                                    class="px-1.5 py-1.5 align-bottom text-xs font-medium uppercase tracking-wide whitespace-normal text-gray-400"
-                                    :class="[col.headerClass || 'text-left', col.sortable && 'cursor-pointer select-none hover:text-gray-700']"
-                                    @click="col.sortable && toggleSort(col.key)"
-                                >
-                                    <Tooltip v-if="col.scale">
-                                        <TooltipTrigger as-child>
-                                            <span class="cursor-help underline decoration-dotted underline-offset-2" @click.stop>{{ col.label }}</span>
-                                        </TooltipTrigger>
-                                        <TooltipContent class="max-w-xs text-left normal-case tracking-normal">
-                                            <p v-for="line in SCALE_LINES" :key="line" class="leading-relaxed">{{ line }}</p>
-                                        </TooltipContent>
-                                    </Tooltip>
-                                    <template v-else>{{ col.label }}</template>
-                                    <template v-if="col.sortable">
-                                        <span v-if="sortKey === col.key && sortDir === 'asc'">↑</span>
-                                        <span v-else-if="sortKey === col.key && sortDir === 'desc'">↓</span>
-                                        <span v-else class="opacity-20">⇅</span>
-                                    </template>
-                                </th>
-                            </tr>
-                        </thead>
-
-                        <tbody>
-                            <!-- Total en haut -->
-                            <tr v-if="daily.data?.totals" class="border-t border-b border-gray-200 bg-gray-50">
-                                <td class="px-1.5 py-2 text-left font-bold text-gray-900">Total</td>
-                                <td class="px-1.5 py-2 text-right text-sm">
-                                    <div class="text-gray-900 font-semibold">{{ formatNumber(daily.data.totals.calls) }}</div>
-                                    <div v-if="daily.data.totals.prev_calls !== null" class="text-xs text-gray-500">
-                                        {{ formatNumber(daily.data.totals.prev_calls) }}
-                                        <span v-if="daily.data.totals.calls_var !== null" :class="daily.data.totals.calls_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                            ({{ daily.data.totals.calls_var >= 0 ? '+' : '' }}{{ daily.data.totals.calls_var }}%)
-                                        </span>
-                                    </div>
-                                </td>
-                                <td v-if="filters.with_rejected" class="px-1.5 py-2 text-right text-sm">
-                                    <div class="text-gray-900 font-semibold">{{ formatNumber(daily.data.totals.rejected_calls) }}</div>
-                                    <div v-if="rejectedPercent(daily.data.totals.calls, daily.data.totals.rejected_calls) !== null" class="text-xs text-gray-500">
-                                        soit {{ rejectedPercent(daily.data.totals.calls, daily.data.totals.rejected_calls) }}%
-                                    </div>
-                                </td>
-                                <td class="px-1.5 py-2 text-right text-sm">
-                                    <div class="text-gray-900 font-semibold">{{ formatDurationTotal(daily.data.totals.total_duration) }}</div>
-                                    <div v-if="daily.data.totals.prev_total_duration !== null" class="text-xs text-gray-500">
-                                        {{ formatDurationTotal(daily.data.totals.prev_total_duration) }}
-                                        <span v-if="daily.data.totals.total_duration_var !== null" :class="daily.data.totals.total_duration_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                            ({{ daily.data.totals.total_duration_var >= 0 ? '+' : '' }}{{ daily.data.totals.total_duration_var }}%)
-                                        </span>
-                                    </div>
-                                </td>
-                                <td class="px-1.5 py-2 text-right text-sm">
-                                    <div class="text-gray-900 font-semibold">{{ formatDuration(daily.data.totals.avg_duration) }}</div>
-                                    <div v-if="daily.data.totals.prev_avg_duration !== null" class="text-xs text-gray-500">
-                                        {{ formatDuration(daily.data.totals.prev_avg_duration) }}
-                                        <span v-if="daily.data.totals.avg_duration_var !== null" :class="daily.data.totals.avg_duration_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                            ({{ daily.data.totals.avg_duration_var >= 0 ? '+' : '' }}{{ daily.data.totals.avg_duration_var }}%)
-                                        </span>
-                                    </div>
-                                </td>
-                                <!-- % 30mn : part des appels d'au moins 29 min 45 s ; écart avec le mois précédent en points -->
-                                <td class="px-1.5 py-2 text-right text-sm">
-                                    <div class="text-gray-900 font-semibold">{{ pctText(daily.data.totals.long_pct) }}</div>
-                                    <div v-if="daily.data.totals.prev_long_pct !== null" class="text-xs text-gray-500">
-                                        {{ pctText(daily.data.totals.prev_long_pct) }}
-                                        <span v-if="daily.data.totals.long_pct_diff !== null" :class="daily.data.totals.long_pct_diff >= 0 ? 'text-green-600' : 'text-red-600'">({{ ptsText(daily.data.totals.long_pct_diff) }})</span>
-                                    </div>
-                                </td>
-                                <!-- Durée affichée : mêmes cellules que Durée totale et Durée moy. -->
-                                <template v-if="filters.with_displayed">
-                                    <td class="px-1.5 py-2 text-right text-sm">
-                                        <div class="text-gray-900 font-semibold">{{ formatDurationTotal(daily.data.totals.displayed_total) }}</div>
-                                        <div v-if="daily.data.totals.prev_displayed_total !== null" class="text-xs text-gray-500">
-                                            {{ formatDurationTotal(daily.data.totals.prev_displayed_total) }}
-                                            <span v-if="daily.data.totals.displayed_total_var !== null" :class="daily.data.totals.displayed_total_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                ({{ daily.data.totals.displayed_total_var >= 0 ? '+' : '' }}{{ daily.data.totals.displayed_total_var }}%)
-                                            </span>
-                                        </div>
-                                    </td>
-                                    <td class="px-1.5 py-2 text-right text-sm">
-                                        <div class="text-gray-900 font-semibold">{{ formatDuration(daily.data.totals.displayed_avg) }}</div>
-                                        <div v-if="daily.data.totals.prev_displayed_avg !== null" class="text-xs text-gray-500">
-                                            {{ formatDuration(daily.data.totals.prev_displayed_avg) }}
-                                            <span v-if="daily.data.totals.displayed_avg_var !== null" :class="daily.data.totals.displayed_avg_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                ({{ daily.data.totals.displayed_avg_var >= 0 ? '+' : '' }}{{ daily.data.totals.displayed_avg_var }}%)
-                                            </span>
-                                        </div>
-                                    </td>
-                                </template>
-                                <td class="px-1.5 py-2 text-right text-sm">
-                                    <div class="text-gray-900 font-semibold">{{ formatCurrency(daily.data.totals.ca) }} €</div>
-                                    <div v-if="daily.data.totals.prev_ca !== null" class="text-xs text-gray-500">
-                                        {{ formatCurrency(daily.data.totals.prev_ca) }} €
-                                        <span v-if="daily.data.totals.ca_var !== null" :class="daily.data.totals.ca_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                            ({{ daily.data.totals.ca_var >= 0 ? '+' : '' }}{{ daily.data.totals.ca_var }}%)
-                                        </span>
-                                    </div>
-                                </td>
-                                <td class="px-1.5 py-2 text-right text-sm">
-                                    <div class="text-gray-900 font-semibold">{{ formatCurrency(daily.data.totals.reverse) }} €</div>
-                                    <div v-if="daily.data.totals.prev_reverse !== null" class="text-xs text-gray-500">
-                                        {{ formatCurrency(daily.data.totals.prev_reverse) }} €
-                                        <span v-if="daily.data.totals.reverse_var !== null" :class="daily.data.totals.reverse_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                            ({{ daily.data.totals.reverse_var >= 0 ? '+' : '' }}{{ daily.data.totals.reverse_var }}%)
-                                        </span>
-                                    </div>
-                                </td>
-                                <td class="px-1.5 py-2 text-right text-sm">
-                                    <div class="text-gray-900 font-bold">{{ formatCurrency(daily.data.totals.benefice) }} €</div>
-                                    <div v-if="daily.data.totals.prev_benefice !== null" class="text-xs text-gray-500">
-                                        {{ formatCurrency(daily.data.totals.prev_benefice) }} €
-                                        <span v-if="daily.data.totals.benefice_var !== null" :class="daily.data.totals.benefice_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                            ({{ daily.data.totals.benefice_var >= 0 ? '+' : '' }}{{ daily.data.totals.benefice_var }}%)
-                                        </span>
-                                    </div>
-                                </td>
-                                <td v-if="filters.with_loss" class="px-1.5 py-2 text-right text-sm">
-                                    <div class="font-semibold text-gray-900">{{ lostRate(daily.data.totals) }}</div>
-                                    <div class="text-xs text-gray-500">{{ formatNumber(daily.data.totals.lost_calls) }} appels</div>
-                                </td>
-                                <td v-if="filters.with_quality" class="px-1.5 py-2 text-right text-sm">
-                                    <div class="font-semibold" :class="qualityClass(daily.data.totals.quality_mos) || 'text-gray-900'">{{ formatQuality(daily.data.totals.quality_mos) }}</div>
-                                    <div v-if="daily.data.totals.quality_calls" class="text-xs text-gray-500">{{ measuredText(daily.data.totals.quality_calls, daily.data.totals.quality_degraded) }}</div>
-                                </td>
-                            </tr>
-
-                            <!-- Skeleton loading -->
-                            <template v-if="daily.loading">
-                                <tr v-for="n in 8" :key="n" class="border-b border-gray-50">
-                                    <td v-for="col in columns" :key="col.key" class="px-1.5 py-2">
-                                        <div class="h-4 animate-pulse rounded bg-gray-50" style="width: 65%" />
-                                    </td>
+            <section>
+                <h2 class="mb-2 text-sm font-semibold text-gray-900">Jour par jour</h2>
+                    <div class="rounded-lg border border-gray-200 bg-white overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <!-- Valeurs et comparaisons sur une ligne : le tableau garde sa hauteur quand on ajoute des colonnes ; seuls les
+                             en-têtes passent sur deux lignes s'il manque de la place ; cellules px-1.5
+                             (comme DataTable) pour que les colonnes optionnelles tiennent -->
+                        <table class="w-full text-sm whitespace-nowrap">
+                            <thead>
+                                <tr class="border-b border-gray-200">
+                                    <th
+                                        v-for="col in columns"
+                                        :key="col.key"
+                                        class="px-1.5 py-1.5 align-bottom text-xs font-medium uppercase tracking-wide whitespace-normal text-gray-400"
+                                        :class="[col.headerClass || 'text-left', col.sortable && 'cursor-pointer select-none hover:text-gray-700']"
+                                        @click="col.sortable && toggleSort(col.key)"
+                                    >
+                                        <Tooltip v-if="col.scale">
+                                            <TooltipTrigger as-child>
+                                                <span class="cursor-help underline decoration-dotted underline-offset-2" @click.stop>{{ col.label }}</span>
+                                            </TooltipTrigger>
+                                            <TooltipContent class="max-w-xs text-left normal-case tracking-normal">
+                                                <p v-for="line in SCALE_LINES" :key="line" class="leading-relaxed">{{ line }}</p>
+                                            </TooltipContent>
+                                        </Tooltip>
+                                        <template v-else>{{ col.label }}</template>
+                                        <template v-if="col.sortable">
+                                            <span v-if="sortKey === col.key && sortDir === 'asc'">↑</span>
+                                            <span v-else-if="sortKey === col.key && sortDir === 'desc'">↓</span>
+                                            <span v-else class="opacity-20">⇅</span>
+                                        </template>
+                                    </th>
                                 </tr>
-                            </template>
+                            </thead>
 
-                            <!-- Lignes -->
-                            <template v-else-if="sortedRows.length > 0">
-                                <tr
-                                    v-for="(row, i) in sortedRows"
-                                    :key="i"
-                                    :class="[
-                                        'border-b border-gray-50 transition-colors',
-                                        isSunday(row.date)
-                                            ? 'bg-gray-50'
-                                            : 'hover:bg-gray-100/80 cursor-pointer'
-                                    ]"
-                                    @click="!isSunday(row.date) && selectDay(row.date)"
-                                >
-                                    <td class="px-1.5 py-1.5 text-sm">
-                                        <div class="whitespace-nowrap" :class="isSunday(row.date) ? 'font-medium text-gray-400' : 'font-medium text-gray-900'">{{ row.date_label }}</div>
-                                        <div class="whitespace-nowrap" :class="isSunday(row.date) ? 'text-xs text-gray-400' : 'text-xs text-gray-500'">{{ row.comparison_label }}</div>
-                                    </td>
-                                    <td class="px-1.5 py-1.5 text-right text-sm">
-                                        <div :class="isSunday(row.date) ? 'text-gray-400' : 'text-gray-900'">{{ formatNumber(row.calls) }}</div>
-                                        <div v-if="row.prev_calls !== null && !isSunday(row.date)" class="text-xs text-gray-500">
-                                            {{ formatNumber(row.prev_calls) }}
-                                            <span :class="row.calls_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                ({{ row.calls_var >= 0 ? '+' : '' }}{{ row.calls_var }}%)
+                            <tbody>
+                                <!-- Total en haut -->
+                                <tr v-if="daily.data?.totals" class="border-t border-b border-gray-200 bg-gray-50">
+                                    <td class="px-1.5 py-2 text-left font-bold text-gray-900">Total</td>
+                                    <td class="px-1.5 py-2 text-right text-sm">
+                                        <div class="text-gray-900 font-semibold">{{ formatNumber(daily.data.totals.calls) }}</div>
+                                        <div v-if="daily.data.totals.prev_calls !== null" class="text-xs text-gray-500">
+                                            {{ formatNumber(daily.data.totals.prev_calls) }}
+                                            <span v-if="daily.data.totals.calls_var !== null" :class="daily.data.totals.calls_var >= 0 ? 'text-green-600' : 'text-red-600'">
+                                                ({{ daily.data.totals.calls_var >= 0 ? '+' : '' }}{{ daily.data.totals.calls_var }}%)
                                             </span>
                                         </div>
                                     </td>
-                                    <td v-if="filters.with_rejected" class="px-1.5 py-1.5 text-right text-sm">
-                                        <div :class="isSunday(row.date) ? 'text-gray-400' : 'text-gray-900'">{{ formatNumber(row.rejected_calls) }}</div>
-                                        <div v-if="!isSunday(row.date) && rejectedPercent(row.calls, row.rejected_calls) !== null" class="text-xs text-gray-500">
-                                            soit {{ rejectedPercent(row.calls, row.rejected_calls) }}%
+                                    <td v-if="filters.with_rejected" class="px-1.5 py-2 text-right text-sm">
+                                        <div class="text-gray-900 font-semibold">{{ formatNumber(daily.data.totals.rejected_calls) }}</div>
+                                        <div v-if="rejectedPercent(daily.data.totals.calls, daily.data.totals.rejected_calls) !== null" class="text-xs text-gray-500">
+                                            soit {{ rejectedPercent(daily.data.totals.calls, daily.data.totals.rejected_calls) }}%
                                         </div>
                                     </td>
-                                    <td class="px-1.5 py-1.5 text-right text-sm">
-                                        <div :class="isSunday(row.date) ? 'text-gray-400' : 'text-gray-900'">{{ formatDurationTotal(row.total_duration) }}</div>
-                                        <div v-if="row.prev_total_duration !== null && !isSunday(row.date)" class="text-xs text-gray-500">
-                                            {{ formatDurationTotal(row.prev_total_duration) }}
-                                            <span :class="row.total_duration_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                ({{ row.total_duration_var >= 0 ? '+' : '' }}{{ row.total_duration_var }}%)
+                                    <td class="px-1.5 py-2 text-right text-sm">
+                                        <div class="text-gray-900 font-semibold">{{ formatDurationTotal(daily.data.totals.total_duration) }}</div>
+                                        <div v-if="daily.data.totals.prev_total_duration !== null" class="text-xs text-gray-500">
+                                            {{ formatDurationTotal(daily.data.totals.prev_total_duration) }}
+                                            <span v-if="daily.data.totals.total_duration_var !== null" :class="daily.data.totals.total_duration_var >= 0 ? 'text-green-600' : 'text-red-600'">
+                                                ({{ daily.data.totals.total_duration_var >= 0 ? '+' : '' }}{{ daily.data.totals.total_duration_var }}%)
                                             </span>
                                         </div>
                                     </td>
-                                    <td class="px-1.5 py-1.5 text-right text-sm">
-                                        <div :class="isSunday(row.date) ? 'text-gray-400' : 'text-gray-900'">{{ formatDuration(row.avg_duration) }}</div>
-                                        <div v-if="row.prev_avg_duration !== null && !isSunday(row.date)" class="text-xs text-gray-500">
-                                            {{ formatDuration(row.prev_avg_duration) }}
-                                            <span :class="row.avg_duration_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                ({{ row.avg_duration_var >= 0 ? '+' : '' }}{{ row.avg_duration_var }}%)
+                                    <td class="px-1.5 py-2 text-right text-sm">
+                                        <div class="text-gray-900 font-semibold">{{ formatDuration(daily.data.totals.avg_duration) }}</div>
+                                        <div v-if="daily.data.totals.prev_avg_duration !== null" class="text-xs text-gray-500">
+                                            {{ formatDuration(daily.data.totals.prev_avg_duration) }}
+                                            <span v-if="daily.data.totals.avg_duration_var !== null" :class="daily.data.totals.avg_duration_var >= 0 ? 'text-green-600' : 'text-red-600'">
+                                                ({{ daily.data.totals.avg_duration_var >= 0 ? '+' : '' }}{{ daily.data.totals.avg_duration_var }}%)
                                             </span>
                                         </div>
                                     </td>
-                                    <td class="px-1.5 py-1.5 text-right text-sm">
-                                        <div :class="isSunday(row.date) ? 'text-gray-400' : 'text-gray-900'">{{ pctText(row.long_pct) }}</div>
-                                        <div v-if="row.prev_long_pct !== null && !isSunday(row.date)" class="text-xs text-gray-500">
-                                            {{ pctText(row.prev_long_pct) }}
-                                            <span v-if="row.long_pct_diff !== null" :class="row.long_pct_diff >= 0 ? 'text-green-600' : 'text-red-600'">({{ ptsText(row.long_pct_diff) }})</span>
+                                    <!-- % 30mn : part des appels d'au moins 29 min 45 s ; écart avec le mois précédent en points -->
+                                    <td class="px-1.5 py-2 text-right text-sm">
+                                        <div class="text-gray-900 font-semibold">{{ pctText(daily.data.totals.long_pct) }}</div>
+                                        <div v-if="daily.data.totals.prev_long_pct !== null" class="text-xs text-gray-500">
+                                            {{ pctText(daily.data.totals.prev_long_pct) }}
+                                            <span v-if="daily.data.totals.long_pct_diff !== null" :class="daily.data.totals.long_pct_diff >= 0 ? 'text-green-600' : 'text-red-600'">({{ ptsText(daily.data.totals.long_pct_diff) }})</span>
                                         </div>
                                     </td>
+                                    <!-- Durée affichée : mêmes cellules que Durée totale et Durée moy. -->
                                     <template v-if="filters.with_displayed">
-                                        <td class="px-1.5 py-1.5 text-right text-sm">
-                                            <div :class="isSunday(row.date) ? 'text-gray-400' : 'text-gray-900'">{{ formatDurationTotal(row.displayed_total) }}</div>
-                                            <div v-if="row.prev_displayed_total !== null && !isSunday(row.date)" class="text-xs text-gray-500">
-                                                {{ formatDurationTotal(row.prev_displayed_total) }}
-                                                <span :class="row.displayed_total_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                    ({{ row.displayed_total_var >= 0 ? '+' : '' }}{{ row.displayed_total_var }}%)
+                                        <td class="px-1.5 py-2 text-right text-sm">
+                                            <div class="text-gray-900 font-semibold">{{ formatDurationTotal(daily.data.totals.displayed_total) }}</div>
+                                            <div v-if="daily.data.totals.prev_displayed_total !== null" class="text-xs text-gray-500">
+                                                {{ formatDurationTotal(daily.data.totals.prev_displayed_total) }}
+                                                <span v-if="daily.data.totals.displayed_total_var !== null" :class="daily.data.totals.displayed_total_var >= 0 ? 'text-green-600' : 'text-red-600'">
+                                                    ({{ daily.data.totals.displayed_total_var >= 0 ? '+' : '' }}{{ daily.data.totals.displayed_total_var }}%)
                                                 </span>
                                             </div>
                                         </td>
-                                        <td class="px-1.5 py-1.5 text-right text-sm">
-                                            <div :class="isSunday(row.date) ? 'text-gray-400' : 'text-gray-900'">{{ formatDuration(row.displayed_avg) }}</div>
-                                            <div v-if="row.prev_displayed_avg !== null && !isSunday(row.date)" class="text-xs text-gray-500">
-                                                {{ formatDuration(row.prev_displayed_avg) }}
-                                                <span :class="row.displayed_avg_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                    ({{ row.displayed_avg_var >= 0 ? '+' : '' }}{{ row.displayed_avg_var }}%)
+                                        <td class="px-1.5 py-2 text-right text-sm">
+                                            <div class="text-gray-900 font-semibold">{{ formatDuration(daily.data.totals.displayed_avg) }}</div>
+                                            <div v-if="daily.data.totals.prev_displayed_avg !== null" class="text-xs text-gray-500">
+                                                {{ formatDuration(daily.data.totals.prev_displayed_avg) }}
+                                                <span v-if="daily.data.totals.displayed_avg_var !== null" :class="daily.data.totals.displayed_avg_var >= 0 ? 'text-green-600' : 'text-red-600'">
+                                                    ({{ daily.data.totals.displayed_avg_var >= 0 ? '+' : '' }}{{ daily.data.totals.displayed_avg_var }}%)
                                                 </span>
                                             </div>
                                         </td>
                                     </template>
-                                    <td class="px-1.5 py-1.5 text-right text-sm">
-                                        <div :class="isSunday(row.date) ? 'text-gray-400' : 'text-gray-900'">{{ formatCurrency(row.ca) }} €</div>
-                                        <div v-if="row.prev_ca !== null && !isSunday(row.date)" class="text-xs text-gray-500">
-                                            {{ formatCurrency(row.prev_ca) }} €
-                                            <span :class="row.ca_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                ({{ row.ca_var >= 0 ? '+' : '' }}{{ row.ca_var }}%)
+                                    <td class="px-1.5 py-2 text-right text-sm">
+                                        <div class="text-gray-900 font-semibold">{{ formatCurrency(daily.data.totals.ca) }} €</div>
+                                        <div v-if="daily.data.totals.prev_ca !== null" class="text-xs text-gray-500">
+                                            {{ formatCurrency(daily.data.totals.prev_ca) }} €
+                                            <span v-if="daily.data.totals.ca_var !== null" :class="daily.data.totals.ca_var >= 0 ? 'text-green-600' : 'text-red-600'">
+                                                ({{ daily.data.totals.ca_var >= 0 ? '+' : '' }}{{ daily.data.totals.ca_var }}%)
                                             </span>
                                         </div>
                                     </td>
-                                    <td class="px-1.5 py-1.5 text-right text-sm">
-                                        <div :class="isSunday(row.date) ? 'text-gray-400' : 'text-gray-900'">{{ formatCurrency(row.reverse) }} €</div>
-                                        <div v-if="row.prev_reverse !== null && !isSunday(row.date)" class="text-xs text-gray-500">
-                                            {{ formatCurrency(row.prev_reverse) }} €
-                                            <span :class="row.reverse_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                ({{ row.reverse_var >= 0 ? '+' : '' }}{{ row.reverse_var }}%)
+                                    <td class="px-1.5 py-2 text-right text-sm">
+                                        <div class="text-gray-900 font-semibold">{{ formatCurrency(daily.data.totals.reverse) }} €</div>
+                                        <div v-if="daily.data.totals.prev_reverse !== null" class="text-xs text-gray-500">
+                                            {{ formatCurrency(daily.data.totals.prev_reverse) }} €
+                                            <span v-if="daily.data.totals.reverse_var !== null" :class="daily.data.totals.reverse_var >= 0 ? 'text-green-600' : 'text-red-600'">
+                                                ({{ daily.data.totals.reverse_var >= 0 ? '+' : '' }}{{ daily.data.totals.reverse_var }}%)
                                             </span>
                                         </div>
                                     </td>
-                                    <td class="px-1.5 py-1.5 text-right text-sm">
-                                        <div :class="isSunday(row.date) ? 'font-bold text-gray-400' : 'font-bold text-gray-900'">{{ formatCurrency(row.benefice) }} €</div>
-                                        <div v-if="row.prev_benefice !== null && !isSunday(row.date)" class="text-xs text-gray-500">
-                                            {{ formatCurrency(row.prev_benefice) }} €
-                                            <span :class="row.benefice_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                ({{ row.benefice_var >= 0 ? '+' : '' }}{{ row.benefice_var }}%)
+                                    <td class="px-1.5 py-2 text-right text-sm">
+                                        <div class="text-gray-900 font-bold">{{ formatCurrency(daily.data.totals.benefice) }} €</div>
+                                        <div v-if="daily.data.totals.prev_benefice !== null" class="text-xs text-gray-500">
+                                            {{ formatCurrency(daily.data.totals.prev_benefice) }} €
+                                            <span v-if="daily.data.totals.benefice_var !== null" :class="daily.data.totals.benefice_var >= 0 ? 'text-green-600' : 'text-red-600'">
+                                                ({{ daily.data.totals.benefice_var >= 0 ? '+' : '' }}{{ daily.data.totals.benefice_var }}%)
                                             </span>
                                         </div>
                                     </td>
-                                    <td v-if="filters.with_loss" class="px-1.5 py-1.5 text-right text-sm">
-                                        <div :class="isSunday(row.date) ? 'text-gray-400' : 'text-gray-900'">{{ lostRate(row) }}</div>
-                                        <div v-if="row.calls && !isSunday(row.date)" class="text-xs text-gray-500">{{ formatNumber(row.lost_calls) }} appels</div>
+                                    <td v-if="filters.with_loss" class="px-1.5 py-2 text-right text-sm">
+                                        <div class="font-semibold text-gray-900">{{ lostRate(daily.data.totals) }}</div>
+                                        <div class="text-xs text-gray-500">{{ formatNumber(daily.data.totals.lost_calls) }} appels</div>
                                     </td>
-                                    <td v-if="filters.with_quality" class="px-1.5 py-1.5 text-right text-sm">
-                                        <div :class="isSunday(row.date) ? 'text-gray-400' : qualityClass(row.quality_mos) || 'text-gray-900'">{{ formatQuality(row.quality_mos) }}</div>
-                                        <div v-if="row.quality_calls && !isSunday(row.date)" class="text-xs text-gray-500">{{ measuredText(row.quality_calls, row.quality_degraded) }}</div>
+                                    <td v-if="filters.with_quality" class="px-1.5 py-2 text-right text-sm">
+                                        <div class="font-semibold" :class="qualityClass(daily.data.totals.quality_mos) || 'text-gray-900'">{{ formatQuality(daily.data.totals.quality_mos) }}</div>
+                                        <div v-if="daily.data.totals.quality_calls" class="text-xs text-gray-500">{{ measuredText(daily.data.totals.quality_calls, daily.data.totals.quality_degraded) }}</div>
                                     </td>
                                 </tr>
-                            </template>
 
-                            <!-- Vide -->
-                            <template v-else>
-                                <tr>
-                                    <td :colspan="columns.length" class="px-1.5 py-8 text-center text-sm text-gray-300">
-                                        Aucune donnée
-                                    </td>
-                                </tr>
-                            </template>
-                        </tbody>
-                    </table>
+                                <!-- Skeleton loading -->
+                                <template v-if="daily.loading">
+                                    <tr v-for="n in 8" :key="n" class="border-b border-gray-50">
+                                        <td v-for="col in columns" :key="col.key" class="px-1.5 py-2">
+                                            <div class="h-4 animate-pulse rounded bg-gray-50" style="width: 65%" />
+                                        </td>
+                                    </tr>
+                                </template>
+
+                                <!-- Lignes -->
+                                <template v-else-if="sortedRows.length > 0">
+                                    <tr
+                                        v-for="(row, i) in sortedRows"
+                                        :key="i"
+                                        :class="[
+                                            'border-b border-gray-50 transition-colors',
+                                            isSunday(row.date)
+                                                ? 'bg-gray-50'
+                                                : 'hover:bg-gray-100/80 cursor-pointer'
+                                        ]"
+                                        @click="!isSunday(row.date) && selectDay(row.date)"
+                                    >
+                                        <td class="px-1.5 py-1.5 text-sm">
+                                            <div class="whitespace-nowrap" :class="isSunday(row.date) ? 'font-medium text-gray-400' : 'font-medium text-gray-900'">{{ row.date_label }}</div>
+                                            <div class="whitespace-nowrap" :class="isSunday(row.date) ? 'text-xs text-gray-400' : 'text-xs text-gray-500'">{{ row.comparison_label }}</div>
+                                        </td>
+                                        <td class="px-1.5 py-1.5 text-right text-sm">
+                                            <div :class="isSunday(row.date) ? 'text-gray-400' : 'text-gray-900'">{{ formatNumber(row.calls) }}</div>
+                                            <div v-if="row.prev_calls !== null && !isSunday(row.date)" class="text-xs text-gray-500">
+                                                {{ formatNumber(row.prev_calls) }}
+                                                <span :class="row.calls_var >= 0 ? 'text-green-600' : 'text-red-600'">
+                                                    ({{ row.calls_var >= 0 ? '+' : '' }}{{ row.calls_var }}%)
+                                                </span>
+                                            </div>
+                                        </td>
+                                        <td v-if="filters.with_rejected" class="px-1.5 py-1.5 text-right text-sm">
+                                            <div :class="isSunday(row.date) ? 'text-gray-400' : 'text-gray-900'">{{ formatNumber(row.rejected_calls) }}</div>
+                                            <div v-if="!isSunday(row.date) && rejectedPercent(row.calls, row.rejected_calls) !== null" class="text-xs text-gray-500">
+                                                soit {{ rejectedPercent(row.calls, row.rejected_calls) }}%
+                                            </div>
+                                        </td>
+                                        <td class="px-1.5 py-1.5 text-right text-sm">
+                                            <div :class="isSunday(row.date) ? 'text-gray-400' : 'text-gray-900'">{{ formatDurationTotal(row.total_duration) }}</div>
+                                            <div v-if="row.prev_total_duration !== null && !isSunday(row.date)" class="text-xs text-gray-500">
+                                                {{ formatDurationTotal(row.prev_total_duration) }}
+                                                <span :class="row.total_duration_var >= 0 ? 'text-green-600' : 'text-red-600'">
+                                                    ({{ row.total_duration_var >= 0 ? '+' : '' }}{{ row.total_duration_var }}%)
+                                                </span>
+                                            </div>
+                                        </td>
+                                        <td class="px-1.5 py-1.5 text-right text-sm">
+                                            <div :class="isSunday(row.date) ? 'text-gray-400' : 'text-gray-900'">{{ formatDuration(row.avg_duration) }}</div>
+                                            <div v-if="row.prev_avg_duration !== null && !isSunday(row.date)" class="text-xs text-gray-500">
+                                                {{ formatDuration(row.prev_avg_duration) }}
+                                                <span :class="row.avg_duration_var >= 0 ? 'text-green-600' : 'text-red-600'">
+                                                    ({{ row.avg_duration_var >= 0 ? '+' : '' }}{{ row.avg_duration_var }}%)
+                                                </span>
+                                            </div>
+                                        </td>
+                                        <td class="px-1.5 py-1.5 text-right text-sm">
+                                            <div :class="isSunday(row.date) ? 'text-gray-400' : 'text-gray-900'">{{ pctText(row.long_pct) }}</div>
+                                            <div v-if="row.prev_long_pct !== null && !isSunday(row.date)" class="text-xs text-gray-500">
+                                                {{ pctText(row.prev_long_pct) }}
+                                                <span v-if="row.long_pct_diff !== null" :class="row.long_pct_diff >= 0 ? 'text-green-600' : 'text-red-600'">({{ ptsText(row.long_pct_diff) }})</span>
+                                            </div>
+                                        </td>
+                                        <template v-if="filters.with_displayed">
+                                            <td class="px-1.5 py-1.5 text-right text-sm">
+                                                <div :class="isSunday(row.date) ? 'text-gray-400' : 'text-gray-900'">{{ formatDurationTotal(row.displayed_total) }}</div>
+                                                <div v-if="row.prev_displayed_total !== null && !isSunday(row.date)" class="text-xs text-gray-500">
+                                                    {{ formatDurationTotal(row.prev_displayed_total) }}
+                                                    <span :class="row.displayed_total_var >= 0 ? 'text-green-600' : 'text-red-600'">
+                                                        ({{ row.displayed_total_var >= 0 ? '+' : '' }}{{ row.displayed_total_var }}%)
+                                                    </span>
+                                                </div>
+                                            </td>
+                                            <td class="px-1.5 py-1.5 text-right text-sm">
+                                                <div :class="isSunday(row.date) ? 'text-gray-400' : 'text-gray-900'">{{ formatDuration(row.displayed_avg) }}</div>
+                                                <div v-if="row.prev_displayed_avg !== null && !isSunday(row.date)" class="text-xs text-gray-500">
+                                                    {{ formatDuration(row.prev_displayed_avg) }}
+                                                    <span :class="row.displayed_avg_var >= 0 ? 'text-green-600' : 'text-red-600'">
+                                                        ({{ row.displayed_avg_var >= 0 ? '+' : '' }}{{ row.displayed_avg_var }}%)
+                                                    </span>
+                                                </div>
+                                            </td>
+                                        </template>
+                                        <td class="px-1.5 py-1.5 text-right text-sm">
+                                            <div :class="isSunday(row.date) ? 'text-gray-400' : 'text-gray-900'">{{ formatCurrency(row.ca) }} €</div>
+                                            <div v-if="row.prev_ca !== null && !isSunday(row.date)" class="text-xs text-gray-500">
+                                                {{ formatCurrency(row.prev_ca) }} €
+                                                <span :class="row.ca_var >= 0 ? 'text-green-600' : 'text-red-600'">
+                                                    ({{ row.ca_var >= 0 ? '+' : '' }}{{ row.ca_var }}%)
+                                                </span>
+                                            </div>
+                                        </td>
+                                        <td class="px-1.5 py-1.5 text-right text-sm">
+                                            <div :class="isSunday(row.date) ? 'text-gray-400' : 'text-gray-900'">{{ formatCurrency(row.reverse) }} €</div>
+                                            <div v-if="row.prev_reverse !== null && !isSunday(row.date)" class="text-xs text-gray-500">
+                                                {{ formatCurrency(row.prev_reverse) }} €
+                                                <span :class="row.reverse_var >= 0 ? 'text-green-600' : 'text-red-600'">
+                                                    ({{ row.reverse_var >= 0 ? '+' : '' }}{{ row.reverse_var }}%)
+                                                </span>
+                                            </div>
+                                        </td>
+                                        <td class="px-1.5 py-1.5 text-right text-sm">
+                                            <div :class="isSunday(row.date) ? 'font-bold text-gray-400' : 'font-bold text-gray-900'">{{ formatCurrency(row.benefice) }} €</div>
+                                            <div v-if="row.prev_benefice !== null && !isSunday(row.date)" class="text-xs text-gray-500">
+                                                {{ formatCurrency(row.prev_benefice) }} €
+                                                <span :class="row.benefice_var >= 0 ? 'text-green-600' : 'text-red-600'">
+                                                    ({{ row.benefice_var >= 0 ? '+' : '' }}{{ row.benefice_var }}%)
+                                                </span>
+                                            </div>
+                                        </td>
+                                        <td v-if="filters.with_loss" class="px-1.5 py-1.5 text-right text-sm">
+                                            <div :class="isSunday(row.date) ? 'text-gray-400' : 'text-gray-900'">{{ lostRate(row) }}</div>
+                                            <div v-if="row.calls && !isSunday(row.date)" class="text-xs text-gray-500">{{ formatNumber(row.lost_calls) }} appels</div>
+                                        </td>
+                                        <td v-if="filters.with_quality" class="px-1.5 py-1.5 text-right text-sm">
+                                            <div :class="isSunday(row.date) ? 'text-gray-400' : qualityClass(row.quality_mos) || 'text-gray-900'">{{ formatQuality(row.quality_mos) }}</div>
+                                            <div v-if="row.quality_calls && !isSunday(row.date)" class="text-xs text-gray-500">{{ measuredText(row.quality_calls, row.quality_degraded) }}</div>
+                                        </td>
+                                    </tr>
+                                </template>
+
+                                <!-- Vide -->
+                                <template v-else>
+                                    <tr>
+                                        <td :colspan="columns.length" class="px-1.5 py-8 text-center text-sm text-gray-300">
+                                            Aucune donnée
+                                        </td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
-            </div>
+            </section>
 
             <!-- Qualité audio du mois (mêmes filtres que le tableau), toujours affichée -->
             <!-- Affichages des numéros par source : mois et sources seulement ; un clic sur une source donne ses jours -->
@@ -1201,183 +1204,186 @@ onMounted(() => {
             />
 
             <!-- Tableau par company (mois complet) -->
-            <div class="rounded-lg border border-gray-200 bg-white overflow-hidden">
-                <div class="overflow-x-auto">
-                    <table class="w-full text-sm">
-                        <thead>
-                            <tr class="border-b border-gray-200">
-                                <th
-                                    v-for="col in companyColumns"
-                                    :key="col.key"
-                                    class="whitespace-nowrap px-3 py-1.5 text-xs font-medium uppercase tracking-wide text-gray-400"
-                                    :class="[col.headerClass || 'text-left', col.sortable && 'cursor-pointer select-none hover:text-gray-700']"
-                                    @click="col.sortable && toggleCompanySort(col.key)"
-                                >
-                                    {{ col.label }}
-                                    <template v-if="col.sortable">
-                                        <span v-if="companySortKey === col.key && companySortDir === 'asc'">↑</span>
-                                        <span v-else-if="companySortKey === col.key && companySortDir === 'desc'">↓</span>
-                                        <span v-else class="opacity-20">⇅</span>
-                                    </template>
-                                </th>
-                            </tr>
-                        </thead>
-
-                        <tbody>
-                            <!-- Total -->
-                            <tr v-if="companyBreakdown.data?.totals" class="border-t border-b border-gray-200 bg-gray-50">
-                                <td class="px-3 py-2 text-left font-bold text-gray-900">Total</td>
-                                <td class="px-3 py-2 text-right text-sm">
-                                    <div class="text-gray-900 font-semibold">{{ formatNumber(companyBreakdown.data.totals.calls) }}</div>
-                                    <div v-if="companyBreakdown.data.totals.prev_calls !== null" class="text-xs text-gray-500">
-                                        {{ formatNumber(companyBreakdown.data.totals.prev_calls) }}
-                                        <span v-if="companyBreakdown.data.totals.calls_var !== null" :class="companyBreakdown.data.totals.calls_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                            ({{ companyBreakdown.data.totals.calls_var >= 0 ? '+' : '' }}{{ companyBreakdown.data.totals.calls_var }}%)
-                                        </span>
-                                    </div>
-                                </td>
-                                <td class="px-3 py-2 text-right text-sm">
-                                    <div class="text-gray-900 font-semibold">{{ formatDurationTotal(companyBreakdown.data.totals.total_duration) }}</div>
-                                    <div v-if="companyBreakdown.data.totals.prev_total_duration !== null" class="text-xs text-gray-500">
-                                        {{ formatDurationTotal(companyBreakdown.data.totals.prev_total_duration) }}
-                                        <span v-if="companyBreakdown.data.totals.total_duration_var !== null" :class="companyBreakdown.data.totals.total_duration_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                            ({{ companyBreakdown.data.totals.total_duration_var >= 0 ? '+' : '' }}{{ companyBreakdown.data.totals.total_duration_var }}%)
-                                        </span>
-                                    </div>
-                                </td>
-                                <td class="px-3 py-2 text-right text-sm">
-                                    <div class="text-gray-900 font-semibold">{{ formatDuration(companyBreakdown.data.totals.avg_duration) }}</div>
-                                    <div v-if="companyBreakdown.data.totals.prev_avg_duration !== null" class="text-xs text-gray-500">
-                                        {{ formatDuration(companyBreakdown.data.totals.prev_avg_duration) }}
-                                        <span v-if="companyBreakdown.data.totals.avg_duration_var !== null" :class="companyBreakdown.data.totals.avg_duration_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                            ({{ companyBreakdown.data.totals.avg_duration_var >= 0 ? '+' : '' }}{{ companyBreakdown.data.totals.avg_duration_var }}%)
-                                        </span>
-                                    </div>
-                                </td>
-                                <td class="px-3 py-2 text-right text-sm">
-                                    <div class="text-gray-900 font-semibold">{{ formatCurrency(companyBreakdown.data.totals.ca) }} €</div>
-                                    <div v-if="companyBreakdown.data.totals.prev_ca !== null" class="text-xs text-gray-500">
-                                        {{ formatCurrency(companyBreakdown.data.totals.prev_ca) }} €
-                                        <span v-if="companyBreakdown.data.totals.ca_var !== null" :class="companyBreakdown.data.totals.ca_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                            ({{ companyBreakdown.data.totals.ca_var >= 0 ? '+' : '' }}{{ companyBreakdown.data.totals.ca_var }}%)
-                                        </span>
-                                    </div>
-                                </td>
-                                <td class="px-3 py-2 text-right text-sm">
-                                    <div class="text-gray-900 font-semibold">{{ formatCurrency(companyBreakdown.data.totals.reverse) }} €</div>
-                                    <div v-if="companyBreakdown.data.totals.prev_reverse !== null" class="text-xs text-gray-500">
-                                        {{ formatCurrency(companyBreakdown.data.totals.prev_reverse) }} €
-                                        <span v-if="companyBreakdown.data.totals.reverse_var !== null" :class="companyBreakdown.data.totals.reverse_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                            ({{ companyBreakdown.data.totals.reverse_var >= 0 ? '+' : '' }}{{ companyBreakdown.data.totals.reverse_var }}%)
-                                        </span>
-                                    </div>
-                                </td>
-                                <td class="px-3 py-2 text-right text-sm">
-                                    <div class="text-gray-900 font-bold">{{ formatCurrency(companyBreakdown.data.totals.benefice) }} €</div>
-                                    <div v-if="companyBreakdown.data.totals.prev_benefice !== null" class="text-xs text-gray-500">
-                                        {{ formatCurrency(companyBreakdown.data.totals.prev_benefice) }} €
-                                        <span v-if="companyBreakdown.data.totals.benefice_var !== null" :class="companyBreakdown.data.totals.benefice_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                            ({{ companyBreakdown.data.totals.benefice_var >= 0 ? '+' : '' }}{{ companyBreakdown.data.totals.benefice_var }}%)
-                                        </span>
-                                    </div>
-                                </td>
-                            </tr>
-
-                            <!-- Skeleton loading -->
-                            <template v-if="companyBreakdown.loading">
-                                <tr v-for="n in 6" :key="n" class="border-b border-gray-50">
-                                    <td v-for="col in companyColumns" :key="col.key" class="px-3 py-2">
-                                        <div class="h-4 animate-pulse rounded bg-gray-50" style="width: 65%" />
-                                    </td>
+            <section>
+                <h2 class="mb-2 text-sm font-semibold text-gray-900">Par company</h2>
+                    <div class="rounded-lg border border-gray-200 bg-white overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm">
+                            <thead>
+                                <tr class="border-b border-gray-200">
+                                    <th
+                                        v-for="col in companyColumns"
+                                        :key="col.key"
+                                        class="whitespace-nowrap px-3 py-1.5 text-xs font-medium uppercase tracking-wide text-gray-400"
+                                        :class="[col.headerClass || 'text-left', col.sortable && 'cursor-pointer select-none hover:text-gray-700']"
+                                        @click="col.sortable && toggleCompanySort(col.key)"
+                                    >
+                                        {{ col.label }}
+                                        <template v-if="col.sortable">
+                                            <span v-if="companySortKey === col.key && companySortDir === 'asc'">↑</span>
+                                            <span v-else-if="companySortKey === col.key && companySortDir === 'desc'">↓</span>
+                                            <span v-else class="opacity-20">⇅</span>
+                                        </template>
+                                    </th>
                                 </tr>
-                            </template>
+                            </thead>
 
-                            <!-- Lignes -->
-                            <template v-else-if="sortedCompanyRows.length > 0">
-                                <tr
-                                    v-for="row in sortedCompanyRows"
-                                    :key="row.company_id"
-                                    class="border-b border-gray-50 transition-colors hover:bg-gray-100/80"
-                                >
-                                    <td class="px-3 py-1.5 text-sm">
-                                        <div class="flex items-center gap-2">
-                                            <span
-                                                v-if="row.company_color"
-                                                class="inline-block h-2.5 w-2.5 rounded-full shrink-0"
-                                                :style="{ backgroundColor: row.company_color }"
-                                            />
-                                            <span class="font-medium text-gray-900">{{ row.company_name }}</span>
-                                        </div>
-                                    </td>
-                                    <td class="px-3 py-1.5 text-right text-sm">
-                                        <div class="text-gray-900">{{ formatNumber(row.calls) }}</div>
-                                        <div v-if="row.prev_calls !== null" class="text-xs text-gray-500">
-                                            {{ formatNumber(row.prev_calls) }}
-                                            <span v-if="row.calls_var !== null" :class="row.calls_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                ({{ row.calls_var >= 0 ? '+' : '' }}{{ row.calls_var }}%)
+                            <tbody>
+                                <!-- Total -->
+                                <tr v-if="companyBreakdown.data?.totals" class="border-t border-b border-gray-200 bg-gray-50">
+                                    <td class="px-3 py-2 text-left font-bold text-gray-900">Total</td>
+                                    <td class="px-3 py-2 text-right text-sm">
+                                        <div class="text-gray-900 font-semibold">{{ formatNumber(companyBreakdown.data.totals.calls) }}</div>
+                                        <div v-if="companyBreakdown.data.totals.prev_calls !== null" class="text-xs text-gray-500">
+                                            {{ formatNumber(companyBreakdown.data.totals.prev_calls) }}
+                                            <span v-if="companyBreakdown.data.totals.calls_var !== null" :class="companyBreakdown.data.totals.calls_var >= 0 ? 'text-green-600' : 'text-red-600'">
+                                                ({{ companyBreakdown.data.totals.calls_var >= 0 ? '+' : '' }}{{ companyBreakdown.data.totals.calls_var }}%)
                                             </span>
                                         </div>
                                     </td>
-                                    <td class="px-3 py-1.5 text-right text-sm">
-                                        <div class="text-gray-900">{{ formatDurationTotal(row.total_duration) }}</div>
-                                        <div v-if="row.prev_total_duration !== null" class="text-xs text-gray-500">
-                                            {{ formatDurationTotal(row.prev_total_duration) }}
-                                            <span v-if="row.total_duration_var !== null" :class="row.total_duration_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                ({{ row.total_duration_var >= 0 ? '+' : '' }}{{ row.total_duration_var }}%)
+                                    <td class="px-3 py-2 text-right text-sm">
+                                        <div class="text-gray-900 font-semibold">{{ formatDurationTotal(companyBreakdown.data.totals.total_duration) }}</div>
+                                        <div v-if="companyBreakdown.data.totals.prev_total_duration !== null" class="text-xs text-gray-500">
+                                            {{ formatDurationTotal(companyBreakdown.data.totals.prev_total_duration) }}
+                                            <span v-if="companyBreakdown.data.totals.total_duration_var !== null" :class="companyBreakdown.data.totals.total_duration_var >= 0 ? 'text-green-600' : 'text-red-600'">
+                                                ({{ companyBreakdown.data.totals.total_duration_var >= 0 ? '+' : '' }}{{ companyBreakdown.data.totals.total_duration_var }}%)
                                             </span>
                                         </div>
                                     </td>
-                                    <td class="px-3 py-1.5 text-right text-sm">
-                                        <div class="text-gray-900">{{ formatDuration(row.avg_duration) }}</div>
-                                        <div v-if="row.prev_avg_duration !== null" class="text-xs text-gray-500">
-                                            {{ formatDuration(row.prev_avg_duration) }}
-                                            <span v-if="row.avg_duration_var !== null" :class="row.avg_duration_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                ({{ row.avg_duration_var >= 0 ? '+' : '' }}{{ row.avg_duration_var }}%)
+                                    <td class="px-3 py-2 text-right text-sm">
+                                        <div class="text-gray-900 font-semibold">{{ formatDuration(companyBreakdown.data.totals.avg_duration) }}</div>
+                                        <div v-if="companyBreakdown.data.totals.prev_avg_duration !== null" class="text-xs text-gray-500">
+                                            {{ formatDuration(companyBreakdown.data.totals.prev_avg_duration) }}
+                                            <span v-if="companyBreakdown.data.totals.avg_duration_var !== null" :class="companyBreakdown.data.totals.avg_duration_var >= 0 ? 'text-green-600' : 'text-red-600'">
+                                                ({{ companyBreakdown.data.totals.avg_duration_var >= 0 ? '+' : '' }}{{ companyBreakdown.data.totals.avg_duration_var }}%)
                                             </span>
                                         </div>
                                     </td>
-                                    <td class="px-3 py-1.5 text-right text-sm">
-                                        <div class="text-gray-900">{{ formatCurrency(row.ca) }} €</div>
-                                        <div v-if="row.prev_ca !== null" class="text-xs text-gray-500">
-                                            {{ formatCurrency(row.prev_ca) }} €
-                                            <span v-if="row.ca_var !== null" :class="row.ca_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                ({{ row.ca_var >= 0 ? '+' : '' }}{{ row.ca_var }}%)
+                                    <td class="px-3 py-2 text-right text-sm">
+                                        <div class="text-gray-900 font-semibold">{{ formatCurrency(companyBreakdown.data.totals.ca) }} €</div>
+                                        <div v-if="companyBreakdown.data.totals.prev_ca !== null" class="text-xs text-gray-500">
+                                            {{ formatCurrency(companyBreakdown.data.totals.prev_ca) }} €
+                                            <span v-if="companyBreakdown.data.totals.ca_var !== null" :class="companyBreakdown.data.totals.ca_var >= 0 ? 'text-green-600' : 'text-red-600'">
+                                                ({{ companyBreakdown.data.totals.ca_var >= 0 ? '+' : '' }}{{ companyBreakdown.data.totals.ca_var }}%)
                                             </span>
                                         </div>
                                     </td>
-                                    <td class="px-3 py-1.5 text-right text-sm">
-                                        <div class="text-gray-900">{{ formatCurrency(row.reverse) }} €</div>
-                                        <div v-if="row.prev_reverse !== null" class="text-xs text-gray-500">
-                                            {{ formatCurrency(row.prev_reverse) }} €
-                                            <span v-if="row.reverse_var !== null" :class="row.reverse_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                ({{ row.reverse_var >= 0 ? '+' : '' }}{{ row.reverse_var }}%)
+                                    <td class="px-3 py-2 text-right text-sm">
+                                        <div class="text-gray-900 font-semibold">{{ formatCurrency(companyBreakdown.data.totals.reverse) }} €</div>
+                                        <div v-if="companyBreakdown.data.totals.prev_reverse !== null" class="text-xs text-gray-500">
+                                            {{ formatCurrency(companyBreakdown.data.totals.prev_reverse) }} €
+                                            <span v-if="companyBreakdown.data.totals.reverse_var !== null" :class="companyBreakdown.data.totals.reverse_var >= 0 ? 'text-green-600' : 'text-red-600'">
+                                                ({{ companyBreakdown.data.totals.reverse_var >= 0 ? '+' : '' }}{{ companyBreakdown.data.totals.reverse_var }}%)
                                             </span>
                                         </div>
                                     </td>
-                                    <td class="px-3 py-1.5 text-right text-sm">
-                                        <div class="font-bold text-gray-900">{{ formatCurrency(row.benefice) }} €</div>
-                                        <div v-if="row.prev_benefice !== null" class="text-xs text-gray-500">
-                                            {{ formatCurrency(row.prev_benefice) }} €
-                                            <span v-if="row.benefice_var !== null" :class="row.benefice_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                ({{ row.benefice_var >= 0 ? '+' : '' }}{{ row.benefice_var }}%)
+                                    <td class="px-3 py-2 text-right text-sm">
+                                        <div class="text-gray-900 font-bold">{{ formatCurrency(companyBreakdown.data.totals.benefice) }} €</div>
+                                        <div v-if="companyBreakdown.data.totals.prev_benefice !== null" class="text-xs text-gray-500">
+                                            {{ formatCurrency(companyBreakdown.data.totals.prev_benefice) }} €
+                                            <span v-if="companyBreakdown.data.totals.benefice_var !== null" :class="companyBreakdown.data.totals.benefice_var >= 0 ? 'text-green-600' : 'text-red-600'">
+                                                ({{ companyBreakdown.data.totals.benefice_var >= 0 ? '+' : '' }}{{ companyBreakdown.data.totals.benefice_var }}%)
                                             </span>
                                         </div>
                                     </td>
                                 </tr>
-                            </template>
 
-                            <!-- Vide -->
-                            <template v-else>
-                                <tr>
-                                    <td :colspan="companyColumns.length" class="px-3 py-8 text-center text-sm text-gray-300">
-                                        Aucune donnée
-                                    </td>
-                                </tr>
-                            </template>
-                        </tbody>
-                    </table>
+                                <!-- Skeleton loading -->
+                                <template v-if="companyBreakdown.loading">
+                                    <tr v-for="n in 6" :key="n" class="border-b border-gray-50">
+                                        <td v-for="col in companyColumns" :key="col.key" class="px-3 py-2">
+                                            <div class="h-4 animate-pulse rounded bg-gray-50" style="width: 65%" />
+                                        </td>
+                                    </tr>
+                                </template>
+
+                                <!-- Lignes -->
+                                <template v-else-if="sortedCompanyRows.length > 0">
+                                    <tr
+                                        v-for="row in sortedCompanyRows"
+                                        :key="row.company_id"
+                                        class="border-b border-gray-50 transition-colors hover:bg-gray-100/80"
+                                    >
+                                        <td class="px-3 py-1.5 text-sm">
+                                            <div class="flex items-center gap-2">
+                                                <span
+                                                    v-if="row.company_color"
+                                                    class="inline-block h-2.5 w-2.5 rounded-full shrink-0"
+                                                    :style="{ backgroundColor: row.company_color }"
+                                                />
+                                                <span class="font-medium text-gray-900">{{ row.company_name }}</span>
+                                            </div>
+                                        </td>
+                                        <td class="px-3 py-1.5 text-right text-sm">
+                                            <div class="text-gray-900">{{ formatNumber(row.calls) }}</div>
+                                            <div v-if="row.prev_calls !== null" class="text-xs text-gray-500">
+                                                {{ formatNumber(row.prev_calls) }}
+                                                <span v-if="row.calls_var !== null" :class="row.calls_var >= 0 ? 'text-green-600' : 'text-red-600'">
+                                                    ({{ row.calls_var >= 0 ? '+' : '' }}{{ row.calls_var }}%)
+                                                </span>
+                                            </div>
+                                        </td>
+                                        <td class="px-3 py-1.5 text-right text-sm">
+                                            <div class="text-gray-900">{{ formatDurationTotal(row.total_duration) }}</div>
+                                            <div v-if="row.prev_total_duration !== null" class="text-xs text-gray-500">
+                                                {{ formatDurationTotal(row.prev_total_duration) }}
+                                                <span v-if="row.total_duration_var !== null" :class="row.total_duration_var >= 0 ? 'text-green-600' : 'text-red-600'">
+                                                    ({{ row.total_duration_var >= 0 ? '+' : '' }}{{ row.total_duration_var }}%)
+                                                </span>
+                                            </div>
+                                        </td>
+                                        <td class="px-3 py-1.5 text-right text-sm">
+                                            <div class="text-gray-900">{{ formatDuration(row.avg_duration) }}</div>
+                                            <div v-if="row.prev_avg_duration !== null" class="text-xs text-gray-500">
+                                                {{ formatDuration(row.prev_avg_duration) }}
+                                                <span v-if="row.avg_duration_var !== null" :class="row.avg_duration_var >= 0 ? 'text-green-600' : 'text-red-600'">
+                                                    ({{ row.avg_duration_var >= 0 ? '+' : '' }}{{ row.avg_duration_var }}%)
+                                                </span>
+                                            </div>
+                                        </td>
+                                        <td class="px-3 py-1.5 text-right text-sm">
+                                            <div class="text-gray-900">{{ formatCurrency(row.ca) }} €</div>
+                                            <div v-if="row.prev_ca !== null" class="text-xs text-gray-500">
+                                                {{ formatCurrency(row.prev_ca) }} €
+                                                <span v-if="row.ca_var !== null" :class="row.ca_var >= 0 ? 'text-green-600' : 'text-red-600'">
+                                                    ({{ row.ca_var >= 0 ? '+' : '' }}{{ row.ca_var }}%)
+                                                </span>
+                                            </div>
+                                        </td>
+                                        <td class="px-3 py-1.5 text-right text-sm">
+                                            <div class="text-gray-900">{{ formatCurrency(row.reverse) }} €</div>
+                                            <div v-if="row.prev_reverse !== null" class="text-xs text-gray-500">
+                                                {{ formatCurrency(row.prev_reverse) }} €
+                                                <span v-if="row.reverse_var !== null" :class="row.reverse_var >= 0 ? 'text-green-600' : 'text-red-600'">
+                                                    ({{ row.reverse_var >= 0 ? '+' : '' }}{{ row.reverse_var }}%)
+                                                </span>
+                                            </div>
+                                        </td>
+                                        <td class="px-3 py-1.5 text-right text-sm">
+                                            <div class="font-bold text-gray-900">{{ formatCurrency(row.benefice) }} €</div>
+                                            <div v-if="row.prev_benefice !== null" class="text-xs text-gray-500">
+                                                {{ formatCurrency(row.prev_benefice) }} €
+                                                <span v-if="row.benefice_var !== null" :class="row.benefice_var >= 0 ? 'text-green-600' : 'text-red-600'">
+                                                    ({{ row.benefice_var >= 0 ? '+' : '' }}{{ row.benefice_var }}%)
+                                                </span>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                </template>
+
+                                <!-- Vide -->
+                                <template v-else>
+                                    <tr>
+                                        <td :colspan="companyColumns.length" class="px-3 py-8 text-center text-sm text-gray-300">
+                                            Aucune donnée
+                                        </td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
-            </div>
+            </section>
         </div>
     </AppLayout>
 </template>
