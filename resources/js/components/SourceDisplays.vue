@@ -32,6 +32,9 @@ const share = (n, of) => (n != null && of ? `${(Math.round((n / of) * 1000) / 10
 const perVisitor = (r) => (r.visitors ? `${formatRate(Math.round((r.visitor_displays / r.visitors) * 10) / 10)} affichage${r.visitor_displays / r.visitors >= 2 ? 's' : ''} par visiteur` : null)
 const variationClass = (v) => (v >= 0 ? 'text-green-600' : 'text-red-600')
 
+const NOTE =
+    "Affichages : robots exclus seulement pour les sources en mode Navigateur (en mode Serveur, un robot ne se distingue pas d'un visiteur et compte dans les affichages) ; service fermé inclus. Appels / 100 aff. : appels de 10 s et plus pour 100 affichages service ouvert."
+
 // ─── Une source jour par jour ─────────────────────────────────────────────────
 const DAY_COLUMNS = ['Date', 'Affichages', 'Visiteurs', 'Robots', 'Appels', 'Appels / 100 aff.', 'Service fermé', 'Sans numéro']
 const openId = ref(null)
@@ -175,8 +178,9 @@ const monthLabel = computed(() => {
                 </table>
             </div>
         </div>
-        <!-- Seuls faits qui ne se devinent pas en lisant le tableau -->
-        <p class="mt-2 text-xs text-gray-400">« - » en visiteurs ou robots : la source demande le numéro depuis son serveur. Appels / 100 aff. : sur les affichages service ouvert.</p>
+        <!-- Ce que comptent les affichages et le taux : ne se voit pas en lisant le tableau (robots : voxnode118, NumberDisplays::ROBOT,
+             reconnus par le user agent de la demande, donc seulement quand c'est le navigateur du visiteur qui demande) -->
+        <p class="mt-2 text-xs text-gray-400">{{ NOTE }}</p>
 
         <!-- Une source jour par jour : mêmes colonnes que sa ligne (sans le mode), chaque jour comparé à J-7 -->
         <Dialog v-model:open="open">
@@ -247,6 +251,7 @@ const monthLabel = computed(() => {
                         </tbody>
                     </table>
                 </div>
+                <p class="text-xs text-gray-400">{{ NOTE }}</p>
             </DialogContent>
         </Dialog>
     </section>
