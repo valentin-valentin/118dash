@@ -8,7 +8,6 @@ import BrandTreemap from '@/components/BrandTreemap.vue'
 import FilterBar from '@/components/FilterBar.vue'
 import FilterSelect from '@/components/FilterSelect.vue'
 import PageHeader from '@/components/PageHeader.vue'
-import SourceDisplays from '@/components/SourceDisplays.vue'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useApi } from '@/composables/useApi'
@@ -17,10 +16,12 @@ import { useFilterOptions } from '@/composables/useFilterOptions'
 import { QUALITY_SCALE, formatQuality, qualityClass } from '@/lib/quality'
 
 /**
- * Dashboard : appels de 10 s et plus seulement, sans les montants payout / reverse (dashboard complet : /dashboard-full).
+ * Dashboard mini (/dashboard-mini, gardé sous le coude) : appels de 10 s et plus seulement, sans les montants payout /
+ * reverse (dashboard complet : /dashboard).
  *   Jour par jour : appels, qualité audio, attente avant décroché, perdus, durée affichée moyenne, revenu par appel
  *   (durée affichée moyenne × 0,45 € la minute ; durée affichée = durée × 0,85 en novembre 2026, × 0,75 les autres mois) ; comparés à J-7, le total au mois précédent à jour égal
- *   Affichages des numéros (jour par jour dans le tableau, puis par source), qualité audio du mois, répartition par marque (nombre d'appels)
+ *   Affichages des numéros (jour par jour dans le tableau ; par source : sur le dashboard complet), qualité audio du mois,
+ *   répartition par marque (nombre d'appels)
  * Mêmes filtres que le dashboard complet, sans les cases à cocher (colonnes toujours affichées, 10 s et plus toujours).
  */
 
@@ -47,7 +48,6 @@ const monthOptions = computed(() =>
 const daily = useApi('/data/overview/daily')
 const audioQuality = useApi('/data/audio-quality')
 const brands = useApi('/data/overview/brands')
-const sources = useApi('/data/overview/sources')
 // Qualité audio : appels de 10 s et plus, comme le reste de la page
 const qualityFilters = computed(() => ({ ...filters, min_duration: 'true' }))
 
@@ -70,7 +70,6 @@ function loadAll(f) {
     daily.load(f)
     audioQuality.load({ ...f, min_duration: 'true' })
     brands.load(f)
-    sources.load(f)
 }
 const hasFilters = computed(
     () => filters.month !== monthOptions.value[0].value || !!filters.platform || ['source_id', 'provider_id', 'company_id', 'brand_name', 'carrier', 'callcenter_id', 'agent_name'].some((k) => filters[k]?.length),
@@ -131,14 +130,14 @@ const variationClass = (col, v) => ((v >= 0) !== !!col.worseUp ? 'text-green-600
 </script>
 
 <template>
-    <Head title="Dashboard" />
+    <Head title="Dashboard mini" />
 
     <AppLayout>
         <div class="space-y-6 p-6">
-            <PageHeader :breadcrumbs="[{ title: 'Dashboard' }]">
+            <PageHeader :breadcrumbs="[{ title: 'Dashboard', href: '/dashboard' }, { title: 'Dashboard mini' }]">
                 <!-- Navigation : le dashboard d'avant, avec les montants, les companies et le détail heure par heure -->
                 <template #actions>
-                    <Button variant="outline" as-child><Link href="/dashboard-full">Dashboard complet</Link></Button>
+                    <Button variant="outline" as-child><Link href="/dashboard">Dashboard complet</Link></Button>
                 </template>
             </PageHeader>
 
@@ -267,9 +266,6 @@ const variationClass = (col, v) => ((v >= 0) !== !!col.worseUp ? 'text-green-600
                     </div>
                 </div>
             </section>
-
-            <!-- Affichages des numéros par source : mois et sources seulement -->
-            <SourceDisplays :data="sources.data" :loading="sources.loading" />
 
             <!-- Qualité audio du mois : appels de 10 s et plus, mêmes filtres que le tableau -->
             <AudioQualityPanel :report="audioQuality.data" :loading="audioQuality.loading" :filters="qualityFilters" />

@@ -58,9 +58,11 @@ Route::redirect('/', '/dashboard');
 Route::middleware(['auth'])->group(function () {
 
     // ── Pages (Inertia) ───────────────────────────────────────────────────────
-    // Dashboard : appels de 10 s et plus, durée affichée et revenu par appel ; le dashboard d'avant, complet, sur /dashboard-full
-    Route::get('/dashboard', [OverviewController::class, 'index'])->name('dashboard');
-    Route::get('/dashboard-full', fn () => Inertia::render('Dashboard'))->name('dashboard.full');
+    // Dashboard complet ; à côté, le dashboard mini (appels de 10 s et plus, durée affichée, revenu par appel), gardé sous le coude.
+    // /dashboard-full : l'ancienne adresse du dashboard complet
+    Route::get('/dashboard', fn () => Inertia::render('Dashboard'))->name('dashboard');
+    Route::get('/dashboard-mini', [OverviewController::class, 'index'])->name('dashboard.mini');
+    Route::redirect('/dashboard-full', '/dashboard');
     Route::get('/calls', [CallController::class, 'index'])->name('calls.index');
     Route::get('/calls/export', [CallController::class, 'export'])->name('calls.export');
     Route::get('/calls/{call}', [CallController::class, 'show'])->name('calls.show');
@@ -145,6 +147,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/overview/daily', [OverviewController::class, 'daily']);
         Route::get('/overview/brands', [OverviewController::class, 'brands']);
         Route::get('/overview/sources', [OverviewController::class, 'sources']);
+        Route::get('/overview/sources/{source}/daily', [OverviewController::class, 'sourceDaily'])->whereNumber('source');
         Route::get('/calls/stats', [CallController::class, 'stats']);
         Route::get('/calls/filter-options', [CallController::class, 'filterOptions']);
         Route::post('/calls/clear-filter-cache', [CallController::class, 'clearFilterCache']);

@@ -12,13 +12,14 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Dashboard (/dashboard) : appels de 10 s et plus seulement, sans les montants payout / reverse.
+ * Dashboard mini : appels de 10 s et plus seulement, sans les montants payout / reverse.
  *   Jour par jour : appels, qualité audio, attente avant décroché, perdus, durée affichée moyenne et revenu par appel
  *   (durée affichée moyenne × 0,45 € la minute), comparés à J-7 et, pour le total, au mois précédent à jour égal.
  *   Affichages des numéros (demandes des sites servies par un numéro, tables number_displays / number_display_stats de la
- *   téléphonie) : par jour dans le tableau, et par source juste en dessous.
+ *   téléphonie) : par jour dans le tableau.
  *   Répartition par marque : nombre d'appels.
- * Le dashboard complet (montants, companies, heure par heure) reste sur /dashboard-full (DashboardController).
+ * Dashboard mini (/dashboard-mini), gardé sous le coude ; le dashboard complet est sur /dashboard (DashboardController).
+ * Le tableau des affichages par source (sources, sourceDaily) est affiché sur le dashboard complet.
  */
 class OverviewController extends Controller
 {
@@ -160,6 +161,59 @@ class OverviewController extends Controller
         $total['calls_per_100'] = $total['displays'] ? round($total['calls'] / $total['displays'] * 100, 1) : null;
 
         return response()->json(['rows' => $rows, 'total' => $total]);
+    }
+
+    /**
+     * Une source jour par jour sur le mois choisi (clic sur sa ligne du tableau par source) : mêmes chiffres que sa ligne,
+     * chaque jour comparé à J-7 (affichages seulement si J-7 est mesuré en entier) ; aujourd'hui s'arrête à maintenant.
+     * Visiteurs : totaux du jour (number_display_stats), « - » pour aujourd'hui, pas encore calculé.
+     */
+    public function sourceDaily(Request $request, int $source): JsonResponse
+    {
+        [$start, $end] = $this->month($request);
+        $now = Carbon::now(self::TZ);
+        $last = $end->lessThan($now) ? $end : $now;
+        $calls = fn ($from, $to) => Call::query()->where('total_duration', '>=', self::MIN_DURATION)->where('source_id', $source)
+            ->whereBetween('called_at', [$from->copy()->utc(), $to->copy()->utc()])->count();
+        $visitors = DB::table('number_display_stats')->where('period', 'day')->where('source_id', $source)
+            ->whereBetween('period_start', [$start->toDateString(), $last->toDateString()])->get()->keyBy('period_start');
+        $variation = fn ($a, $b) => $a !== null && $b ? round(($a - $b) / $b * 100, 1) : null;
+
+        $items = [];
+        for ($day = $start->copy(); $day->lessThanOrEqualTo($last); $day->addDay()) {
+            $to = $day->isSameDay($now) ? $now->copy() : $day->copy()->endOfDay();
+            $cur = $this->displaysBySource($day->copy()->startOfDay(), $to, [$source]);
+            $prev = $this->displaysBySource($day->copy()->subDays(7)->startOfDay(), $to->copy()->subDays(7), [$source]);
+            $d = $cur['by'][$source] ?? null;
+            $displays = $cur['measured'] ? (int) ($d->displays ?? 0) : null;
+            $prevDisplays = $prev['complete'] ? (int) ($prev['by'][$source]->displays ?? 0) : null;
+            $n = $calls($day->copy()->startOfDay(), $to);
+            $prevN = $calls($day->copy()->subDays(7)->startOfDay(), $to->copy()->subDays(7));
+            // Aujourd'hui : affichages comptés jusqu'à maintenant, les totaux du jour (visiteurs) ne sont pas encore faits
+            $v = $day->isSameDay($now) ? null : ($visitors[$day->toDateString()] ?? null);
+            $items[] = [
+                'date' => $day->toDateString(),
+                'date_label' => ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'][$day->dayOfWeek].' '.$day->format('d/m'),
+                'comparison_label' => 'vs. '.$day->copy()->subDays(7)->format('d/m'),
+                'displays' => $displays,
+                'prev_displays' => $prevDisplays,
+                'displays_var' => $variation($displays, $prevDisplays),
+                'visitors' => $displays !== null && $v && $v->visitors ? (int) $v->visitors : null,
+                'visitor_displays' => $displays !== null && $v ? (int) $v->visitor_displays : null,
+                'calls' => $n,
+                'prev_calls' => $prevN,
+                'calls_var' => $variation($n, $prevN),
+                'calls_per_100' => $displays ? round($n / $displays * 100, 1) : null,
+                'displays_closed' => $d ? (int) $d->displays_closed : null,
+                'no_number' => $d ? (int) $d->no_number : null,
+                'requests' => $d ? (int) $d->requests : null,
+            ];
+        }
+
+        return response()->json([
+            'source' => ['id' => $source, 'name' => DB::table('sources')->where('id', $source)->value('name') ?? "Source $source"],
+            'items' => array_reverse($items),
+        ]);
     }
 
     // ─── Calculs ──────────────────────────────────────────────────────────────

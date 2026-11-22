@@ -8,6 +8,7 @@ import FilterBar from '@/components/FilterBar.vue'
 import FilterSelect from '@/components/FilterSelect.vue'
 import BrandTreemap from '@/components/BrandTreemap.vue'
 import AudioQualityPanel from '@/components/AudioQualityPanel.vue'
+import SourceDisplays from '@/components/SourceDisplays.vue'
 import { SidebarTrigger } from '@/components/ui/sidebar'
 import {
     Dialog,
@@ -65,6 +66,8 @@ const daily = useApi('/data/daily-breakdown')
 const audioQuality = useApi('/data/audio-quality')
 const brandDistribution = useApi('/data/brand-distribution')
 const companyBreakdown = useApi('/data/company-breakdown')
+// Affichages des numéros par source (mois et sources seulement)
+const sources = useApi('/data/overview/sources')
 
 // ─── Hourly Breakdown (détail d'un jour) ─────────────────────────────────────
 const showHourlyModal = ref(false)
@@ -97,6 +100,7 @@ const { filters, reset } = useFilters(
         audioQuality.load(f)
         brandDistribution.load(f)
         companyBreakdown.load(f)
+        sources.load(f)
     },
 )
 
@@ -381,6 +385,7 @@ onMounted(() => {
     daily.load(filters)
     audioQuality.load(filters)
     brandDistribution.load(filters)
+    sources.load(filters)
     companyBreakdown.load(filters)
 })
 </script>
@@ -1002,6 +1007,9 @@ onMounted(() => {
             </div>
 
             <!-- Qualité audio du mois (mêmes filtres que le tableau), toujours affichée -->
+            <!-- Affichages des numéros par source : mois et sources seulement ; un clic sur une source donne ses jours -->
+            <SourceDisplays :data="sources.data" :loading="sources.loading" :month="filters.month" />
+
             <AudioQualityPanel :report="audioQuality.data" :loading="audioQuality.loading" :filters="filters" />
 
             <!-- Modal de détail heure par heure -->
