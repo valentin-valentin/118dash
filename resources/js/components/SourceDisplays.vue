@@ -18,8 +18,9 @@ const props = defineProps({
     month: { type: String, default: '' },
 })
 
+// Trois faits de même niveau, sans hiérarchie : même pastille grise
 const MODES = {
-    browser: { label: 'Navigateur', class: 'bg-blue-100 text-blue-700' },
+    browser: { label: 'Navigateur', class: 'bg-gray-100 text-gray-700' },
     server_ip: { label: 'Serveur + IP visiteur', class: 'bg-gray-100 text-gray-700' },
     server: { label: 'Serveur', class: 'bg-gray-100 text-gray-700' },
 }
