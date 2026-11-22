@@ -8,6 +8,7 @@ import BrandTreemap from '@/components/BrandTreemap.vue'
 import FilterBar from '@/components/FilterBar.vue'
 import FilterSelect from '@/components/FilterSelect.vue'
 import PageHeader from '@/components/PageHeader.vue'
+import SourceDisplays from '@/components/SourceDisplays.vue'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useApi } from '@/composables/useApi'
@@ -19,7 +20,7 @@ import { QUALITY_SCALE, formatQuality, qualityClass } from '@/lib/quality'
  * Dashboard : appels de 10 s et plus seulement, sans les montants payout / reverse (dashboard complet : /dashboard-full).
  *   Jour par jour : appels, qualité audio, attente avant décroché, perdus, durée affichée moyenne, revenu par appel
  *   (durée affichée moyenne × 0,45 € la minute ; durée affichée = durée × 0,85 en novembre 2026, × 0,75 les autres mois) ; comparés à J-7, le total au mois précédent à jour égal
- *   Qualité audio du mois, répartition par marque (nombre d'appels)
+ *   Affichages des numéros (jour par jour dans le tableau, puis par source), qualité audio du mois, répartition par marque (nombre d'appels)
  * Mêmes filtres que le dashboard complet, sans les cases à cocher (colonnes toujours affichées, 10 s et plus toujours).
  */
 
@@ -46,6 +47,7 @@ const monthOptions = computed(() =>
 const daily = useApi('/data/overview/daily')
 const audioQuality = useApi('/data/audio-quality')
 const brands = useApi('/data/overview/brands')
+const sources = useApi('/data/overview/sources')
 // Qualité audio : appels de 10 s et plus, comme le reste de la page
 const qualityFilters = computed(() => ({ ...filters, min_duration: 'true' }))
 
@@ -68,6 +70,7 @@ function loadAll(f) {
     daily.load(f)
     audioQuality.load({ ...f, min_duration: 'true' })
     brands.load(f)
+    sources.load(f)
 }
 const hasFilters = computed(
     () => filters.month !== monthOptions.value[0].value || !!filters.platform || ['source_id', 'provider_id', 'company_id', 'brand_name', 'carrier', 'callcenter_id', 'agent_name'].some((k) => filters[k]?.length),
@@ -81,6 +84,8 @@ onMounted(() => {
 // compare : valeur de J-7 (du mois précédent pour le total) et écart ; worseUp : une hausse est en rouge (attente)
 const COLUMNS = [
     { key: 'date', label: 'Date', align: 'text-left' },
+    // Affichages des numéros (demandes des sites servies par un numéro) ; « - » avec un filtre qui ne s'y applique pas
+    { key: 'displays', label: 'Affichages', format: (v) => formatNumber(v), compare: true },
     { key: 'calls', label: 'Appels', format: (v) => formatNumber(v), compare: true },
     { key: 'quality_mos', label: 'Qualité audio', scale: true },
     { key: 'avg_wait', label: 'Attente', format: (v) => formatDuration(v), compare: true, worseUp: true },
@@ -262,6 +267,9 @@ const variationClass = (col, v) => ((v >= 0) !== !!col.worseUp ? 'text-green-600
                     </div>
                 </div>
             </section>
+
+            <!-- Affichages des numéros par source : mois et sources seulement -->
+            <SourceDisplays :data="sources.data" :loading="sources.loading" />
 
             <!-- Qualité audio du mois : appels de 10 s et plus, mêmes filtres que le tableau -->
             <AudioQualityPanel :report="audioQuality.data" :loading="audioQuality.loading" :filters="qualityFilters" />

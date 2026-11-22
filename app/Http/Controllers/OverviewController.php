@@ -7,6 +7,7 @@ use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -14,6 +15,8 @@ use Inertia\Response;
  * Dashboard (/dashboard) : appels de 10 s et plus seulement, sans les montants payout / reverse.
  *   Jour par jour : appels, qualité audio, attente avant décroché, perdus, durée affichée moyenne et revenu par appel
  *   (durée affichée moyenne × 0,45 € la minute), comparés à J-7 et, pour le total, au mois précédent à jour égal.
+ *   Affichages des numéros (demandes des sites servies par un numéro, tables number_displays / number_display_stats de la
+ *   téléphonie) : par jour dans le tableau, et par source juste en dessous.
  *   Répartition par marque : nombre d'appels.
  * Le dashboard complet (montants, companies, heure par heure) reste sur /dashboard-full (DashboardController).
  */
@@ -21,10 +24,14 @@ class OverviewController extends Controller
 {
     // Revenu : 0,45 € par minute de durée affichée
     private const RATE_PER_MINUTE = 0.45;
+
     // Durée affichée = total_duration × multiplicateur du mois de l'appel (heure de Paris) ; les mois absents : DEFAULT_MULTIPLIER
     private const MULTIPLIERS = ['2026-11' => 0.75, '2026-10' => 0.85, '2026-09' => 0.80];
+
     private const DEFAULT_MULTIPLIER = 0.8;
+
     private const MIN_DURATION = 10;
+
     private const TZ = 'Europe/Paris';
 
     public function index(): Response
@@ -45,6 +52,8 @@ class OverviewController extends Controller
             $to = $day->isSameDay($now) ? $now->copy() : $day->copy()->endOfDay();
             $current = $this->aggregate($request, $day->copy()->startOfDay(), $to);
             $previous = $this->aggregate($request, $day->copy()->subDays(7)->startOfDay(), $to->copy()->subDays(7));
+            $current->displays = $this->displays($request, $day->copy()->startOfDay(), $to);
+            $previous->displays = $this->displays($request, $day->copy()->subDays(7)->startOfDay(), $to->copy()->subDays(7), true);
             $comparison = $day->copy()->subDays(7);
             $items[] = [
                 'date' => $day->toDateString(),
@@ -55,10 +64,11 @@ class OverviewController extends Controller
         }
 
         // Total du mois, comparé au mois précédent sur la même durée (jusqu'au même jour, à la même heure)
-        $totals = $this->compare(
-            $this->aggregate($request, $start, $last),
-            $this->aggregate($request, $start->copy()->subMonthNoOverflow(), $last->copy()->subMonthNoOverflow()),
-        );
+        $currentMonth = $this->aggregate($request, $start, $last);
+        $currentMonth->displays = $this->displays($request, $start, $last);
+        $previousMonth = $this->aggregate($request, $start->copy()->subMonthNoOverflow(), $last->copy()->subMonthNoOverflow());
+        $previousMonth->displays = $this->displays($request, $start->copy()->subMonthNoOverflow(), $last->copy()->subMonthNoOverflow(), true);
+        $totals = $this->compare($currentMonth, $previousMonth);
 
         return response()->json(['items' => array_reverse($items), 'totals' => $totals]);
     }
@@ -77,7 +87,167 @@ class OverviewController extends Controller
         return response()->json(['brands' => $brands, 'total_count' => (int) $base()->distinct()->count('brand_name')]);
     }
 
+    /**
+     * Affichages des numéros par source sur le mois choisi (filtres Mois et Sources seulement : un affichage n'a ni marque,
+     * ni agent, ni opérateur), comparés au mois précédent à jour égal :
+     *   affichages = demandes servies par un numéro ; pendant la fermeture = hors horaires d'ouverture à l'instant de la
+     *   demande ; sans numéro = aucun numéro libre ; visiteurs = IP différentes quand l'IP est celle du visiteur (demande
+     *   depuis son navigateur, ou IP transmise par le site), sur le mois ; mode = d'où viennent la plupart des demandes ;
+     *   appels = appels de 10 s et plus de la source (comme le tableau).
+     */
+    public function sources(Request $request): JsonResponse
+    {
+        [$start, $end] = $this->month($request);
+        $now = Carbon::now(self::TZ);
+        $last = $end->lessThan($now) ? $end : $now;
+        $prevStart = $start->copy()->subMonthNoOverflow();
+        $prevLast = $last->copy()->subMonthNoOverflow();
+        $only = $request->filled('source_id') ? array_map('intval', $this->listParam($request, 'source_id')) : null;
+
+        $cur = $this->displaysBySource($start, $last, $only);
+        $prev = $this->displaysBySource($prevStart, $prevLast, $only);
+        $month = DB::table('number_display_stats')->where('period', 'month')->where('period_start', $start->toDateString())
+            ->when($only, fn ($q) => $q->whereIn('source_id', $only))->get()->keyBy('source_id');
+        $calls = fn ($from, $to) => Call::query()->where('total_duration', '>=', self::MIN_DURATION)->whereNotNull('source_id')
+            ->whereBetween('called_at', [$from->copy()->utc(), $to->copy()->utc()])
+            ->when($only, fn ($q) => $q->whereIn('source_id', $only))
+            ->selectRaw('source_id, COUNT(*) AS n')->groupBy('source_id')->pluck('n', 'source_id');
+        $curCalls = $calls($start, $last);
+        $prevCalls = $calls($prevStart, $prevLast);
+        $names = DB::table('sources')->pluck('name', 'id');
+
+        $ids = collect($cur['by'])->keys()->merge($curCalls->keys())->unique();
+        $variation = fn ($a, $b) => $a !== null && $b ? round(($a - $b) / $b * 100, 1) : null;
+        $rows = $ids->map(function ($id) use ($cur, $prev, $month, $curCalls, $prevCalls, $names, $variation) {
+            $d = $cur['by'][$id] ?? null;
+            $p = $prev['by'][$id] ?? null;
+            $m = $month[$id] ?? null;
+            $displays = $d ? (int) $d->displays : ($cur['measured'] ? 0 : null);
+            // (comparison only with a previous month measured in full)
+            $prevDisplays = ! $prev['complete'] ? null : ($p ? (int) $p->displays : 0);
+            $calls = (int) ($curCalls[$id] ?? 0);
+            $prevCallsN = (int) ($prevCalls[$id] ?? 0);
+
+            return [
+                'source_id' => (int) $id,
+                'name' => $names[$id] ?? "Source $id",
+                'mode' => $m && $m->requests ? ($m->browser_requests * 2 >= $m->requests ? 'browser' : ($m->ip_param_requests * 2 >= $m->requests ? 'server_ip' : 'server')) : null,
+                'displays' => $displays,
+                'prev_displays' => $prevDisplays,
+                'displays_var' => $variation($displays, $prevDisplays),
+                'visitors' => $m && $m->visitors ? (int) $m->visitors : null,
+                'visitor_displays' => $m ? (int) $m->visitor_displays : null,
+                'calls' => $calls,
+                'prev_calls' => $prevCallsN,
+                'calls_var' => $variation($calls, $prevCallsN),
+                'calls_per_100' => $displays ? round($calls / $displays * 100, 1) : null,
+                'displays_closed' => $d ? (int) $d->displays_closed : null,
+                'no_number' => $d ? (int) $d->no_number : null,
+                'requests' => $d ? (int) $d->requests : null,
+            ];
+        })->sortByDesc(fn ($r) => [$r['displays'] ?? -1, $r['calls']])->values();
+
+        $sum = fn ($key) => $rows->every(fn ($r) => $r[$key] === null) ? null : $rows->sum(fn ($r) => $r[$key] ?? 0);
+        $total = [
+            'displays' => $sum('displays'), 'prev_displays' => $sum('prev_displays'),
+            'calls' => $rows->sum('calls'), 'prev_calls' => $rows->sum('prev_calls'),
+            'displays_closed' => $sum('displays_closed'), 'no_number' => $sum('no_number'), 'requests' => $sum('requests'),
+            'visitor_displays' => $sum('visitor_displays'),
+        ];
+        $total['displays_var'] = $variation($total['displays'], $total['prev_displays']);
+        $total['calls_var'] = $variation($total['calls'], $total['prev_calls']);
+        $total['calls_per_100'] = $total['displays'] ? round($total['calls'] / $total['displays'] * 100, 1) : null;
+
+        return response()->json(['rows' => $rows, 'total' => $total]);
+    }
+
     // ─── Calculs ──────────────────────────────────────────────────────────────
+
+    /**
+     * First full day measured (Paris time): the day after the first one recorded (that one only partly, from the deploy);
+     * null if nothing is measured yet or the tables are not there (téléphonie not deployed yet: "-", never an error).
+     */
+    private function displaysStart(): ?Carbon
+    {
+        static $start = false;
+        if ($start === false) {
+            try {
+                $first = DB::table('number_display_stats')->where('period', 'day')->min('period_start');
+            } catch (\Throwable $e) {
+                $first = null;
+            }
+            $start = $first ? Carbon::createFromFormat('Y-m-d', $first, self::TZ)->startOfDay()->addDay() : null;
+        }
+
+        return $start;
+    }
+
+    /**
+     * Affichages de [$from, $to] (heure de Paris, $from en début de jour) : les jours complets depuis les totaux par jour,
+     * un dernier jour incomplet (aujourd'hui, ou J-7 / le mois précédent à la même heure) depuis les demandes elles-mêmes.
+     * Null : un filtre qui ne s'applique pas aux affichages, rien de mesuré sur la période, ou — $whole, pour une période
+     * de comparaison — la période pas mesurée en entier (sinon une hausse de plusieurs centaines de % qui n'existe pas).
+     */
+    private function displays(Request $request, CarbonInterface $from, CarbonInterface $to, bool $whole = false): ?int
+    {
+        foreach (['provider_id', 'company_id', 'brand_name', 'carrier', 'callcenter_id', 'agent_name', 'platform'] as $key) {
+            if ($request->filled($key)) {
+                return null;
+            }
+        }
+        $only = $request->filled('source_id') ? array_map('intval', $this->listParam($request, 'source_id')) : null;
+        $result = $this->displaysBySource($from, $to, $only);
+
+        return $result['measured'] && (! $whole || $result['complete']) ? (int) collect($result['by'])->sum('displays') : null;
+    }
+
+    /**
+     * Par source : requests, displays, displays_closed, no_number de [$from, $to], comptés à partir du premier jour complet
+     * mesuré ; measured = une partie de la période est mesurée, complete = toute la période l'est.
+     */
+    private function displaysBySource(CarbonInterface $from, CarbonInterface $to, ?array $only): array
+    {
+        $start = $this->displaysStart();
+        if (! $start || $to->lessThan($start)) {
+            return ['measured' => false, 'complete' => false, 'by' => []];
+        }
+        $complete = ! $from->lessThan($start);
+        $from = $complete ? $from : $start->copy();
+        $lastDay = Carbon::instance($to)->setTimezone(self::TZ)->startOfDay();
+        $partial = Carbon::instance($to)->setTimezone(self::TZ)->lessThan($lastDay->copy()->endOfDay()->subSecond());
+        $fullEnd = $partial ? $lastDay->copy()->subDay() : $lastDay;
+        $by = [];
+        $add = function ($rows) use (&$by) {
+            foreach ($rows as $r) {
+                $b = $by[$r->source_id] ?? (object) ['requests' => 0, 'displays' => 0, 'displays_closed' => 0, 'no_number' => 0];
+                foreach (['requests', 'displays', 'displays_closed', 'no_number'] as $k) {
+                    $b->$k += (int) $r->$k;
+                }
+                $by[$r->source_id] = $b;
+            }
+        };
+        if ($fullEnd->greaterThanOrEqualTo(Carbon::instance($from)->setTimezone(self::TZ)->startOfDay())) {
+            $add(DB::table('number_display_stats')->where('period', 'day')
+                ->whereBetween('period_start', [Carbon::instance($from)->setTimezone(self::TZ)->toDateString(), $fullEnd->toDateString()])
+                ->when($only, fn ($q) => $q->whereIn('source_id', $only))
+                ->selectRaw('source_id, SUM(requests) requests, SUM(displays) displays, SUM(displays_closed) displays_closed, SUM(no_number) no_number')
+                ->groupBy('source_id')->get());
+        }
+        if ($partial) {
+            $add(DB::table('number_displays')
+                ->where('at', '>=', $lastDay->copy()->utc()->format('Y-m-d H:i:s'))->where('at', '<=', Carbon::instance($to)->utc()->format('Y-m-d H:i:s.v'))
+                ->when($only, fn ($q) => $q->whereIn('source_id', $only))
+                ->selectRaw('source_id, COUNT(*) requests, SUM(phonenumber_id IS NOT NULL) displays, SUM(phonenumber_id IS NOT NULL AND closed) displays_closed, SUM(phonenumber_id IS NULL) no_number')
+                ->groupBy('source_id')->get());
+        }
+
+        return ['measured' => true, 'complete' => $complete, 'by' => $by];
+    }
+
+    private function listParam(Request $request, string $key): array
+    {
+        return array_values(array_filter(array_map('trim', explode(',', (string) $request->input($key))), fn ($v) => $v !== ''));
+    }
 
     /** Mois choisi (AAAA-MM), en heure de Paris ; le mois courant par défaut. */
     private function month(Request $request): array
@@ -122,6 +292,7 @@ class OverviewController extends Controller
             'avg_wait' => $a->answered ? (int) round($a->wait_sum / $a->answered) : null,
             'displayed_avg' => $a->calls ? (int) round($a->displayed_sum / $a->calls) : null,
             'revenue' => $a->calls ? round($a->displayed_sum / $a->calls / 60 * self::RATE_PER_MINUTE, 2) : null,
+            'displays' => $a->displays ?? null,
         ];
         $now = $values($cur);
         $before = $values($prev);

@@ -144,6 +144,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/dashboard/filter-options', [DashboardController::class, 'filterOptions']);
         Route::get('/overview/daily', [OverviewController::class, 'daily']);
         Route::get('/overview/brands', [OverviewController::class, 'brands']);
+        Route::get('/overview/sources', [OverviewController::class, 'sources']);
         Route::get('/calls/stats', [CallController::class, 'stats']);
         Route::get('/calls/filter-options', [CallController::class, 'filterOptions']);
         Route::post('/calls/clear-filter-cache', [CallController::class, 'clearFilterCache']);
