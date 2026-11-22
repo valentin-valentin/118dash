@@ -132,7 +132,7 @@ class OverviewController extends Controller
             return [
                 'source_id' => (int) $id,
                 'name' => $names[$id] ?? "Source $id",
-                'mode' => $m && $m->requests ? ($m->browser_requests * 2 >= $m->requests ? 'browser' : ($m->ip_param_requests * 2 >= $m->requests ? 'server_ip' : 'server')) : null,
+                'mode' => $mode = $this->mode($m),
                 'displays' => $displays,
                 'prev_displays' => $prevDisplays,
                 'displays_var' => $variation($displays, $prevDisplays),
@@ -146,6 +146,8 @@ class OverviewController extends Controller
                 'displays_closed' => $d ? (int) $d->displays_closed : null,
                 'no_number' => $d ? (int) $d->no_number : null,
                 'requests' => $d ? (int) $d->requests : null,
+                // Robots: seen only when the visitor's browser asks itself; a site's server asks with its own ("-")
+                'robots' => $mode === 'browser' && $displays !== null ? (int) ($d->robot_displays ?? 0) : null,
             ];
         })->sortByDesc(fn ($r) => [$r['displays'] ?? -1, $r['calls']])->values();
 
@@ -154,7 +156,7 @@ class OverviewController extends Controller
             'displays' => $sum('displays'), 'prev_displays' => $sum('prev_displays'),
             'calls' => $rows->sum('calls'), 'prev_calls' => $rows->sum('prev_calls'),
             'displays_closed' => $sum('displays_closed'), 'no_number' => $sum('no_number'), 'requests' => $sum('requests'),
-            'visitor_displays' => $sum('visitor_displays'),
+            'visitor_displays' => $sum('visitor_displays'), 'robots' => $sum('robots'),
         ];
         $total['displays_var'] = $variation($total['displays'], $total['prev_displays']);
         $total['calls_var'] = $variation($total['calls'], $total['prev_calls']);
@@ -178,6 +180,8 @@ class OverviewController extends Controller
         $visitors = DB::table('number_display_stats')->where('period', 'day')->where('source_id', $source)
             ->whereBetween('period_start', [$start->toDateString(), $last->toDateString()])->get()->keyBy('period_start');
         $variation = fn ($a, $b) => $a !== null && $b ? round(($a - $b) / $b * 100, 1) : null;
+        $mode = $this->mode(DB::table('number_display_stats')->where('period', 'month')->where('period_start', $start->toDateString())
+            ->where('source_id', $source)->first());
 
         $items = [];
         for ($day = $start->copy(); $day->lessThanOrEqualTo($last); $day->addDay()) {
@@ -207,16 +211,30 @@ class OverviewController extends Controller
                 'displays_closed' => $d ? (int) $d->displays_closed : null,
                 'no_number' => $d ? (int) $d->no_number : null,
                 'requests' => $d ? (int) $d->requests : null,
+                'robots' => $mode === 'browser' && $displays !== null ? (int) ($d->robot_displays ?? 0) : null,
             ];
         }
 
         return response()->json([
-            'source' => ['id' => $source, 'name' => DB::table('sources')->where('id', $source)->value('name') ?? "Source $source"],
+            'source' => ['id' => $source, 'name' => DB::table('sources')->where('id', $source)->value('name') ?? "Source $source", 'mode' => $mode],
             'items' => array_reverse($items),
         ]);
     }
 
     // ─── Calculs ──────────────────────────────────────────────────────────────
+
+    /**
+     * D'où viennent la plupart des demandes d'une source (totaux du mois, robots exclus) : navigateur du visiteur,
+     * serveur du site avec l'IP du visiteur, serveur du site ; null sans demande.
+     */
+    private function mode(?object $m): ?string
+    {
+        if (! $m || ! $m->requests) {
+            return null;
+        }
+
+        return $m->browser_requests * 2 >= $m->requests ? 'browser' : ($m->ip_param_requests * 2 >= $m->requests ? 'server_ip' : 'server');
+    }
 
     /**
      * First day recorded (Paris time; that one only from the deploy on: its figures are shown, but no comparison is made with
@@ -276,26 +294,31 @@ class OverviewController extends Controller
         $by = [];
         $add = function ($rows) use (&$by) {
             foreach ($rows as $r) {
-                $b = $by[$r->source_id] ?? (object) ['requests' => 0, 'displays' => 0, 'displays_closed' => 0, 'no_number' => 0];
-                foreach (['requests', 'displays', 'displays_closed', 'no_number'] as $k) {
+                $b = $by[$r->source_id] ?? (object) ['requests' => 0, 'displays' => 0, 'displays_closed' => 0, 'no_number' => 0, 'robot_displays' => 0];
+                foreach (['requests', 'displays', 'displays_closed', 'no_number', 'robot_displays'] as $k) {
                     $b->$k += (int) $r->$k;
                 }
                 $by[$r->source_id] = $b;
             }
         };
-        if ($fullEnd->greaterThanOrEqualTo(Carbon::instance($from)->setTimezone(self::TZ)->startOfDay())) {
-            $add(DB::table('number_display_stats')->where('period', 'day')
-                ->whereBetween('period_start', [Carbon::instance($from)->setTimezone(self::TZ)->toDateString(), $fullEnd->toDateString()])
-                ->when($only, fn ($q) => $q->whereIn('source_id', $only))
-                ->selectRaw('source_id, SUM(requests) requests, SUM(displays) displays, SUM(displays_closed) displays_closed, SUM(no_number) no_number')
-                ->groupBy('source_id')->get());
-        }
-        if ($partial) {
-            $add(DB::table('number_displays')
-                ->where('at', '>=', $lastDay->copy()->utc()->format('Y-m-d H:i:s'))->where('at', '<=', Carbon::instance($to)->utc()->format('Y-m-d H:i:s.v'))
-                ->when($only, fn ($q) => $q->whereIn('source_id', $only))
-                ->selectRaw('source_id, COUNT(*) requests, SUM(phonenumber_id IS NOT NULL) displays, SUM(phonenumber_id IS NOT NULL AND closed) displays_closed, SUM(phonenumber_id IS NULL) no_number')
-                ->groupBy('source_id')->get());
+        // (téléphonie not deployed yet with these columns: "-", never an error on the dashboard)
+        try {
+            if ($fullEnd->greaterThanOrEqualTo(Carbon::instance($from)->setTimezone(self::TZ)->startOfDay())) {
+                $add(DB::table('number_display_stats')->where('period', 'day')
+                    ->whereBetween('period_start', [Carbon::instance($from)->setTimezone(self::TZ)->toDateString(), $fullEnd->toDateString()])
+                    ->when($only, fn ($q) => $q->whereIn('source_id', $only))
+                    ->selectRaw('source_id, SUM(requests) requests, SUM(displays) displays, SUM(displays_closed) displays_closed, SUM(no_number) no_number, SUM(robot_displays) robot_displays')
+                    ->groupBy('source_id')->get());
+            }
+            if ($partial) {
+                $add(DB::table('number_displays')
+                    ->where('at', '>=', $lastDay->copy()->utc()->format('Y-m-d H:i:s'))->where('at', '<=', Carbon::instance($to)->utc()->format('Y-m-d H:i:s.v'))
+                    ->when($only, fn ($q) => $q->whereIn('source_id', $only))
+                    ->selectRaw('source_id, SUM(NOT robot) requests, SUM(NOT robot AND phonenumber_id IS NOT NULL) displays, SUM(NOT robot AND phonenumber_id IS NOT NULL AND closed) displays_closed, SUM(NOT robot AND phonenumber_id IS NULL) no_number, SUM(robot AND phonenumber_id IS NOT NULL) robot_displays')
+                    ->groupBy('source_id')->get());
+            }
+        } catch (\Throwable $e) {
+            return ['measured' => false, 'complete' => false, 'by' => []];
         }
 
         return ['measured' => true, 'complete' => $complete, 'by' => $by];

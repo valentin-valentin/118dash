@@ -6,7 +6,9 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
  * Affichages des numéros par source (dashboard complet, sous le tableau jour par jour) : mois choisi et filtre Sources,
  * comparés au mois précédent à jour égal. Même présentation que le tableau jour par jour.
  *   Mode : d'où viennent la plupart des demandes de la source (navigateur du visiteur, serveur du site avec l'IP du
- *   visiteur, serveur du site) ; visiteurs : IP différentes, seulement quand l'IP est celle du visiteur.
+ *   visiteur, serveur du site) ; visiteurs : IP différentes, seulement quand l'IP est celle du visiteur ; robots (moteurs de
+ *   recherche, contrôle des annonces, robots d'IA) : comptés à part, hors des affichages, et vus seulement quand le
+ *   navigateur demande lui-même (« - » pour une source qui demande depuis son serveur).
  *   Clic sur une source : fenêtre avec ses chiffres jour par jour sur le mois, chaque jour comparé à J-7.
  */
 const props = defineProps({
@@ -21,7 +23,8 @@ const MODES = {
     server_ip: { label: 'Serveur + IP visiteur', class: 'bg-gray-100 text-gray-700' },
     server: { label: 'Serveur', class: 'bg-gray-100 text-gray-700' },
 }
-const COLUMNS = ['Source', "Mode d'appel", 'Affichages', 'Visiteurs', 'Appels', 'Appels pour 100 affichages', 'Pendant la fermeture', 'Sans numéro']
+// (intitulés courts : le tableau tient dans la largeur du dashboard complet, à côté du menu)
+const COLUMNS = ['Source', 'Mode', 'Affichages', 'Visiteurs', 'Robots', 'Appels', 'Appels / 100 aff.', 'Service fermé', 'Sans numéro']
 
 const formatNumber = (v) => (v == null ? '-' : new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(v).replace(/,/g, ' '))
 const formatRate = (v) => (v == null ? '-' : String(v).replace('.', ','))
@@ -30,7 +33,7 @@ const perVisitor = (r) => (r.visitors ? `${formatRate(Math.round((r.visitor_disp
 const variationClass = (v) => (v >= 0 ? 'text-green-600' : 'text-red-600')
 
 // ─── Une source jour par jour ─────────────────────────────────────────────────
-const DAY_COLUMNS = ['Date', 'Affichages', 'Visiteurs', 'Appels', 'Appels pour 100 affichages', 'Pendant la fermeture', 'Sans numéro']
+const DAY_COLUMNS = ['Date', 'Affichages', 'Visiteurs', 'Robots', 'Appels', 'Appels / 100 aff.', 'Service fermé', 'Sans numéro']
 const openId = ref(null)
 const lastOpenedId = ref(null)
 const days = ref(null)
@@ -73,7 +76,9 @@ const monthLabel = computed(() => {
         <h2 class="mb-1 text-sm font-semibold text-gray-900">Affichages des numéros, par source</h2>
         <p class="mb-2 text-sm text-gray-500">
             Un affichage : une demande de numéro d'un site, servie par un numéro. Mois et sources choisis, comparés au mois précédent à jour égal. Visiteurs : adresses IP
-            différentes, quand l'IP est celle du visiteur.
+            différentes, quand l'IP est celle du visiteur. Robots (moteurs de recherche, contrôle des annonces Google, robots d'IA) : à part, hors des affichages ; on ne
+            les voit que si la source demande depuis le navigateur du visiteur, « - » si elle demande depuis son serveur. Service fermé : affiché hors des horaires
+            d'ouverture.
         </p>
         <div class="overflow-hidden rounded-lg border border-gray-200 bg-white">
             <div class="overflow-x-auto">
@@ -102,6 +107,7 @@ const monthLabel = computed(() => {
                                 </div>
                             </td>
                             <td class="px-1.5 py-2 text-right text-gray-900">-</td>
+                            <td class="px-1.5 py-2 text-right font-semibold text-gray-900">{{ formatNumber(data.total.robots) }}</td>
                             <td class="px-1.5 py-2 text-right">
                                 <div class="font-semibold text-gray-900">{{ formatNumber(data.total.calls) }}</div>
                                 <div class="text-xs text-gray-500">
@@ -148,6 +154,10 @@ const monthLabel = computed(() => {
                             <td class="px-1.5 py-1.5 text-right">
                                 <div class="text-gray-900">{{ formatNumber(row.visitors) }}</div>
                                 <div v-if="perVisitor(row)" class="text-xs text-gray-500">{{ perVisitor(row) }}</div>
+                            </td>
+                            <td class="px-1.5 py-1.5 text-right">
+                                <div class="text-gray-900">{{ formatNumber(row.robots) }}</div>
+                                <div v-if="row.robots && share(row.robots, row.robots + row.displays)" class="text-xs text-gray-500">{{ share(row.robots, row.robots + row.displays) }}</div>
                             </td>
                             <td class="px-1.5 py-1.5 text-right">
                                 <div class="text-gray-900">{{ formatNumber(row.calls) }}</div>
@@ -219,6 +229,10 @@ const monthLabel = computed(() => {
                                 <td class="px-1.5 py-1.5 text-right">
                                     <div class="text-gray-900">{{ formatNumber(d.visitors) }}</div>
                                     <div v-if="perVisitor(d)" class="text-xs text-gray-500">{{ perVisitor(d) }}</div>
+                                </td>
+                                <td class="px-1.5 py-1.5 text-right">
+                                    <div class="text-gray-900">{{ formatNumber(d.robots) }}</div>
+                                    <div v-if="d.robots && share(d.robots, d.robots + d.displays)" class="text-xs text-gray-500">{{ share(d.robots, d.robots + d.displays) }}</div>
                                 </td>
                                 <td class="px-1.5 py-1.5 text-right">
                                     <div class="text-gray-900">{{ formatNumber(d.calls) }}</div>
