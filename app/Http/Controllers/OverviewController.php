@@ -135,8 +135,9 @@ class OverviewController extends Controller
                 'displays' => $displays,
                 'prev_displays' => $prevDisplays,
                 'displays_var' => $variation($displays, $prevDisplays),
-                'visitors' => $m && $m->visitors ? (int) $m->visitors : null,
-                'visitor_displays' => $m ? (int) $m->visitor_displays : null,
+                // (with the displays: "-" while they are)
+                'visitors' => $displays !== null && $m && $m->visitors ? (int) $m->visitors : null,
+                'visitor_displays' => $displays !== null && $m ? (int) $m->visitor_displays : null,
                 'calls' => $calls,
                 'prev_calls' => $prevCallsN,
                 'calls_var' => $variation($calls, $prevCallsN),
@@ -164,8 +165,9 @@ class OverviewController extends Controller
     // ─── Calculs ──────────────────────────────────────────────────────────────
 
     /**
-     * First full day measured (Paris time): the day after the first one recorded (that one only partly, from the deploy);
-     * null if nothing is measured yet or the tables are not there (téléphonie not deployed yet: "-", never an error).
+     * First day recorded (Paris time; that one only from the deploy on: its figures are shown, but no comparison is made with
+     * it, see displaysBySource); null if nothing is recorded yet or the tables are not there (téléphonie not deployed yet:
+     * "-", never an error).
      */
     private function displaysStart(): ?Carbon
     {
@@ -176,7 +178,7 @@ class OverviewController extends Controller
             } catch (\Throwable $e) {
                 $first = null;
             }
-            $start = $first ? Carbon::createFromFormat('Y-m-d', $first, self::TZ)->startOfDay()->addDay() : null;
+            $start = $first ? Carbon::createFromFormat('Y-m-d', $first, self::TZ)->startOfDay() : null;
         }
 
         return $start;
@@ -202,8 +204,9 @@ class OverviewController extends Controller
     }
 
     /**
-     * Par source : requests, displays, displays_closed, no_number de [$from, $to], comptés à partir du premier jour complet
-     * mesuré ; measured = une partie de la période est mesurée, complete = toute la période l'est.
+     * Par source : requests, displays, displays_closed, no_number de [$from, $to], comptés depuis la première demande
+     * enregistrée ; measured = une partie de la période est mesurée, complete = toute la période l'est (elle commence au
+     * plus tôt le lendemain du premier jour enregistré, qui ne l'est qu'en partie).
      */
     private function displaysBySource(CarbonInterface $from, CarbonInterface $to, ?array $only): array
     {
@@ -211,8 +214,8 @@ class OverviewController extends Controller
         if (! $start || $to->lessThan($start)) {
             return ['measured' => false, 'complete' => false, 'by' => []];
         }
-        $complete = ! $from->lessThan($start);
-        $from = $complete ? $from : $start->copy();
+        $complete = ! $from->lessThan($start->copy()->addDay());
+        $from = $from->lessThan($start) ? $start->copy() : $from;
         $lastDay = Carbon::instance($to)->setTimezone(self::TZ)->startOfDay();
         $partial = Carbon::instance($to)->setTimezone(self::TZ)->lessThan($lastDay->copy()->endOfDay()->subSecond());
         $fullEnd = $partial ? $lastDay->copy()->subDay() : $lastDay;
