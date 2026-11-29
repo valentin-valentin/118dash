@@ -65,8 +65,8 @@ class BrandController extends Controller
             'name' => 'required|string|max:255',
             'type' => 'nullable|string|max:255',
             'country' => 'nullable|in:FR,BE,DE',
-            // Numéro de transfert au format international : +33…, +32…
-            'phonenumber' => ['nullable', 'string', 'regex:/^\+[1-9]\d{6,14}$/'],
+            // Numéro de transfert au format international : +33…, +32… ; numéros courts acceptés (+333646 : le 3646)
+            'phonenumber' => ['nullable', 'string', 'regex:/^\+[1-9]\d{3,14}$/'],
             'note' => 'nullable|string',
             // Autres noms sous lesquels les agents cherchent la marque, un par ligne
             'aliases' => 'nullable|string',
@@ -79,7 +79,7 @@ class BrandController extends Controller
             'transfer_announcement' => 'boolean',
             ...($this->hasNeverBackup() ? ['never_backup' => 'boolean'] : []),
         ], [
-            'phonenumber.regex' => 'Numéro au format international, par exemple +33123456789.',
+            'phonenumber.regex' => 'Numéro au format international, par exemple +33123456789 ou +333646 (numéro court).',
         ]);
 
         return $validated;

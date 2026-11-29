@@ -23,6 +23,9 @@ use Inertia\Response;
  */
 class BrandRequestController extends Controller
 {
+    // Numéros payants (tarification partagée) : 081x, 082x, 089x
+    private const PREMIUM = '/^\+338[129]/';
+
     public function index(): Response
     {
         return Inertia::render('BrandRequests');
@@ -233,7 +236,7 @@ class BrandRequestController extends Controller
     /** Marques ayant déjà ce numéro (calls.brand_phonenumber relie les appels par numéro). */
     public function phoneCheck(Request $request): JsonResponse
     {
-        $number = $request->validate(['phonenumber' => ['required', 'string', 'regex:/^\+[1-9]\d{6,14}$/']])['phonenumber'];
+        $number = $request->validate(['phonenumber' => ['required', 'string', 'regex:/^\+[1-9]\d{3,14}$/']])['phonenumber'];
 
         return response()->json(['brands' => Brand::where('phonenumber', $number)->get(['id', 'name'])]);
     }
@@ -247,9 +250,15 @@ class BrandRequestController extends Controller
             'brand_id' => 'required|integer|exists:brands,id',
             'aliases' => 'array',
             'aliases.*' => 'string|max:120',
+            // Transfert de la marque, réglé depuis le tableau de tri (absent : inchangé) ; jamais sans numéro
+            'can_transfer' => 'nullable|boolean',
         ]);
 
         DB::transaction(function () use ($data) {
+            if (isset($data['can_transfer'])) {
+                $brand = Brand::findOrFail($data['brand_id']);
+                $brand->update(['can_transfer' => $data['can_transfer'] && !empty($brand->phonenumber)]);
+            }
             $added = $this->addAliases($data['brand_id'], $data['aliases'] ?? []);
             $this->handle($data['ids'], ['status' => 'linked', 'brand_id' => $data['brand_id'], 'added_aliases' => $added ?: null]);
         });
@@ -265,7 +274,8 @@ class BrandRequestController extends Controller
             'ids' => 'required|array|min:1',
             'ids.*' => 'integer',
             'name' => 'required|string|max:255',
-            'phonenumber' => ['nullable', 'string', 'regex:/^\+(33|32|49)\d{8,11}$/'],
+            // Numéros courts acceptés (+333646 : le 3646)
+            'phonenumber' => ['nullable', 'string', 'regex:/^\+(33|32|49)\d{3,11}$/'],
             'country' => 'required|in:FR,BE,DE',
             'type' => 'required|string|max:255',
             'can_transfer' => 'boolean',
@@ -274,7 +284,7 @@ class BrandRequestController extends Controller
             'aliases' => 'array',
             'aliases.*' => 'string|max:120',
         ], [
-            'phonenumber.regex' => 'Numéro français, belge ou allemand au format international, par exemple +33123456789.',
+            'phonenumber.regex' => 'Numéro français, belge ou allemand au format international, par exemple +33123456789 ou +333646 (numéro court).',
         ]);
 
         $brand = DB::transaction(function () use ($data) {
@@ -421,7 +431,7 @@ class BrandRequestController extends Controller
     private function brandIndex(): Collection
     {
         return Brand::query()->where('enabled', true)->orderBy('name')
-            ->get(['id', 'name', 'aliases', 'phonenumber', 'type'])
+            ->get(['id', 'name', 'aliases', 'phonenumber', 'type', 'can_transfer'])
             ->map(function ($b) {
                 $names = [$b->name, ...BrandName::aliases($b->aliases)];
 
@@ -430,6 +440,7 @@ class BrandRequestController extends Controller
                     'name' => $b->name,
                     'phonenumber' => $b->phonenumber,
                     'type' => $b->type,
+                    'can_transfer' => (bool) $b->can_transfer,
                     'names' => array_map(fn ($n) => ['name' => $n, 'key' => BrandName::key($n), 'words' => BrandName::words($n)], $names),
                 ];
             });
@@ -465,7 +476,7 @@ class BrandRequestController extends Controller
                 }
             }
 
-            return $best ? ['id' => $b['id'], 'name' => $b['name'], 'phonenumber' => $b['phonenumber'], 'type' => $b['type']] + $best : null;
+            return $best ? ['id' => $b['id'], 'name' => $b['name'], 'phonenumber' => $b['phonenumber'], 'type' => $b['type'], 'can_transfer' => $b['can_transfer']] + $best : null;
         })->filter()->sortBy('rank')->take(5)->values();
     }
 
@@ -531,7 +542,7 @@ class BrandRequestController extends Controller
         $keys = array_filter(array_map([BrandName::class, 'key'], $heard));
 
         return $brands->filter(fn ($b) => collect($b['names'])->contains(fn ($n) => in_array($n['key'], $keys, true)))
-            ->map(fn ($b) => ['id' => $b['id'], 'name' => $b['name'], 'phonenumber' => $b['phonenumber'], 'type' => $b['type']])->values();
+            ->map(fn ($b) => ['id' => $b['id'], 'name' => $b['name'], 'phonenumber' => $b['phonenumber'], 'type' => $b['type'], 'can_transfer' => $b['can_transfer']])->values();
     }
 
     /** Noms tapés, du plus fréquent au moins fréquent ; à égalité, celui écrit avec majuscules ou espaces (La Poste > laposte). */
@@ -571,8 +582,20 @@ class BrandRequestController extends Controller
                 'found' => (bool) $r->found,
                 'summary' => $r->summary,
                 'searched_name' => $r->searched_name,
-                'suggestions' => $r->suggestions === null ? null : (json_decode($r->suggestions, true) ?: []),
+                'suggestions' => $r->suggestions === null ? null : $this->freeFirst(json_decode($r->suggestions, true) ?: []),
             ]])->all();
+    }
+
+    /**
+     * Numéros trouvés par ChatGPT : les payants (+3381, +3382, +3389) après les autres, l'ordre de ChatGPT gardé dans chaque
+     * groupe ; premium recalculé (avant, seuls les 089 étaient marqués). Le premier, qui pré-remplit le formulaire, est
+     * donc un numéro non surtaxé quand il en existe un.
+     */
+    private function freeFirst(array $suggestions): array
+    {
+        $suggestions = array_map(fn ($n) => ['premium' => preg_match(self::PREMIUM, (string) ($n['number'] ?? '')) === 1] + $n, $suggestions);
+
+        return [...array_values(array_filter($suggestions, fn ($n) => !$n['premium'])), ...array_values(array_filter($suggestions, fn ($n) => $n['premium']))];
     }
 
     /** Noms classés par rankNames, en texte : un nom fait de chiffres (« 3949 ») est une clé entière de la collection. */

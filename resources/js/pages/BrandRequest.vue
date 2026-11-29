@@ -227,8 +227,8 @@ const form = reactive({ name: '', phone: '', country: 'FR', type: 'service', can
 const phonenumber = computed(() => toInternational(form.phone))
 // Numéro collé ou saisi : remis au format international dans le champ, dès le collage et en quittant le champ
 const formatPhoneField = () => setTimeout(() => (form.phone = toInternational(form.phone)))
-const phoneValid = computed(() => !phonenumber.value || /^\+(33|32|49)\d{8,11}$/.test(phonenumber.value))
-const premium = computed(() => /^\+3389/.test(phonenumber.value))
+const phoneValid = computed(() => !phonenumber.value || /^\+(33|32|49)\d{3,11}$/.test(phonenumber.value))
+const premium = computed(() => /^\+338[129]/.test(phonenumber.value))
 // Pays déduit du numéro (modifiable)
 watch(phonenumber, (n) => {
     const code = n.match(/^\+(33|32|49)/)?.[1]
@@ -437,8 +437,8 @@ async function ignore(goNext) {
                                         <Button v-if="phonenumber && phoneValid" type="button" size="sm" variant="outline" @click="softphoneCall(phonenumber)"><Phone class="mr-2 h-4 w-4" />Appeler</Button>
                                     </div>
                                     <p v-if="phonenumber && phoneValid && phonenumber !== form.phone.trim()" class="text-sm tabular-nums text-gray-500">{{ phonenumber }}</p>
-                                    <p v-if="!phoneValid" class="text-sm text-red-600">Numéro français, belge ou allemand attendu.</p>
-                                    <p v-if="premium" class="text-sm text-amber-700">Numéro surtaxé (08 9).</p>
+                                    <p v-if="!phoneValid" class="text-sm text-red-600">Numéro français, belge ou allemand attendu (+33…, ou +333646 pour un numéro court).</p>
+                                    <p v-if="premium" class="text-sm text-amber-700">Numéro surtaxé (081, 082, 089).</p>
                                     <p v-if="sameNumber.length" class="text-sm text-red-600">
                                         Déjà le numéro de
                                         <template v-for="(b, i) in sameNumber" :key="b.id">{{ i ? ', ' : '' }}<Link :href="`/brands/${b.id}/edit`" class="underline">{{ b.name }}</Link></template>

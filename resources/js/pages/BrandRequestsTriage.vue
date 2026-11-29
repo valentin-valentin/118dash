@@ -11,6 +11,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatDuration, formatPhone, toInternational } from '@/lib/calls'
@@ -63,6 +64,9 @@ function initState(row) {
         linkAliasesText: row.aliasOptions.map((o) => o.name).join('\n'),
         // Marque choisie dans « Une autre marque » (fenêtre) ou marque créée puis rouverte
         extra: null,
+        // Transfert : de la marque créée (oui par défaut, s'il y a un numéro) ; des marques existantes, changé ici (id → oui/non)
+        canTransfer: true,
+        transfers: {},
         sameNumber: row.sameNumber ?? [],
         checked: false,
         busy: false,
@@ -110,13 +114,22 @@ const linkedBrand = (row) => {
     return action.startsWith('link:') ? brandsOf(row).find((b) => `link:${b.id}` === action) ?? null : null
 }
 const phoneOf = (row) => toInternational(state[row.key].phone)
-const phoneValid = (row) => !phoneOf(row) || /^\+(33|32|49)\d{8,11}$/.test(phoneOf(row))
-const premium = (row) => /^\+3389/.test(phoneOf(row))
+const phoneValid = (row) => !phoneOf(row) || /^\+(33|32|49)\d{3,11}$/.test(phoneOf(row))
+const premium = (row) => /^\+338[129]/.test(phoneOf(row))
 function canApply(row) {
     const st = state[row.key]
     if (st.action === 'create') return !!st.name.trim() && phoneValid(row)
     if (st.action.startsWith('link:')) return !!linkedBrand(row)
     return st.action === 'ignore'
+}
+// Transfert possible : marque créée (seulement avec un numéro valable) ; marque associée (seulement si elle a un numéro)
+const createTransfer = (row) => !!phoneOf(row) && phoneValid(row) && state[row.key].canTransfer
+const linkTransfer = (row) => {
+    const b = linkedBrand(row)
+    return !!b?.phonenumber && (state[row.key].transfers[b.id] ?? !!b.can_transfer)
+}
+function setLinkTransfer(row, value) {
+    state[row.key].transfers[linkedBrand(row).id] = value
 }
 const ACTION_LABEL = { create: 'Créer la marque', ignore: 'Marquer comme traitée' }
 const actionLabel = (row) => (linkedBrand(row) ? `Associer à ${brandLabel(row, linkedBrand(row))}` : ACTION_LABEL[state[row.key].action])
@@ -159,7 +172,15 @@ async function apply(row) {
     try {
         const brand = linkedBrand(row)
         if (brand) {
-            await post('/data/brand-requests/link', { ids: row.ids, brand_id: brand.id, aliases: lines(st.linkAliasesText) })
+            const transfer = st.transfers[brand.id]
+            await post('/data/brand-requests/link', {
+                ids: row.ids,
+                brand_id: brand.id,
+                aliases: lines(st.linkAliasesText),
+                // Envoyé seulement s'il a été changé ici
+                ...(transfer !== undefined && transfer !== brand.can_transfer ? { can_transfer: transfer } : {}),
+            })
+            if (transfer !== undefined) brand.can_transfer = transfer && !!brand.phonenumber
             st.done = { status: 'linked', id: brand.id, name: brand.name }
         } else if (st.action === 'create') {
             const json = await post('/data/brand-requests/create', {
@@ -168,7 +189,7 @@ async function apply(row) {
                 phonenumber: phoneOf(row) || null,
                 country: st.country,
                 type: st.type || 'service',
-                can_transfer: !!phoneOf(row),
+                can_transfer: createTransfer(row),
                 aliases: lines(st.aliasesText),
             })
             st.done = { status: 'created', id: json.brand_id, name: st.name.trim(), phonenumber: phoneOf(row) || null }
@@ -482,6 +503,11 @@ const googleUrl = computed(() => `https://www.google.com/search?q=${encodeURICom
                                     <a :href="`/brands/${linkedBrand(row).id}/edit`" target="_blank" class="text-sm font-medium text-gray-900 hover:underline">{{ linkedBrand(row).name }}</a>
                                     <span class="ml-2 text-sm tabular-nums text-gray-600">{{ linkedBrand(row).phonenumber ? formatPhone(linkedBrand(row).phonenumber) : 'sans numéro' }}</span>
                                     <p class="text-xs text-gray-500">{{ linkedBrand(row).reason }}<template v-if="linkedBrand(row).via"> (autre nom « {{ linkedBrand(row).via }} »)</template></p>
+                                    <!-- Transfert de la marque associée, enregistré avec l'association ; sans numéro, pas de transfert -->
+                                    <label class="mt-1.5 flex w-fit items-center gap-2 text-xs text-gray-700">
+                                        <Switch :checked="linkTransfer(row)" :disabled="!linkedBrand(row).phonenumber" @update:checked="setLinkTransfer(row, $event)" />
+                                        Transfert possible
+                                    </label>
                                 </template>
                                 <div v-else-if="state[row.key].action === 'create'" class="space-y-1.5">
                                     <div class="flex gap-2">
@@ -507,8 +533,12 @@ const googleUrl = computed(() => `https://www.google.com/search?q=${encodeURICom
                                             <Phone class="h-4 w-4" />
                                         </Button>
                                     </div>
-                                    <p v-if="!phoneValid(row)" class="text-xs text-red-600">Numéro français, belge ou allemand attendu</p>
-                                    <p v-if="premium(row)" class="text-xs text-amber-700">Numéro surtaxé (08 9)</p>
+                                    <label class="flex w-fit items-center gap-2 text-xs text-gray-700">
+                                        <Switch :checked="createTransfer(row)" :disabled="!phoneOf(row) || !phoneValid(row)" @update:checked="state[row.key].canTransfer = $event" />
+                                        Transfert possible
+                                    </label>
+                                    <p v-if="!phoneValid(row)" class="text-xs text-red-600">Numéro français, belge ou allemand attendu (+33…)</p>
+                                    <p v-if="premium(row)" class="text-xs text-amber-700">Numéro surtaxé (081, 082, 089)</p>
                                     <p v-if="state[row.key].sameNumber.length" class="text-xs text-red-600">
                                         Déjà le numéro de
                                         <template v-for="(b, i) in state[row.key].sameNumber" :key="b.id">{{ i ? ', ' : '' }}<a :href="`/brands/${b.id}/edit`" target="_blank" class="underline">{{ b.name }}</a></template>
@@ -732,6 +762,10 @@ const googleUrl = computed(() => `https://www.google.com/search?q=${encodeURICom
                                 <Label for="tr-link-aliases">Autres noms ajoutés à {{ linkedBrand(current).name }}</Label>
                                 <Textarea id="tr-link-aliases" v-model="cs.linkAliasesText" :rows="Math.max(2, cs.linkAliasesText.split('\n').length)" placeholder="Un nom par ligne" />
                                 <p class="text-sm text-gray-500">Ceux que la marque a déjà ne sont pas ajoutés en double.</p>
+                                <div class="flex items-center gap-2 pt-1">
+                                    <Switch id="tr-link-transfer" :checked="linkTransfer(current)" :disabled="!linkedBrand(current).phonenumber" @update:checked="setLinkTransfer(current, $event)" />
+                                    <Label for="tr-link-transfer">Transfert possible</Label>
+                                </div>
                             </div>
                         </section>
 
@@ -752,8 +786,8 @@ const googleUrl = computed(() => `https://www.google.com/search?q=${encodeURICom
                                         <Input id="tr-phone" v-model="cs.phone" placeholder="+33123456789" class="bg-white tabular-nums" @paste="formatPhoneField(current)" @blur="formatPhoneField(current)" />
                                         <Button v-if="phoneOf(current) && phoneValid(current)" type="button" size="sm" variant="outline" @click="softphoneCall(phoneOf(current))"><Phone class="mr-2 h-4 w-4" />Appeler</Button>
                                     </div>
-                                    <p v-if="!phoneValid(current)" class="text-sm text-red-600">Numéro français, belge ou allemand attendu.</p>
-                                    <p v-if="premium(current)" class="text-sm text-amber-700">Numéro surtaxé (08 9).</p>
+                                    <p v-if="!phoneValid(current)" class="text-sm text-red-600">Numéro français, belge ou allemand attendu (+33…, ou +333646 pour un numéro court).</p>
+                                    <p v-if="premium(current)" class="text-sm text-amber-700">Numéro surtaxé (081, 082, 089).</p>
                                     <p v-if="cs.sameNumber.length" class="text-sm text-red-600">
                                         Déjà le numéro de
                                         <template v-for="(b, i) in cs.sameNumber" :key="b.id">{{ i ? ', ' : '' }}<a :href="`/brands/${b.id}/edit`" target="_blank" class="underline">{{ b.name }}</a></template>
@@ -776,6 +810,11 @@ const googleUrl = computed(() => `https://www.google.com/search?q=${encodeURICom
                                         <option value="BE">Belgique</option>
                                         <option value="DE">Allemagne</option>
                                     </select>
+                                </div>
+                                <!-- Comme la fiche marque : interrupteur « Transfert possible », seulement avec un numéro -->
+                                <div class="flex items-center gap-2 md:col-span-2">
+                                    <Switch id="tr-transfer" :checked="createTransfer(current)" :disabled="!phoneOf(current) || !phoneValid(current)" @update:checked="cs.canTransfer = $event" />
+                                    <Label for="tr-transfer">Transfert possible</Label>
                                 </div>
 
                                 <!-- Numéros trouvés par ChatGPT, sous les champs qu'ils remplissent -->
