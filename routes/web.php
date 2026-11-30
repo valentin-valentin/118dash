@@ -147,6 +147,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/overview/daily', [OverviewController::class, 'daily']);
         Route::get('/overview/brands', [OverviewController::class, 'brands']);
         Route::get('/overview/sources', [OverviewController::class, 'sources']);
+        Route::get('/overview/displays-daily', [OverviewController::class, 'displaysDaily']);
         Route::get('/overview/sources/{source}/daily', [OverviewController::class, 'sourceDaily'])->whereNumber('source');
         Route::get('/calls/stats', [CallController::class, 'stats']);
         Route::get('/calls/filter-options', [CallController::class, 'filterOptions']);

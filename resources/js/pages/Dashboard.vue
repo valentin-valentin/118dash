@@ -68,6 +68,8 @@ const brandDistribution = useApi('/data/brand-distribution')
 const companyBreakdown = useApi('/data/company-breakdown')
 // Affichages des numéros par source (mois et sources seulement)
 const sources = useApi('/data/overview/sources')
+// Affichages et appels pour 100 affichages, par jour (colonnes du tableau jour par jour)
+const displaysDaily = useApi('/data/overview/displays-daily')
 
 // ─── Hourly Breakdown (détail d'un jour) ─────────────────────────────────────
 const showHourlyModal = ref(false)
@@ -101,6 +103,7 @@ const { filters, reset } = useFilters(
         brandDistribution.load(f)
         companyBreakdown.load(f)
         sources.load(f)
+        displaysDaily.load(f)
     },
 )
 
@@ -125,10 +128,15 @@ const hasFilters = computed(() =>
 const pctText = (v) => (v == null ? '-' : `${Number(v).toFixed(1).replace('.', ',')} %`)
 const ptsText = (v) => `${v >= 0 ? '+' : ''}${Number(v).toFixed(1).replace('.', ',')} pt`
 
+// Appels pour 100 affichages : « 1,9 » ; « - » sans affichages mesurés
+const rateText = (v) => (v == null ? '-' : String(v).replace('.', ','))
+
 // ─── Colonnes tableau avec comparaisons ───────────────────────────────────────
 const columns = computed(() => [
     { key: 'date', label: 'Date', sortable: true },
     { key: 'calls', label: 'Appels', sortable: true, headerClass: 'text-right' },
+    { key: 'displays', label: 'Affichages', sortable: true, headerClass: 'text-right' },
+    { key: 'calls_per_100', label: 'Appels / 100 aff.', sortable: true, headerClass: 'text-right' },
     ...(filters.with_rejected ? [{ key: 'rejected_calls', label: 'Rejetés', sortable: true, headerClass: 'text-right' }] : []),
     { key: 'total_duration', label: 'Durée totale', sortable: true, headerClass: 'text-right' },
     { key: 'avg_duration', label: 'Durée moy.', sortable: true, headerClass: 'text-right' },
@@ -162,7 +170,8 @@ function toggleSort(key) {
 const sortedRows = computed(() => {
     if (!daily.data?.items) return []
 
-    const rows = [...daily.data.items]
+    // Affichages du jour ajoutés à chaque ligne (requête à part)
+    const rows = daily.data.items.map((r) => ({ ...r, ...(displaysDaily.data?.items?.[r.date] ?? {}) }))
     rows.sort((a, b) => {
         let aVal = a[sortKey.value]
         let bVal = b[sortKey.value]
@@ -386,6 +395,7 @@ onMounted(() => {
     audioQuality.load(filters)
     brandDistribution.load(filters)
     sources.load(filters)
+    displaysDaily.load(filters)
     companyBreakdown.load(filters)
 })
 </script>
@@ -781,6 +791,16 @@ onMounted(() => {
                                             </span>
                                         </div>
                                     </td>
+                                    <td class="px-1.5 py-2 text-right text-sm">
+                                        <div class="text-gray-900 font-semibold">{{ formatNumber(displaysDaily.data?.totals?.displays) }}</div>
+                                        <div v-if="displaysDaily.data?.totals?.prev_displays != null" class="text-xs text-gray-500">
+                                            {{ formatNumber(displaysDaily.data.totals.prev_displays) }}
+                                            <span v-if="displaysDaily.data.totals.displays_var !== null" :class="displaysDaily.data.totals.displays_var >= 0 ? 'text-green-600' : 'text-red-600'">
+                                                ({{ displaysDaily.data.totals.displays_var >= 0 ? '+' : '' }}{{ displaysDaily.data.totals.displays_var }}%)
+                                            </span>
+                                        </div>
+                                    </td>
+                                    <td class="px-1.5 py-2 text-right text-sm font-semibold text-gray-900">{{ rateText(displaysDaily.data?.totals?.calls_per_100) }}</td>
                                     <td v-if="filters.with_rejected" class="px-1.5 py-2 text-right text-sm">
                                         <div class="text-gray-900 font-semibold">{{ formatNumber(daily.data.totals.rejected_calls) }}</div>
                                         <div v-if="rejectedPercent(daily.data.totals.calls, daily.data.totals.rejected_calls) !== null" class="text-xs text-gray-500">
@@ -906,6 +926,16 @@ onMounted(() => {
                                                 </span>
                                             </div>
                                         </td>
+                                        <td class="px-1.5 py-1.5 text-right text-sm">
+                                            <div :class="isSunday(row.date) ? 'text-gray-400' : 'text-gray-900'">{{ formatNumber(row.displays) }}</div>
+                                            <div v-if="row.prev_displays != null && !isSunday(row.date)" class="text-xs text-gray-500">
+                                                {{ formatNumber(row.prev_displays) }}
+                                                <span v-if="row.displays_var != null" :class="row.displays_var >= 0 ? 'text-green-600' : 'text-red-600'">
+                                                    ({{ row.displays_var >= 0 ? '+' : '' }}{{ row.displays_var }}%)
+                                                </span>
+                                            </div>
+                                        </td>
+                                        <td class="px-1.5 py-1.5 text-right text-sm" :class="isSunday(row.date) ? 'text-gray-400' : 'text-gray-900'">{{ rateText(row.calls_per_100) }}</td>
                                         <td v-if="filters.with_rejected" class="px-1.5 py-1.5 text-right text-sm">
                                             <div :class="isSunday(row.date) ? 'text-gray-400' : 'text-gray-900'">{{ formatNumber(row.rejected_calls) }}</div>
                                             <div v-if="!isSunday(row.date) && rejectedPercent(row.calls, row.rejected_calls) !== null" class="text-xs text-gray-500">

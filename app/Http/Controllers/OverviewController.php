@@ -233,6 +233,61 @@ class OverviewController extends Controller
         ]);
     }
 
+    /**
+     * Affichages et appels pour 100 affichages, jour par jour, pour le tableau du dashboard complet (mêmes calculs que le
+     * tableau par source) : affichages comparés à J-7 (le total au mois précédent à jour égal) ; appels pour 100 affichages =
+     * appels de 10 s et plus des sources, sur la période où les affichages sont mesurés, pour 100 affichages service ouvert.
+     * « - » avec un filtre qui ne s'applique pas aux affichages (fournisseur, marque, agent…).
+     */
+    public function displaysDaily(Request $request): JsonResponse
+    {
+        [$start, $end] = $this->month($request);
+        $now = Carbon::now(self::TZ);
+        $last = $end->lessThan($now) ? $end : $now;
+        $variation = fn ($a, $b) => $a !== null && $b ? round(($a - $b) / $b * 100, 1) : null;
+
+        $items = [];
+        for ($day = $start->copy(); $day->lessThanOrEqualTo($last); $day->addDay()) {
+            $to = $day->isSameDay($now) ? $now->copy() : $day->copy()->endOfDay();
+            $cur = $this->displayFigures($request, $day->copy()->startOfDay(), $to);
+            $prev = $this->displays($request, $day->copy()->subDays(7)->startOfDay(), $to->copy()->subDays(7), true);
+            $items[$day->toDateString()] = $cur + ['prev_displays' => $prev, 'displays_var' => $variation($cur['displays'], $prev)];
+        }
+        $cur = $this->displayFigures($request, $start, $last);
+        $prev = $this->displays($request, $start->copy()->subMonthNoOverflow(), $last->copy()->subMonthNoOverflow(), true);
+
+        return response()->json([
+            'items' => $items,
+            'totals' => $cur + ['prev_displays' => $prev, 'displays_var' => $variation($cur['displays'], $prev)],
+        ]);
+    }
+
+    /** Affichages de [$from, $to] et appels pour 100 affichages service ouvert (null : pas mesuré ou filtre non applicable). */
+    private function displayFigures(Request $request, CarbonInterface $from, CarbonInterface $to): array
+    {
+        $none = ['displays' => null, 'calls_per_100' => null];
+        foreach (['provider_id', 'company_id', 'brand_name', 'carrier', 'callcenter_id', 'agent_name', 'platform'] as $key) {
+            if ($request->filled($key)) {
+                return $none;
+            }
+        }
+        $only = $request->filled('source_id') ? array_map('intval', $this->listParam($request, 'source_id')) : null;
+        $result = $this->displaysBySource($from, $to, $only);
+        if (! $result['measured']) {
+            return $none;
+        }
+        $by = collect($result['by']);
+        $open = $by->sum('displays') - $by->sum('displays_closed');
+        // Appels de la période mesurée seulement (depuis la première demande enregistrée si elle est dans la période)
+        $startAt = $this->displaysStartAt();
+        $ratioFrom = $startAt && $startAt->greaterThan($from) ? $startAt : $from;
+        $calls = Call::query()->where('total_duration', '>=', self::MIN_DURATION)->whereNotNull('source_id')
+            ->whereBetween('called_at', [$ratioFrom->copy()->utc(), Carbon::instance($to)->utc()])
+            ->when($only, fn ($q) => $q->whereIn('source_id', $only))->count();
+
+        return ['displays' => (int) $by->sum('displays'), 'calls_per_100' => $open > 0 ? round($calls / $open * 100, 1) : null];
+    }
+
     // ─── Calculs ──────────────────────────────────────────────────────────────
 
     /**
