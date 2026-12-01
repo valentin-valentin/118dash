@@ -7,6 +7,7 @@ use App\Models\Call;
 use App\Support\PhoneNumber;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -69,13 +70,16 @@ class CallController extends Controller
         ]);
     }
 
-    public function show(Call $call): Response
+    /**
+     * Ancienne page d'un appel (liens des e-mails, de voxnode118, favoris) : la fiche s'ouvre dans la fenêtre de la page
+     * Appels, sur le jour de l'appel. Identifiant inconnu : la page Appels écrit « Aucun appel n° X ».
+     */
+    public function show(string $call): RedirectResponse
     {
-        return Inertia::render('CallDetails', [
-            'callId' => $call->id,
-            'centers' => $this->centersForDisplay(),
-            'today' => Carbon::now(self::TZ)->toDateString(),
-        ]);
+        $found = ctype_digit($call) ? Call::query()->find((int) $call, ['id', 'called_at']) : null;
+        $q = $found ? ['date' => $found->called_at->copy()->tz(self::TZ)->toDateString(), 'appel' => $found->id] : ['appel' => $call];
+
+        return redirect('/calls?'.http_build_query($q));
     }
 
     /**

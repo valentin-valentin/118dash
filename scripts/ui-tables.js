@@ -12,6 +12,9 @@
  */
 export function tableAudit() {
     const out = []
+    // Ancrage du défilement coupé pendant les mesures (contrôle 4) : une page défilée ne bouge pas sous les repères
+    const root = document.documentElement, anchor = root.style.overflowAnchor
+    root.style.overflowAnchor = 'none'
     const probe = (prop) => {
         const d = document.createElement('div')
         d.style.cssText = `position:absolute;visibility:hidden;border-top:1px solid var(${prop});color:var(${prop})`
@@ -119,6 +122,9 @@ export function tableAudit() {
         for (const r of body.slice(0, 3)) [...r.children].slice(1).forEach((td) => { if (getComputedStyle(td).textAlign === 'center' && /\d/.test(txt(td))) push(`chiffre centré dans « ${txt(leafTh[[...r.children].indexOf(td)] || td).slice(0, 30)} » (les chiffres s'alignent à droite)`) })
 
         // 4. Même ligne de base libellé / valeur (mesurée par un repère inline-block de hauteur nulle, posé au début du texte)
+        // Posé en tête d'une case dont le texte est dans un bloc (<td><div class="lbl">), le repère ajoute une ligne : la rangée
+        // grandit le temps de la mesure. En bas d'une page rechargée (position restaurée), l'ancrage du défilement compensait
+        // ce changement et le repère se lisait 3 px trop haut sans défaut réel (Service, rangées Total) : ancrage coupé ci-dessus.
         const baseline = (el) => {
             const m = document.createElement('span')
             m.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline'
@@ -170,5 +176,6 @@ export function tableAudit() {
         if (k < 3) continue
         for (let c = 1; c < k; c++) if (Math.abs(a.rights[c] - b.rights[c]) > 1) { out.push(`[${a.tn} / ${b.tn}] colonne « ${a.heads[c]} » pas au même endroit (${(a.rights[c] - b.rights[c]).toFixed(0)} px)`); break }
     }
+    root.style.overflowAnchor = anchor
     return [...new Set(out)]
 }

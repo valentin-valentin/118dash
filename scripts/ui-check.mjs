@@ -13,7 +13,8 @@
  *   - erreurs JavaScript ;
  *   - inventaire des styles (scripts/ui-styles.js : couleurs hors thème, tailles ou graisses isolées, retraits disparates, titres de blocs non alignés) ;
  *   - les mêmes contrôles à 390 px (téléphone) : débordements, textes coupés, boutons écrasés, tableaux ;
- *   - tableaux au pixel près, en clair et en sombre (scripts/ui-tables.js : gris des lignes, groupes, en-têtes, alignements, zéros, « — »).
+ *   - tableaux au pixel près, en clair et en sombre (scripts/ui-tables.js : gris des lignes, groupes, en-têtes, alignements, zéros, « — ») ;
+ *   - les mêmes tableaux après rechargement d'une page défilée jusqu'en bas (position restaurée par le navigateur).
  * Un retour à la ligne ou un texte coupé VOULU se déclare dans le template avec l'attribut data-ui-ok (sur l'élément
  * ou un parent), pour qu'il ne soit plus signalé.
  * Lance son propre serveur (port libre) avec un utilisateur temporaire propre au lancement, supprimé à la fin.
@@ -147,6 +148,21 @@ try {
         }
         const st = await page.evaluate(styleAudit)
         const styles = st.problems
+        // Rechargement d'une page défilée jusqu'en bas (le navigateur restaure la position, l'ancrage du défilement est actif) :
+        // tableaux contrôlés comme sur une page fraîche ; en plus du contrôle sombre, qui se fait sur une page fraîche.
+        // En bas de page, l'ancrage compense tout changement de hauteur au-dessus : un repère qui ajoute une ligne s'y voyait
+        // décalé de 3 px (Service, rangées Total), alors qu'à mi-hauteur ou en haut rien ne bougeait
+        const scrolledMsgs = []
+        await page.goto(BASE + path); await page.waitForLoadState('networkidle').catch(() => {}); await page.waitForTimeout(600)
+        const end = await page.evaluate(() => Math.round(document.documentElement.scrollHeight - window.innerHeight))
+        if (end > 100) {
+            await page.evaluate((y) => window.scrollTo(0, y), end)
+            await page.waitForTimeout(200)
+            await page.reload(); await page.waitForLoadState('networkidle').catch(() => {}); await page.waitForTimeout(800)
+            const y = await page.evaluate(() => window.scrollY)
+            if (y > 0) (await page.evaluate(tableAudit)).filter((m) => !tablesLight.includes(m)).forEach((m) => scrolledMsgs.push(`après rechargement défilé (${Math.round(y)} px) : ${m}`))
+            else st.warnings.push(`rechargement défilé : position non restaurée (${end} px demandés), tableaux non contrôlés dans ce cas`)
+        }
         await page.evaluate(() => { localStorage.setItem('theme', 'dark') })
         // Le sombre se contrôle sur l'adresse de départ (une fenêtre ou un état peut avoir changé l'URL : ?appel=…, vue…)
         await page.goto(BASE + path); await page.waitForLoadState('networkidle').catch(() => {}); await page.waitForTimeout(800)
@@ -181,6 +197,7 @@ try {
             ...[...new Set(dialogMsgs)].map((m) => `Tableau : ${m}`),
             ...[...new Set(stateMsgs)].map((m) => `Tableau : ${m}`),
             ...tablesDark.map((m) => `Tableau : ${m}`),
+            ...scrolledMsgs.map((m) => `Tableau : ${m}`),
             ph.pageOverflow && 'Téléphone : la page déborde horizontalement',
             ...ph.overflow.map((t) => `Téléphone : contenu qui déborde ou texte coupé : « ${t} »`),
             ...[...new Set(phSquash)].map((t) => `Téléphone : bouton écrasé ou hors de l'écran : « ${t} »`),

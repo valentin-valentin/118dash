@@ -8,7 +8,7 @@ import { isOn, play } from '@/composables/useAudioPlayer'
 import { OUTCOMES, agentLabel, carrierName, centerOf, formatDuration, formatPhone, isMasked, longDateTime, parisDay, platformLabel, shortDateTime } from '@/lib/calls'
 
 /**
- * Fiche d'un appel (fenêtre de la page Appels et page /calls/{id}) : déroulé et écoute, l'appel (appelant, numéro appelé,
+ * Fiche d'un appel (fenêtre de la page Appels, ouverte par ?appel= ; /calls/{id} y redirige) : déroulé et écoute, l'appel (appelant, numéro appelé,
  * agent, marque), argent, qualité audio, remarques de l'agent, évaluation, SMS, autres appels du même numéro.
  * Deux colonnes à partir de 900 px, puis « Appels de ce numéro » sur toute la largeur. Émet « loaded » (la fiche lue : titre de la fenêtre) et « open » (un autre appel du numéro).
  */
@@ -44,7 +44,7 @@ async function load(id) {
     }
 }
 watch(() => props.id, (id) => id && load(id), { immediate: true })
-// États pour les captures et les contrôles (ui:shots, ui:check), hors production : la page de l'appel les déclare
+// États pour les captures et les contrôles (ui:shots, ui:check), hors production : la page Appels les déclare (fiche-…)
 defineExpose(import.meta.env.DEV ? {
     uiState(name) {
         seq++
@@ -414,9 +414,9 @@ function listenOther(o) {
 
 <style scoped>
 .msg { padding: 20px; color: var(--tx-2); }
-/* Deux colonnes de 560 px au plus : la droite ne part pas au bout d'une grande fenêtre (page /calls/{id}) */
+/* Deux colonnes de 560 px au plus : la droite ne part pas au bout d'une grande fenêtre */
 /* Troisième piste (le reste de la largeur) : vide pour les faits ; « Appels de ce numéro » (.wide, 1 / -1) la prend, il va
-   jusqu'au bord de la carte sur la page /calls/{id} (finition 3, N2) */
+   jusqu'au bord de la fenêtre (finition 3, N2) */
 /* 480 px : le texte le plus long d'une colonne (« source · company · provider », détail des durées) tient sur une ou deux
    lignes, sans grand vide au milieu de la fenêtre (N5) */
 .sheet { grid-template-columns: repeat(2, minmax(0, 480px)) minmax(0, 1fr); justify-content: start; }

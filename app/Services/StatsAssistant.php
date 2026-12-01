@@ -35,7 +35,7 @@ class StatsAssistant
         '/live' => 'Live : la journée en cours, agents et appels en direct',
         '/service' => 'Service : attente, appels perdus, solde d\'agents, causes, jour par jour et demi-heure par demi-heure',
         '/quality' => 'Qualité : qualité audio des appels',
-        '/calls' => 'Appels : liste et fiche de chaque appel (/calls/{id} ; /calls?appel={id} ; /calls?caller={numéro sans 0 initial})',
+        '/calls' => 'Appels : liste et fiche de chaque appel (/calls?appel={id} ; /calls?caller={numéro sans 0 initial})',
         '/calls-to-review' => 'À vérifier : appels signalés à vérifier',
         '/agent-alerts' => 'Alertes agents',
         '/blacklists' => 'Liste noire',

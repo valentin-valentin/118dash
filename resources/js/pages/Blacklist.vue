@@ -722,7 +722,7 @@ load()
                                 <thead><tr><th class="l c-date">Date</th><th class="l c-num">Numéro appelé</th><th class="l" title="Marque demandée par le client, choisie par l'agent">Marque</th><th class="l c-ag">Agent</th><th class="c-wait" title="Avant le décroché, accueil compris ; tout l'appel s'il n'est pas décroché">Attente</th><th class="c-dur" title="Durée de la conversation avec l'agent ; — : non décroché ; ▶ : écouter">Avec l'agent</th><th class="c-tr" title="Temps après le transfert ; « Backup » : transféré au service interne (01 84 13 15 72), sinon à la marque ; ▶ : écouter">Transfert</th><th class="c-tot" title="Durée de tout l'appel ; un appel dure au plus 30 min (limite des plateformes)">Durée totale</th></tr></thead>
                                 <tbody v-for="g in callGroups" :key="g.k">
                                     <tr v-if="g.label"><td colspan="8" class="l ui-grp-row">{{ groupLabel(g.k) }}</td></tr>
-                                    <tr v-for="c in g.rows" :key="c.id" class="r-link" @click="router.visit(`/calls/${c.id}`)">
+                                    <tr v-for="c in g.rows" :key="c.id" class="r-link" @click="router.visit(`/calls?appel=${c.id}`)">
                                         <td class="l nw">{{ dateTimeFr(c.called_at) }}</td>
                                         <td class="l nw">{{ formatPhone(c.called) }}</td>
                                         <td class="l nw cut" :class="!c.brand_name && 'zero'" :title="c.brand_name || ''" data-ui-ok>{{ c.brand_name || '—' }}</td>

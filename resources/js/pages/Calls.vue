@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { Head } from '@inertiajs/vue3'
-import { ChevronDown, ChevronLeft, ChevronRight, Columns3, Download, ExternalLink, FileText, Pause, Play, RotateCw, SlidersHorizontal, Undo2, X } from 'lucide-vue-next'
+import { ChevronDown, ChevronLeft, ChevronRight, Columns3, Download, FileText, Pause, Play, RotateCw, SlidersHorizontal, Undo2, X } from 'lucide-vue-next'
 import AppLayout from '@/layouts/AppLayout.vue'
 import AudioBar from '@/components/kit/AudioBar.vue'
 import DayStepper from '@/components/kit/DayStepper.vue'
@@ -691,6 +691,7 @@ function listen(r, part) {
 
 // ─── Fiche d'un appel (fenêtre) ───────────────────────────────────────────────
 const sheet = reactive({ open: false, id: null, title: 'Appel', sub: '', back: null, others: [] })
+const sheetEl = ref(null)
 // La fiche ouverte est dans l'adresse (?appel=, ancien nom call_id) : un lien copié ou un rechargement la rouvre, la liste
 // montre son jour (identifiant inconnu : dans le champ de recherche, avec le message)
 const urlCallId = useUrlParam('appel', () => (sheet.open ? sheet.id : null), { aliases: ['call_id'] })
@@ -883,6 +884,8 @@ if (import.meta.env.DEV) {
             await until(() => sheet.title !== back && sheet.title !== 'Appel')
             await sheetLoaded()
         },
+        // Fiche en chargement, en erreur, appel supprimé entre la liste et l'ouverture (CallSheet.uiState)
+        ...Object.fromEntries(['chargement', 'erreur', 'introuvable'].map((n) => [`fiche-${n}`, async () => { await ready(); openCall(rows.value[0].id); await sheetLoaded(); Object.assign(sheet, { title: 'Appel', sub: '' }); sheetEl.value.uiState(n); await nextTick() }])),
         'fiche-lecteur': async () => { await ready(); const r = firstWith((x) => x.c.record_agent); listen(r, 'agent'); openCall(r.id); await sheetLoaded(); await sleep(800) },
         'export-rien-coche': async () => { await ready(); exp.cols = []; exp.open = true; await nextTick() },
     }
@@ -1000,7 +1003,7 @@ onBeforeUnmount(() => {
                                 <tr v-for="r in rows" :key="r.id" class="r-link" @click="onRowClick($event, r)">
                                     <td v-for="c in shown" :key="c.k" :class="[c.l && 'l', c.gs && 'gs', r.cells[c.k].strong && 'strong', c.k !== 'time' && isNil(r.cells[c.k].v) && 'zero', `c-${c.k}`]" :title="r.cells[c.k].tip || undefined">
                                         <template v-if="c.k === 'time'">
-                                            <a :href="`/calls/${r.id}`" class="tl" :title="r.cells.time.tip" @click="onTimeClick($event, r)">{{ r.cells.time.v }}</a>
+                                            <a :href="`/calls?appel=${r.id}`" class="tl" :title="r.cells.time.tip" @click="onTimeClick($event, r)">{{ r.cells.time.v }}</a>
                                             <div class="d ph">{{ r.cells.time.d }}</div>
                                             <div v-if="r.cells.time.y" class="d yr">{{ r.cells.time.y }}</div>
                                         </template>
@@ -1033,9 +1036,8 @@ onBeforeUnmount(() => {
                     <button type="button" class="ui-btn icon" :disabled="!canPrev" aria-label="Appel précédent" :title="posText ? `Appel précédent · ${posText}` : 'Appel précédent'" @click="step(-1)"><ChevronLeft :size="15" :stroke-width="2" /></button>
                     <button type="button" class="ui-btn icon" :disabled="!canNext" aria-label="Appel suivant" :title="posText ? `Appel suivant · ${posText}` : 'Appel suivant'" @click="step(1)"><ChevronRight :size="15" :stroke-width="2" /></button>
                 </template>
-                <a :href="`/calls/${sheet.id}`" class="ui-btn icon" aria-label="Ouvrir la page de l'appel" title="Ouvrir la page de l'appel"><ExternalLink :size="14" :stroke-width="2" /></a>
             </template>
-            <CallSheet v-if="sheet.id" :id="sheet.id" :centers="centers" :today="TODAY" @loaded="onLoaded" @open="openOther" />
+            <CallSheet v-if="sheet.id" ref="sheetEl" :id="sheet.id" :centers="centers" :today="TODAY" @loaded="onLoaded" @open="openOther" />
         </DetailDialog>
 
         <!-- ═══ Export ═══ -->

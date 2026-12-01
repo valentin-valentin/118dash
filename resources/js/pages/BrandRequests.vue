@@ -1009,13 +1009,19 @@ onBeforeUnmount(() => {
 })
 // ─── États de la page, pour les captures et les contrôles (ui:shots, ui:check) : hors production seulement ──────
 // Chaque état part de la page chargée et s'affiche sans rien écrire en base (bandeau et ligne barrée sont simulés).
+// Les vraies demandes en attente : chaque état prend la première qui convient, de la plus précise à la plus large (« Numéro
+// déjà connu » peut être vide, la marque désignée est alors celle d'un nom connu) ; une situation absente de la base
+// (désaccord, enregistrement) est simulée dans le navigateur.
 const handledEl = ref(null)
 if (import.meta.env.DEV) {
     const wait = () => until(() => L.data && !L.loading)
-    // Ouvre la première demande qui convient (dans sa pile) et attend son dossier
-    const openWhere = async (pred) => {
+    const designated = (x) => !!x.designated
+    const withLot = (x) => !!x.designated && !!x.lot
+    // Ouvre la première demande qui convient (premier critère qui en trouve une, dans sa pile) et attend son dossier
+    const openWhere = async (...preds) => {
         await wait()
-        const i = items.value.find((x) => live(x) && !x.held && pred(x))
+        const free = items.value.filter((x) => live(x) && !x.held)
+        const i = preds.reduce((hit, p) => hit ?? free.find(p), null)
         if (!i) throw new Error('aucune demande pour cet état')
         q.value = ''
         pile.value = i.pile
@@ -1023,34 +1029,53 @@ if (import.meta.env.DEV) {
         await until(() => D.key === i.key && D.data)
         return i
     }
+    // 20 s de silence (WAV 8 kHz, 8 bits) : le lecteur a une durée sans rien demander au serveur
+    const silentWav = () => {
+        const n = 8000 * 20, b = new DataView(new ArrayBuffer(44 + n))
+        const str = (o, t) => [...t].forEach((ch, k) => b.setUint8(o + k, ch.charCodeAt(0)))
+        str(0, 'RIFF'); b.setUint32(4, 36 + n, true); str(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true)
+        b.setUint32(24, 8000, true); b.setUint32(28, 8000, true); b.setUint16(32, 1, true); b.setUint16(34, 8, true); str(36, 'data'); b.setUint32(40, n, true)
+        for (let k = 0; k < n; k++) b.setUint8(44 + k, 128)
+        return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }))
+    }
     const fakeDone = async () => {
-        const i = await openWhere((x) => x.pile === 1 && x.designated && x.lot)
+        const i = await openWhere((x) => x.pile === 1 && withLot(x), withLot)
         const entry = { kind: 'link', name: i.name, groups: null }
         done[i.key] = { text: `associée à ${i.designated.name}`, entry }
         return { i, entry }
     }
     const PENDING = {
         'marque-designee': async () => {
-            await openWhere((x) => x.pile === 1 && x.designated && x.calls > 1)
+            await openWhere((x) => x.pile === 1 && x.designated && x.calls > 1, (x) => x.designated && x.calls > 1, designated)
             if (D.mode !== 'D' && D.data.candidates[0]) designate(D.data.candidates[0].id)
         },
         formulaire: async () => {
-            await openWhere((x) => x.pile === 5)
+            await openWhere((x) => x.pile === 5, (x) => !x.designated)
             openForm()
             await until(() => document.getElementById('f-name'))
         },
-        desaccord: () => openWhere((x) => x.reason === 'désaccord'),
+        // Sans désaccord en base : une demande à plusieurs candidates, lue comme un désaccord (numéro → l'une, nom → l'autre)
+        desaccord: async () => {
+            const i = await openWhere((x) => x.reason === 'désaccord', (x) => !x.designated && x.pile <= 2)
+            if (D.data.disagree) return
+            const [a, b] = D.data.candidates
+            if (!b) throw new Error('aucune demande à deux candidates')
+            const sub = `désaccord : ${a.name} / ${b.name}`
+            Object.assign(i, { reason: 'désaccord', sub })
+            D.data = { ...D.data, disagree: true, reason: 'désaccord', sub, designated: null }
+            await nextTick()
+        },
         'nom-proche': () => openWhere((x) => x.pile === 3),
         'lignes-cochees': async () => {
-            await openWhere((x) => x.pile === 1 && x.lot)
+            await openWhere((x) => x.pile === 1 && x.lot, (x) => !!x.lot)
             checked.value = pileLot.value.slice(0, 3).map((x) => x.key)
         },
         // Récapitulatif après l'envoi : une ligne faite, une refusée, une déjà traitée (réponse simulée, rien n'est envoyé)
         'lot-envoye': async () => {
-            await openWhere((x) => x.pile === 1 && x.lot)
+            await openWhere((x) => x.pile === 1 && x.lot, (x) => !!x.lot)
             checked.value = pileLot.value.slice(0, 3).map((x) => x.key)
             openRecap()
-            const conflict = { at: new Date(Date.now() - 36e5).toISOString(), status: 'linked', brand: R.rows[2]?.lot.brand.name }
+            const conflict = { at: new Date(Date.now() - 36e5).toISOString(), status: 'linked', brand: R.rows.at(-1)?.lot.brand.name }
             const res = [
                 { state: 'done', reason: null },
                 { state: 'refused', reason: 'désactivée : à revoir seule' },
@@ -1083,7 +1108,10 @@ if (import.meta.env.DEV) {
         },
         recherche: async () => {
             await wait()
-            q.value = 'assurance'
+            // Un mot d'une vraie demande (4 lettres au moins) : la liste filtrée n'est jamais vide
+            const word = items.value.filter((x) => live(x) && !x.held && !done[x.key]).flatMap((x) => x.name.split(/[^\p{L}]+/u)).find((w) => w.length >= 4 && brandKey(w) && items.value.some((x) => !x.held && x.find.includes(brandKey(w))))
+            if (!word) throw new Error('aucune demande à chercher')
+            q.value = word.toLowerCase()
             // Téléphone : la liste seule, le dossier ne s'ouvre qu'au toucher
             await (narrow.value ? nextTick() : until(() => D.key && shown.value.some((i) => i.key === D.key) && D.data))
         },
@@ -1121,24 +1149,26 @@ if (import.meta.env.DEV) {
             await nextTick()
         },
         'traitee-ailleurs': async () => {
-            const i = await openWhere((x) => x.pile === 1 && x.designated)
+            const i = await openWhere((x) => x.pile === 1 && x.designated, designated)
             const gone = { at: new Date(Date.now() - 864e5).toISOString(), status: 'linked', brand: i.designated.name }
             Object.assign(D, { data: null, gone })
             markGone(i.key, gone)
             await nextTick()
         },
+        // Lecteur ouvert sur l'enregistrement de l'appel ; sans enregistrement en base, un fichier audio du navigateur (silence)
         lecteur: async () => {
-            await openWhere((x) => x.pile === 1 && x.designated && x.calls > 1)
-            if (!call.value?.record) throw new Error('aucun enregistrement')
+            await openWhere((x) => x.pile === 1 && x.designated && x.calls > 1, (x) => x.designated && x.calls > 1, designated)
+            if (!call.value) throw new Error('aucun appel')
+            if (!call.value.record) call.value.record = silentWav()
             listen()
             await until(() => player.item)
         },
     }
     // Téléphone : le dossier en plein écran, puis le formulaire
     const PHONE = {
-        'dossier-telephone': () => openWhere((x) => x.pile === 1 && x.designated),
+        'dossier-telephone': () => openWhere((x) => x.pile === 1 && x.designated, designated),
         'formulaire-telephone': async () => {
-            await openWhere((x) => x.pile === 5)
+            await openWhere((x) => x.pile === 5, (x) => !x.designated)
             openForm()
             await until(() => document.getElementById('f-name'))
         },

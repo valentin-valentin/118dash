@@ -861,7 +861,7 @@ if (import.meta.env.DEV) {
                 </button>
                 <button type="button" class="ui-btn icon" :disabled="!canPrev" title="Appel précédent (J)" aria-label="Appel précédent" @click="step(-1)"><ChevronLeft :size="15" :stroke-width="2" /></button>
                 <button type="button" class="ui-btn icon" :disabled="!canNext" title="Appel suivant (K)" aria-label="Appel suivant" @click="step(1)"><ChevronRight :size="15" :stroke-width="2" /></button>
-                <a v-if="dlg.id" :href="`/calls/${dlg.id}`" class="ui-btn icon" aria-label="Ouvrir la page de l'appel" title="Ouvrir la page de l'appel"><ExternalLink :size="14" :stroke-width="2" /></a>
+                <a v-if="dlg.id" :href="`/calls?appel=${dlg.id}`" class="ui-btn icon" aria-label="Ouvrir la page de l'appel" title="Ouvrir la page de l'appel"><ExternalLink :size="14" :stroke-width="2" /></a>
             </template>
             <div v-if="dlg.missing" class="dlg-err"><Notice :text="`Aucun appel n° ${dlg.id}.`" :closable="false" /></div>
             <div v-else-if="dlg.error" class="dlg-err"><Notice tone="error" text="Impossible de charger l'appel." action="Réessayer" :closable="false" @act="openCall(dlg.id)" /></div>
