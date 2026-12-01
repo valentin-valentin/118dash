@@ -117,7 +117,22 @@ export function formatPhone(number) {
     const full = String(number).match(/^\+33(\d{9})$/)
     if (full) return `0${full[1]}`.replace(/(\d{2})(?=\d)/g, '$1 ')
     const short = String(number).match(/^\+33(\d{1,8})$/)
-    return short ? short[1] : number
+    if (short) return short[1]
+    // Belgique : mobile +32 4xx xx xx xx ; fixe +32 2 xxx xx xx (zones 2, 3, 4, 9), sinon +32 xx xx xx xx
+    const be = String(number).match(/^\+32(\d{8,9})$/)
+    if (be) {
+        const d = be[1]
+        if (d.length === 9) return `+32 ${d.slice(0, 3)} ${d.slice(3, 5)} ${d.slice(5, 7)} ${d.slice(7)}`
+        if (/^[2349]/.test(d)) return `+32 ${d[0]} ${d.slice(1, 4)} ${d.slice(4, 6)} ${d.slice(6)}`
+        return `+32 ${d.slice(0, 2)} ${d.slice(2, 4)} ${d.slice(4, 6)} ${d.slice(6)}`
+    }
+    // Allemagne : numéro gratuit ou de service (800, 180x) séparé du reste ; sinon +49 et le reste (N12 de Marques)
+    const de = String(number).match(/^\+49(\d{6,13})$/)
+    if (de) {
+        const p = de[1].match(/^(800|180\d)/)
+        return p ? `+49 ${p[1]} ${de[1].slice(p[1].length)}` : `+49 ${de[1]}`
+    }
+    return number
 }
 
 // Numéro saisi ou collé au format international : « 01 70 81 46 02 » → +33170814602, « 0033 1… » → +331…,
@@ -131,3 +146,29 @@ export function toInternational(input) {
     if (/^0\d{9}$/.test(d)) return `+33${d.slice(1)}`
     return d
 }
+
+// ─── Page Appels (refonte) ─────────────────────────────────────────────────────
+// Résultat d'un appel, calculé par le serveur (CallController::outcome, glossaire) : non décroché, décroché sans transfert,
+// transféré à la marque, transféré au Backup
+export const OUTCOMES = { lost: 'Non décroché', kept: 'Décroché, sans transfert', brand: 'Transféré à la marque', backup: 'Transféré au Backup' }
+
+// Date et heure de Paris : « lun. 12 oct. 14:05 », l'année ajoutée hors de l'année en cours
+export function shortDateTime(value, currentYear) {
+    if (!value) return '—'
+    const d = new Date(value)
+    const y = d.toLocaleDateString('fr-FR', { timeZone: TZ, year: 'numeric' })
+    const day = d.toLocaleDateString('fr-FR', { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short', ...(String(currentYear) !== y ? { year: 'numeric' } : {}) })
+    return `${day} ${d.toLocaleTimeString('fr-FR', { timeZone: TZ, hour: '2-digit', minute: '2-digit' })}`
+}
+export function hourMinute(value) {
+    return value ? new Date(value).toLocaleTimeString('fr-FR', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }) : '—'
+}
+// « lundi 12 octobre 2026, 14:05:32 »
+export function longDateTime(value) {
+    if (!value) return '—'
+    const d = new Date(value)
+    return `${d.toLocaleDateString('fr-FR', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}, ${d.toLocaleTimeString('fr-FR', { timeZone: TZ, hour: '2-digit', minute: '2-digit', second: '2-digit' })}`
+}
+// Jour de Paris « AAAA-MM-JJ »
+export const parisDay = (value) => new Date(value).toLocaleDateString('en-CA', { timeZone: TZ })
+export const isMasked = (caller) => !caller || String(caller).includes('anonymous')

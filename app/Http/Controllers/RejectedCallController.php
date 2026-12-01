@@ -3,139 +3,199 @@
 namespace App\Http\Controllers;
 
 use App\Services\RejectedCallAnalyzer;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Inertia\Inertia;
-use Inertia\Response;
 
+/**
+ * Appels rejetés (table disabled_calls) : appels arrivés sur un de nos numéros pendant qu'il était inactif, de 8:00 à 20:00
+ * hors dimanche, répétitions de l'opérateur réunies (RejectedCallAnalyzer). Bloc « Appels rejetés » de la page Service
+ * (l'ancienne page /rejected-calls y redirige).
+ */
 class RejectedCallController extends Controller
 {
+    private const TZ = 'Europe/Paris';
+
     public function __construct(private RejectedCallAnalyzer $analyzer)
     {
     }
 
     /**
-     * Page Appels rejetés
+     * La période et la période comparée : total, appelants qui avaient déjà appelé ou nouveaux, temps depuis la fin de
+     * l'assignation, jour par jour, et numéro par numéro (avec la company, la source et la fin de l'assignation qui précède
+     * son dernier rejet, et sa réassignation éventuelle). last_at : dernier rejet enregistré (table disabled_calls).
+     * until (HH:MM) coupe le dernier jour de chaque période à la même heure (aujourd'hui, semaine en cours).
      */
-    public function index(): Response
+    public function service(Request $request): JsonResponse
     {
-        return Inertia::render('RejectedCalls');
-    }
-
-    /**
-     * Tableau quotidien des rejets, ventilés par raison
-     */
-    public function dailyBreakdown(Request $request): JsonResponse
-    {
-        if ($request->filled('month')) {
-            [$year, $month] = explode('-', $request->month);
-            $start = \Carbon\Carbon::createFromDate($year, $month, 1, 'Europe/Paris')->startOfMonth();
-            $end = \Carbon\Carbon::createFromDate($year, $month, 1, 'Europe/Paris')->endOfMonth();
-        } else {
-            $start = now('Europe/Paris')->startOfMonth();
-            $end = now('Europe/Paris')->endOfMonth();
-        }
-
-        $calls = $this->analyzer->withCallerKind($this->analyzer->withReasons($this->analyzer->dedupedCalls($request, $start, $end)));
-
-        // Générer les jours du mois jusqu'à aujourd'hui (pas au-delà)
-        $today = now('Europe/Paris');
-        $lastDay = $today->lt($end) ? $today : $end;
-
-        $emptyReasons = array_fill_keys(RejectedCallAnalyzer::REASONS, 0);
-        $items = [];
-        $currentDay = $start->copy();
-        while ($currentDay->lte($lastDay)) {
-            $dayName = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'][$currentDay->dayOfWeek];
-            $items[$currentDay->format('Y-m-d')] = array_merge([
-                'date' => $currentDay->format('Y-m-d'),
-                'date_label' => $dayName . ' ' . $currentDay->format('d/m'),
-                'total' => 0,
-                // Appelants déjà clients (au moins un appel abouti avant) / jamais aboutis
-                'existing_callers' => 0,
-                'new_callers' => 0,
-            ], $emptyReasons);
-            $currentDay->addDay();
-        }
-
-        $totals = array_merge(['total' => 0, 'existing_callers' => 0, 'new_callers' => 0], $emptyReasons);
-
-        foreach ($calls as $call) {
-            $day = $call['paris_at']->format('Y-m-d');
-            if (!isset($items[$day])) {
-                continue;
-            }
-            $kind = $call['existing_caller'] ? 'existing_callers' : 'new_callers';
-            $items[$day][$call['reason']]++;
-            $items[$day][$kind]++;
-            $items[$day]['total']++;
-            $totals[$call['reason']]++;
-            $totals[$kind]++;
-            $totals['total']++;
-        }
-
-        return response()->json([
-            'items' => array_values($items),
-            'totals' => $totals,
+        $v = $request->validate([
+            'from' => 'required|date_format:Y-m-d',
+            'to' => 'required|date_format:Y-m-d|after_or_equal:from',
+            'prev_from' => 'nullable|date_format:Y-m-d',
+            'prev_to' => 'nullable|date_format:Y-m-d|after_or_equal:prev_from',
+            'until' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
         ]);
+        $until = $v['until'] ?? null;
+        $cur = $this->summary($this->calls($v['from'], $v['to'], $until), $v['from'], $v['to']);
+        $prev = isset($v['prev_from']) ? $this->summary($this->calls($v['prev_from'], $v['prev_to'] ?? $v['prev_from'], $until), $v['prev_from'], $v['prev_to'] ?? $v['prev_from']) : null;
+        // Rejetés du même numéro sur la période comparée
+        if ($prev) {
+            $byKey = collect($prev['numbers'])->keyBy('key');
+            foreach ($cur['numbers'] as &$n) {
+                $n['prev'] = $byKey[$n['key']]['total'] ?? 0;
+            }
+            unset($n);
+            $prev['numbers'] = [];
+        }
+
+        $last = DB::table('disabled_calls')->max('called_at');
+        $lastAt = $last ? Carbon::parse($last, 'UTC')->setTimezone(self::TZ)->format('Y-m-d H:i') : null;
+
+        return response()->json(['ok' => true, 'data' => ['cur' => $cur, 'prev' => $prev, 'last_at' => $lastAt]]);
     }
 
     /**
-     * Détail des rejets d'un jour donné (pour comprendre au cas par cas)
+     * Les appels rejetés d'une période, d'un numéro (number = clé du numéro : son id, ou « to:+33… » pour un numéro inconnu
+     * de 118dash) ou de tous, un par un ; company et source de l'assignation qui précède chaque appel.
      */
-    public function details(Request $request): JsonResponse
+    public function serviceCalls(Request $request): JsonResponse
     {
-        $date = $request->input('date');
-        if (!$date) {
-            return response()->json(['error' => 'Date requise'], 400);
+        $v = $request->validate([
+            'from' => 'required|date_format:Y-m-d',
+            'to' => 'required|date_format:Y-m-d|after_or_equal:from',
+            'until' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
+            'number' => 'nullable|string|max:40',
+        ]);
+        $calls = $this->calls($v['from'], $v['to'], $v['until'] ?? null);
+        if (isset($v['number'])) {
+            $calls = array_values(array_filter($calls, fn ($c) => $this->keyOf($c) === $v['number']));
         }
-
-        $dayStart = \Carbon\Carbon::parse($date, 'Europe/Paris')->startOfDay();
-        $dayEnd = $dayStart->copy()->endOfDay();
-
-        $calls = $this->analyzer->withCallerKind($this->analyzer->withReasons($this->analyzer->dedupedCalls($request, $dayStart, $dayEnd)));
-
-        // Infos numéro / source / company pour chaque appel
-        $phoneIds = array_values(array_unique(array_filter(array_column($calls, 'phonenumber_id'))));
-        $phones = DB::table('phonenumbers')
-            ->leftJoin('sources', 'sources.id', '=', 'phonenumbers.source_id')
-            ->leftJoin('companies', 'companies.id', '=', 'phonenumbers.company_id')
-            ->whereIn('phonenumbers.id', $phoneIds)
-            ->get([
-                'phonenumbers.id',
-                'phonenumbers.phonenumber',
-                'sources.name as source_name',
-                'companies.name as company_name',
-            ])
-            ->keyBy('id');
-
-        $items = array_map(function ($call) use ($phones) {
-            $phone = $call['phonenumber_id'] ? ($phones[$call['phonenumber_id']] ?? null) : null;
+        $phones = DB::table('phonenumbers')->whereIn('id', array_filter(array_column($calls, 'phonenumber_id')))->get(['id', 'phonenumber', 'company_id', 'source_id'])->keyBy('id');
+        $companies = DB::table('companies')->pluck('name', 'id');
+        $sources = DB::table('sources')->pluck('name', 'id');
+        $items = array_map(function ($c) use ($phones, $companies, $sources) {
+            $p = $phones[$c['phonenumber_id']] ?? null;
 
             return [
-                'time' => $call['paris_at']->format('H:i:s'),
-                'from' => $call['from'],
-                'to' => $call['to'],
-                'phonenumber' => $phone?->phonenumber,
-                'source_name' => $phone?->source_name,
-                'company_name' => $phone?->company_name,
-                'reason' => $call['reason'],
-                'delay_minutes' => $call['delay_minutes'],
-                'retries' => $call['retries'],
-                'existing_caller' => $call['existing_caller'],
-                'first_call_at' => $call['first_call_at']?->toIso8601String(),
+                'at' => $c['paris_at']->format('Y-m-d H:i:s'),
+                'from' => $c['from'],
+                'to' => $c['to'],
+                'number' => $this->keyOf($c),
+                'phonenumber' => $p?->phonenumber,
+                'company' => $companies[$c['company_id'] ?? $p?->company_id] ?? null,
+                'source' => $sources[$c['source_id'] ?? $p?->source_id] ?? null,
+                'reason' => $c['reason'],
+                'delay_minutes' => $c['delay_minutes'],
+                'ended_at' => $c['ended_at'],
+                'retries' => $c['retries'],
+                'existing_caller' => $c['existing_caller'],
+                'first_call_at' => $c['first_call_at']?->copy()->setTimezone(self::TZ)->format('Y-m-d'),
             ];
         }, $calls);
 
-        usort($items, fn ($a, $b) => strcmp($a['time'], $b['time']));
+        return response()->json(['ok' => true, 'data' => ['items' => $items]]);
+    }
 
-        $dayName = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'][$dayStart->dayOfWeek];
+    /** Clé d'un numéro : son id, ou le numéro appelé quand disabled_calls n'a pas de phonenumber_id. */
+    private function keyOf(array $c): string
+    {
+        return $c['phonenumber_id'] ? (string) $c['phonenumber_id'] : 'to:'.$c['to'];
+    }
 
-        return response()->json([
-            'date' => $date,
-            'date_label' => $dayName . ' ' . $dayStart->format('d/m/Y'),
-            'items' => $items,
-        ]);
+    private function end(string $to, ?string $until): Carbon
+    {
+        return $until ? Carbon::parse("{$to} {$until}", self::TZ)->subSecond() : Carbon::parse($to, self::TZ)->endOfDay();
+    }
+
+    /** Rejetés dédupliqués de la période (bornes en heure de Paris), avec la raison et le type d'appelant. */
+    private function calls(string $from, string $to, ?string $until): array
+    {
+        $start = Carbon::parse($from, self::TZ)->startOfDay();
+
+        return $this->analyzer->withCallerKind($this->analyzer->withReasons($this->analyzer->dedupedCalls(new Request(), $start, $this->end($to, $until))));
+    }
+
+    private function summary(array $calls, string $from, string $to): array
+    {
+        $reasons = array_fill_keys(RejectedCallAnalyzer::REASONS, 0);
+        $total = ['total' => 0, 'existing' => 0, 'new' => 0] + $reasons;
+        $days = [];
+        for ($d = Carbon::parse($from, self::TZ); $d->format('Y-m-d') <= $to; $d->addDay()) {
+            $days[$d->format('Y-m-d')] = ['date' => $d->format('Y-m-d'), 'total' => 0, 'existing' => 0, 'new' => 0];
+        }
+        $byNumber = [];
+        // Appelants distincts (numéros masqués exclus), en tout et par type au moment du rejet (A1, tour 6)
+        $callers = ['callers' => [], 'existing' => [], 'new' => []];
+        foreach ($calls as $c) {
+            $kind = $c['existing_caller'] ? 'existing' : 'new';
+            if ($c['from']) {
+                $callers['callers'][$c['from']] = true;
+                $callers[$kind][$c['from']] = true;
+            }
+            $total['total']++;
+            $total[$kind]++;
+            $total[$c['reason']]++;
+            $day = $c['paris_at']->format('Y-m-d');
+            if (isset($days[$day])) {
+                $days[$day]['total']++;
+                $days[$day][$kind]++;
+            }
+            $key = $this->keyOf($c);
+            $byNumber[$key] ??= ['key' => $key, 'id' => (int) $c['phonenumber_id'], 'to' => $c['to'], 'total' => 0, 'existing' => 0, 'new' => 0] + $reasons;
+            $byNumber[$key]['total']++;
+            $byNumber[$key][$kind]++;
+            $byNumber[$key][$c['reason']]++;
+            // Les appels sont dans l'ordre : l'assignation qui précède le dernier rejet du numéro (A1)
+            $byNumber[$key]['last'] = $c;
+            // Fins d'assignation qui datent les rejets du numéro (O4, tour 6) : plusieurs si un rejet précède une réassignation
+            if ($c['ended_at']) {
+                $byNumber[$key]['ends'][$c['ended_at']] = true;
+            }
+        }
+        $total['callers'] = count($callers['callers']);
+        $total['callers_existing'] = count($callers['existing']);
+        $total['callers_new'] = count($callers['new']);
+        $numbers = $this->numbers($byNumber);
+        // À égalité de rejets : appelants connus d'abord, puis la fin d'assignation la plus ancienne (N7, tour 6)
+        usort($numbers, fn ($a, $b) => $b['total'] <=> $a['total'] ?: $b['existing'] <=> $a['existing']
+            ?: ($a['ended_at'] ?? '9999') <=> ($b['ended_at'] ?? '9999') ?: strcmp($a['key'], $b['key']));
+
+        return ['from' => $from, 'to' => $to, 'total' => $total, 'days' => array_values($days), 'numbers' => $numbers];
+    }
+
+    /**
+     * Pour chaque numéro : le numéro, et la company, la source et la fin (heure de Paris) de l'assignation terminée avant son
+     * dernier rejet de la période (à défaut, la company et la source du numéro) ; reassigned_at : début de la première
+     * assignation après ce rejet, s'il y en a une.
+     */
+    private function numbers(array $byNumber): array
+    {
+        $ids = array_values(array_filter(array_column($byNumber, 'id')));
+        $phones = $ids ? DB::table('phonenumbers')->whereIn('id', $ids)->get(['id', 'phonenumber', 'company_id', 'source_id'])->keyBy('id') : collect();
+        $after = $ids ? DB::table('assignment_history')->whereIn('phonenumber_id', $ids)->where('start_at', '>=', min(array_map(fn ($n) => $n['last']['called_at'], $byNumber))->copy())
+            ->orderBy('start_at')->get(['phonenumber_id', 'start_at'])->groupBy('phonenumber_id') : collect();
+        $companies = DB::table('companies')->pluck('name', 'id');
+        $sources = DB::table('sources')->pluck('name', 'id');
+        $out = [];
+        foreach ($byNumber as $n) {
+            $c = $n['last'];
+            $p = $phones[$n['id']] ?? null;
+            $next = collect($after[$n['id']] ?? [])->first(fn ($a) => Carbon::parse($a->start_at, 'UTC')->gt($c['called_at']));
+            // Autres fins d'assignation qui datent des rejets de ce numéro (la plus récente est ended_at)
+            $others = array_values(array_filter(array_keys($n['ends'] ?? []), fn ($e) => $e !== $c['ended_at']));
+            sort($others);
+            unset($n['last'], $n['ends']);
+            $out[] = $n + [
+                'other_ends' => $others,
+                'phonenumber' => $p?->phonenumber,
+                'company' => $companies[$c['company_id'] ?? $p?->company_id] ?? null,
+                'source' => $sources[$c['source_id'] ?? $p?->source_id] ?? null,
+                'ended_at' => $c['ended_at'],
+                'reassigned_at' => $next ? Carbon::parse($next->start_at, 'UTC')->setTimezone(self::TZ)->format('Y-m-d H:i') : null,
+            ];
+        }
+
+        return $out;
     }
 }

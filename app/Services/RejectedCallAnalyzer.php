@@ -32,8 +32,9 @@ class RejectedCallAnalyzer
         'expired_1h_2h',
         'expired_2h_4h',
         'expired_4h_8h',
-        'expired_gt_8h',
-        'not_assigned_today',
+        'expired_8h_24h',
+        'expired_gt_24h',
+        'never_assigned',
         'active_assignment',
     ];
 
@@ -154,9 +155,9 @@ class RejectedCallAnalyzer
     }
 
     /**
-     * Ajoute à chaque appel la raison du rejet (reason) et le délai en minutes
-     * depuis l'expiration réelle du numéro (delay_minutes, null si non applicable),
-     * en s'appuyant sur assignment_history.
+     * Ajoute à chaque appel la raison du rejet (reason), le délai en minutes depuis la fin de la dernière assignation du
+     * numéro terminée avant l'appel, quel que soit le jour (delay_minutes, null si aucune), et cette assignation :
+     * ended_at (heure de Paris, « Y-m-d H:i »), company_id, source_id (null si aucune).
      */
     public function withReasons(array $calls): array
     {
@@ -165,26 +166,23 @@ class RejectedCallAnalyzer
         }
 
         $phoneIds = array_values(array_unique(array_filter(array_column($calls, 'phonenumber_id'))));
-        $timestamps = array_column($calls, 'called_at');
-        $minAt = min($timestamps)->copy()->subDays(7);
-        $maxAt = max($timestamps);
+        $maxAt = max(array_column($calls, 'called_at'));
 
-        // Toutes les assignations pouvant concerner ces appels. La marge de 7 jours
-        // suffit : une fin plus ancienne signifie de toute façon "pas assigné aujourd'hui".
+        // Toutes les assignations commencées avant le dernier appel : la dernière fin peut dater de plusieurs jours
         $assignments = DB::table('assignment_history')
             ->whereIn('phonenumber_id', $phoneIds)
             ->where('start_at', '<=', $maxAt)
-            ->where(function ($q) use ($minAt) {
-                $q->whereNull('end_at')->orWhere('end_at', '>=', $minAt);
-            })
             ->orderBy('start_at')
-            ->get(['phonenumber_id', 'start_at', 'end_at'])
+            ->get(['phonenumber_id', 'start_at', 'end_at', 'company_id', 'source_id'])
             ->groupBy('phonenumber_id');
 
         foreach ($calls as &$call) {
-            [$reason, $delay] = $this->classify($call, $assignments->get($call['phonenumber_id']) ?? collect());
+            [$reason, $delay, $a] = $this->classify($call, $assignments->get($call['phonenumber_id']) ?? collect());
             $call['reason'] = $reason;
             $call['delay_minutes'] = $delay;
+            $call['ended_at'] = $a?->end_at ? Carbon::parse($a->end_at, 'UTC')->setTimezone('Europe/Paris')->format('Y-m-d H:i') : null;
+            $call['company_id'] = $a?->company_id;
+            $call['source_id'] = $a?->source_id;
         }
         unset($call);
 
@@ -192,32 +190,34 @@ class RejectedCallAnalyzer
     }
 
     /**
-     * Classe un rejet :
-     * - active_assignment : le numéro était censé être actif au moment de l'appel (anomalie)
-     * - not_assigned_today : aucune assignation terminée le même jour (Europe/Paris) avant l'appel
-     * - expired_* : délai entre la fin réelle de la dernière assignation et l'appel
+     * Classe un rejet, avec l'assignation qui le date :
+     * - active_assignment : une assignation couvre l'instant de l'appel (anomalie) ;
+     * - never_assigned : aucune assignation du numéro terminée avant l'appel dans l'historique ;
+     * - expired_* : délai entre la fin de la dernière assignation terminée avant l'appel et l'appel, quel que soit le jour.
      */
     private function classify(array $call, $assignments): array
     {
         $t = $call['called_at'];
+        $last = null;
         $lastEnd = null;
 
         foreach ($assignments as $a) {
             $startAt = Carbon::parse($a->start_at, 'UTC');
             if ($startAt->lte($t) && ($a->end_at === null || Carbon::parse($a->end_at, 'UTC')->gt($t))) {
-                return ['active_assignment', null];
+                return ['active_assignment', null, $a];
             }
 
             if ($a->end_at !== null) {
                 $endAt = Carbon::parse($a->end_at, 'UTC');
                 if ($endAt->lte($t) && ($lastEnd === null || $endAt->gt($lastEnd))) {
                     $lastEnd = $endAt;
+                    $last = $a;
                 }
             }
         }
 
-        if ($lastEnd === null || !$lastEnd->copy()->setTimezone('Europe/Paris')->isSameDay($call['paris_at'])) {
-            return ['not_assigned_today', null];
+        if ($lastEnd === null) {
+            return ['never_assigned', null, null];
         }
 
         $minutes = $lastEnd->diffInSeconds($t) / 60;
@@ -234,8 +234,9 @@ class RejectedCallAnalyzer
             $minutes < 120 => 'expired_1h_2h',
             $minutes < 240 => 'expired_2h_4h',
             $minutes < 480 => 'expired_4h_8h',
-            default => 'expired_gt_8h',
-        }, $delay];
+            $minutes < 1440 => 'expired_8h_24h',
+            default => 'expired_gt_24h',
+        }, $delay, $last];
     }
 
     private function parseMultiSelect($value): array

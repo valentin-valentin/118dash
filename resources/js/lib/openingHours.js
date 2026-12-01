@@ -60,16 +60,16 @@ export function openingHoursProblem(wanted, applied, now = Date.now()) {
     const recentSave = now - savedAt < APPLY_DELAY
 
     if (!sameWeek(wanted, applied.days)) {
-        if (recentSave) return { level: 'pending', text: 'Nouveaux horaires en cours de transmission au serveur SIP (moins de 2 minutes).' }
+        if (recentSave) return { level: 'pending', text: 'Nouveaux horaires en cours de transmission à notre serveur (moins de 2 minutes).' }
         return {
             level: 'error',
             text: applied.days
-                ? "Le serveur SIP n'applique pas les horaires enregistrés : il ne reçoit plus les changements."
-                : "Le serveur SIP n'a encore reçu aucun horaire : il accepte tous les appels, à toute heure.",
+                ? "Notre serveur n'applique pas les horaires enregistrés : il ne reçoit plus les changements."
+                : "Notre serveur n'a encore reçu aucun horaire : il accepte tous les appels, à toute heure.",
         }
     }
     if (!fetchedAt || now - fetchedAt > STALE_AFTER) {
-        return { level: 'error', text: "Le serveur SIP n'a pas relu les horaires depuis plus de 10 minutes : un changement ne lui parviendrait pas." }
+        return { level: 'error', text: "Notre serveur n'a pas relu les horaires depuis plus de 10 minutes : un changement ne lui parviendrait pas." }
     }
     return null
 }

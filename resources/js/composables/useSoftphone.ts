@@ -52,6 +52,8 @@ export const softphone = reactive({
     endReason: null as string | null,
     // Réponse SIP de refus (code et motif), pour le testeur de softphone
     rejected: null as { code: number; reason: string } | null,
+    // Qui a mis fin à un appel décroché : 'local' (bouton Raccrocher du panel), 'remote' (BYE du serveur)
+    endedBy: null as 'local' | 'remote' | null,
     error: null as string | null,
     muted: false,
     volume: 1,
@@ -340,6 +342,7 @@ async function dial(target: string, display: string, extraHeaders: string[]): Pr
         answeredAt: null,
         endReason: null,
         rejected: null,
+        endedBy: null,
         error: null,
         muted: false,
     });
@@ -371,6 +374,7 @@ async function dial(target: string, display: string, extraHeaders: string[]): Pr
                 softphone.answeredAt = Date.now();
                 attachRemoteAudio();
             } else if (state === SessionState.Terminated && session === inviter) {
+                if (softphone.answeredAt && !softphone.endedBy) softphone.endedBy = 'remote';
                 finish(softphone.answeredAt ? 'Appel terminé' : (softphone.endReason ?? 'Appel terminé'));
             }
         });
@@ -427,6 +431,7 @@ export function hangup(): void {
         return;
     }
     if (current.state === SessionState.Established) {
+        softphone.endedBy = 'local';
         current.bye().catch(() => {});
     } else if (current instanceof Inviter && [SessionState.Initial, SessionState.Establishing].includes(current.state)) {
         current.cancel().catch(() => {});

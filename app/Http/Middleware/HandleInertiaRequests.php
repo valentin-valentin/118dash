@@ -45,7 +45,8 @@ class HandleInertiaRequests extends Middleware
             'softphone' => [
                 'enabled' => $request->user() !== null && config('services.softphone.enabled'),
             ],
-            'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
+            // Pages refaites dans le nouveau style : seules elles suivent le thème clair / sombre
+            'redesigned' => config('ui.redesigned'),
         ];
     }
 }

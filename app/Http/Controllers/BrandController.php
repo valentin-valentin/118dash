@@ -2,15 +2,15 @@
 
 namespace App\Http\Controllers;
 
-use App\Support\BrandName;
-
-use App\Models\Call;
-
 use App\Models\Brand;
+use App\Support\BrandName;
+use App\Support\BrandPhone;
+use App\Support\BrandTransfers;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -28,26 +28,66 @@ class BrandController extends Controller
 
     public function create(): Response
     {
-        return Inertia::render('BrandForm', ['brand' => null, 'types' => $this->types(), 'neverBackupAvailable' => $this->hasNeverBackup()]);
+        return Inertia::render('BrandSheet', $this->sheet(null));
     }
 
     public function store(Request $request)
     {
-        Brand::create($this->validated($request));
+        $brand = Brand::create($this->validated($request));
+        Log::info('[Marques] fiche créée', ['brand_id' => $brand->id, 'user' => auth()->user()?->email]);
 
-        return redirect()->route('brands.index')->with('success', 'Marque créée.');
+        return redirect()->route('brands.edit', $brand)->with('brand_saved', 'created');
     }
 
     public function edit(Brand $brand): Response
     {
-        return Inertia::render('BrandForm', ['brand' => $brand, 'types' => $this->types(), 'neverBackupAvailable' => $this->hasNeverBackup()]);
+        return Inertia::render('BrandSheet', $this->sheet($brand));
     }
 
     public function update(Request $request, Brand $brand)
     {
-        $brand->update($this->validated($request));
+        $before = $brand->only(['name', 'phonenumber', 'can_transfer']);
+        $brand->update($this->validated($request, $brand));
+        if ($brand->wasChanged(['name', 'phonenumber', 'can_transfer'])) {
+            Log::info('[Marques] fiche modifiée', ['brand_id' => $brand->id, 'before' => $before, 'after' => $brand->only(['name', 'phonenumber', 'can_transfer']), 'user' => auth()->user()?->email]);
+        }
 
-        return redirect()->route('brands.index')->with('success', 'Marque modifiée.');
+        return redirect()->route('brands.edit', $brand)->with('brand_saved', 'updated');
+    }
+
+    /**
+     * Données de la fiche (plan docs/refonte/fiche-marque/plan.md). others : les autres fiches, en bref, pour prévenir
+     * « déjà le nom de X » / « déjà le numéro de X » pendant la saisie, comme la création des Marques demandées :
+     * [id, nom, activée, numéro comparable, clés du nom et des autres noms].
+     */
+    private function sheet(?Brand $brand): array
+    {
+        $others = DB::table('brands')->when($brand, fn ($q) => $q->where('id', '!=', $brand->id))->orderBy('name')
+            ->get(['id', 'name', 'aliases', 'enabled', 'phonenumber'])
+            ->map(fn ($b) => [
+                $b->id,
+                (string) $b->name,
+                (bool) $b->enabled,
+                self::comparable($b->phonenumber),
+                array_values(array_unique(array_filter(array_map([BrandName::class, 'key'], [(string) $b->name, ...BrandName::aliases($b->aliases)])))),
+            ]);
+
+        return [
+            'brand' => $brand ? [...$brand->only(['id', 'name', 'aliases', 'type', 'country', 'phonenumber', 'note', 'scenario', 'image', 'icon',
+                'enabled', 'can_transfer', 'can_offer_callback', 'transfer_announcement', 'never_backup']), 'updated_at' => $brand->updated_at?->toIso8601String()] : null,
+            'types' => $this->types(),
+            'neverBackupAvailable' => $this->hasNeverBackup(),
+            'others' => $others,
+            'saved' => session('brand_saved'),
+        ];
+    }
+
+    /** Numéro comparé entre fiches : français normalisé (BrandPhone), sinon sans espaces ni séparateurs ; null si vide. */
+    public static function comparable(?string $number): ?string
+    {
+        $raw = preg_replace('/[\s.\-()]/', '', (string) $number);
+
+        return BrandPhone::normalize($number) ?? ($raw !== '' ? $raw : null);
     }
 
     /**
@@ -59,10 +99,18 @@ class BrandController extends Controller
         return Cache::remember('brands:has-never-backup', 60, fn () => Schema::hasColumn('brands', 'never_backup'));
     }
 
-    private function validated(Request $request): array
+    /**
+     * Mêmes règles que la création depuis une demande et le tableau : numéro normalisé (BrandPhone), Transfert à oui
+     * seulement avec un numéro valide (BrandPhone::transferable, A3), nom avec au moins une lettre ou un chiffre.
+     * Une fiche déjà « Transfert oui » sans numéro valide peut être enregistrée telle quelle (elle se corrige ici).
+     */
+    private function validated(Request $request, ?Brand $brand = null): array
     {
+        if ($request->filled('phonenumber')) {
+            $request->merge(['phonenumber' => self::comparable($request->input('phonenumber'))]);
+        }
         $validated = $request->validate([
-            'name' => 'required|string|max:255',
+            'name' => ['required', 'string', 'max:255', 'not_regex:/\R/'],
             'type' => 'nullable|string|max:255',
             'country' => 'nullable|in:FR,BE,DE',
             // Numéro de transfert au format international : +33…, +32… ; numéros courts acceptés (+333646 : le 3646)
@@ -79,8 +127,27 @@ class BrandController extends Controller
             'transfer_announcement' => 'boolean',
             ...($this->hasNeverBackup() ? ['never_backup' => 'boolean'] : []),
         ], [
-            'phonenumber.regex' => 'Numéro au format international, par exemple +33123456789 ou +333646 (numéro court).',
+            'name.required' => 'Le nom est obligatoire.',
+            'name.not_regex' => 'Le nom tient sur une ligne.',
+            'phonenumber.regex' => 'Numéro non reconnu : 01 23 45 67 89, +33…, +32…, +49… ou numéro court (+333646).',
+            'image.url' => 'Adresse d\'image non valide (https://…).',
+            'icon.url' => 'Adresse d\'icône non valide (https://…).',
         ]);
+        $errors = [];
+        if (BrandName::key($validated['name']) === '') {
+            $errors['name'] = 'Le nom doit contenir des lettres ou des chiffres.';
+        }
+        $wasDead = $brand && $brand->can_transfer && !BrandPhone::transferable($brand->phonenumber) && $brand->phonenumber === ($validated['phonenumber'] ?? null);
+        if (($validated['can_transfer'] ?? false) && !BrandPhone::transferable($validated['phonenumber'] ?? null) && !$wasDead) {
+            $errors['can_transfer'] = 'Transfert impossible sans numéro de transfert valide.';
+        }
+        if ($errors) {
+            throw \Illuminate\Validation\ValidationException::withMessages($errors);
+        }
+        $validated['name'] = trim($validated['name']);
+        if (isset($validated['aliases'])) {
+            $validated['aliases'] = implode("\n", BrandName::aliases($validated['aliases'])) ?: null;
+        }
 
         return $validated;
     }
@@ -116,10 +183,10 @@ class BrandController extends Controller
             }
         }
         if ($request->filled('type')) {
-            $query->where('type', $request->type);
+            $query->whereIn('type', explode(',', $request->type));
         }
         if ($request->filled('country')) {
-            $query->where('country', $request->country);
+            $query->whereIn('country', explode(',', $request->country));
         }
         match ($request->input('phonenumber')) {
             'yes' => $query->whereNotNull('phonenumber')->where('phonenumber', '!=', ''),
@@ -127,54 +194,123 @@ class BrandController extends Controller
             default => null,
         };
 
-        $sortable = ['id', 'name', 'type', 'country', 'enabled', 'can_transfer', 'updated_at'];
+        // Vérifications (plan Marques § 10) : listes calculées sur toutes les fiches, triées par la valeur en double
+        $order = null;
+        $fromRequests = $this->requestAliases();
+        switch ($request->input('check')) {
+            case 'no_number_transfer':
+                // Même règle que l'interrupteur (BrandPhone::transferable) : sans numéro, ou numéro qui ne peut pas recevoir de transfert (A10)
+                $query->whereIn('id', DB::table('brands')->where('can_transfer', true)->get(['id', 'phonenumber'])
+                    ->reject(fn ($b) => BrandPhone::transferable($b->phonenumber))->pluck('id')->all() ?: [0]);
+                break;
+            case 'bad_number':
+                $query->whereIn('id', DB::table('brands')->whereNotNull('phonenumber')->where('phonenumber', '!=', '')->get(['id', 'phonenumber'])
+                    ->filter(fn ($b) => self::uncomparable($b->phonenumber))->pluck('id')->all());
+                break;
+            case 'same_name':
+            case 'same_number':
+                $byName = $request->input('check') === 'same_name';
+                $groups = DB::table('brands')->get(['id', 'name', 'phonenumber'])
+                    ->map(fn ($b) => ['id' => $b->id, 'v' => $byName ? BrandName::key($b->name) : BrandPhone::normalize($b->phonenumber)])
+                    ->filter(fn ($b) => $b['v'])->groupBy('v')->filter(fn ($g) => $g->count() > 1)->sortKeys();
+                $order = $groups->flatten(1)->pluck('id')->all();
+                $query->whereIn('id', $order ?: [0]);
+                break;
+            case 'from_request':
+                $query->whereIn('id', array_keys($fromRequests) ?: [0]);
+                break;
+        }
+
+        $sortable = ['id', 'name', 'type', 'country', 'enabled', 'can_transfer', 'transfer_announcement', 'updated_at'];
         $sort = in_array($request->sort, $sortable) ? $request->sort : 'name';
         $dir = $request->dir === 'desc' ? 'desc' : 'asc';
         $perPage = min((int) $request->input('per_page', 50), 500);
-        $paginator = $query->orderBy($sort, $dir)->paginate($perPage);
+        if ($order && !$request->filled('sort')) {
+            $query->orderByRaw('FIELD(id, ' . implode(',', array_map('intval', $order)) . ')');
+        } else {
+            $query->orderBy($sort, $dir)->orderBy('id');
+        }
+        $paginator = $query->paginate($perPage);
 
-        // Transferts des 30 derniers jours vers chaque marque de la page (nom de marque enregistré sur l'appel)
-        $names = collect($paginator->items())->pluck('name')->all();
-        $transfers = Call::excludeTests(DB::table('calls'))
-            ->where('called_at', '>=', now()->subDays(30))
-            ->whereIn('brand_name', $names)
-            ->where('duration_transfer', '>', 0)
-            ->groupBy('brand_name')
-            ->selectRaw('brand_name, COUNT(*) AS n')
-            ->pluck('n', 'brand_name');
-
-        // Durée des transferts arrivés à la vraie marque sur 30 jours (moyenne et médiane, en secondes) : sans ceux partis
-        // au service interne (Backup, 01 84 13 15 72), où un transfert vers la marque qui n'aboutit pas est renvoyé
-        $durations = Call::excludeTests(DB::table('calls'))
-            ->where('called_at', '>=', now()->subDays(30))
-            ->whereIn('brand_name', $names)
-            ->where('duration_transfer', '>', 0)
-            ->where('brand_phonenumber', '!=', '')
-            ->whereRaw("RIGHT(brand_phonenumber, 9) <> '184131572'")
-            ->get(['brand_name', 'duration_transfer'])
-            ->groupBy('brand_name')
-            ->map(function ($rows) {
-                $values = $rows->pluck('duration_transfer')->map(fn ($v) => (int) $v)->sort()->values();
-                $n = $values->count();
-
-                return [
-                    'avg' => (int) round($values->avg()),
-                    'median' => (int) round($n % 2 ? $values[intdiv($n, 2)] : ($values[$n / 2 - 1] + $values[$n / 2]) / 2),
-                ];
-            });
+        // Transferts des 30 derniers jours vers chaque fiche de la page : même règle que la palette et les candidates des
+        // Marques demandées (BrandTransfers : fiches au même nom comptées par numéro, transferts communs signalés, A6)
+        $transfers = BrandTransfers::forBrands($paginator->items());
+        // Durée des transferts arrivés à la marque (sans ceux renvoyés au service interne), même attribution aux fiches
+        $durations = BrandTransfers::durations($paginator->items());
 
         return response()->json([
             'items' => collect($paginator->items())->map(fn ($b) => [
-                ...$b->toArray(),
-                'transfers_30d' => (int) ($transfers[$b->name] ?? 0),
-                'transfer_avg_30d' => $durations[$b->name]['avg'] ?? null,
-                'transfer_median_30d' => $durations[$b->name]['median'] ?? null,
+                'id' => $b->id,
+                'name' => $b->name,
+                'aliases' => BrandName::aliases($b->aliases),
+                // Autres noms ajoutés depuis une demande (brand_requests.added_aliases) : marqués « demande »
+                'from_request' => array_values(array_intersect(BrandName::aliases($b->aliases), $fromRequests[$b->id] ?? [])),
+                'type' => $b->type,
+                'country' => $b->country,
+                'phonenumber' => $b->phonenumber,
+                'norm' => BrandPhone::normalize($b->phonenumber),
+                'enabled' => (bool) $b->enabled,
+                'can_transfer' => (bool) $b->can_transfer,
+                'transfer_announcement' => (bool) $b->transfer_announcement,
+                'updated_at' => $b->updated_at?->toDateTimeString(),
+                'transfers_30d' => $transfers[$b->id]['n'] ?? 0,
+                'transfers_shared' => $transfers[$b->id]['shared'] ?? 1,
+                // Transfert peut passer à oui (BrandPhone::transferable : même règle qu'à l'association et à la création, A3)
+                'transferable' => BrandPhone::transferable($b->phonenumber),
+                'transfer_avg_30d' => $durations[$b->id]['avg'] ?? null,
+                'transfer_median_30d' => $durations[$b->id]['median'] ?? null,
             ]),
             'total' => $paginator->total(),
             'current_page' => $paginator->currentPage(),
             'last_page' => $paginator->lastPage(),
             'per_page' => $paginator->perPage(),
         ]);
+    }
+
+    /** Numéro non comparable : renseigné mais ni +33 à 9 chiffres, ni +32, ni numéro court (+33 suivi de 4 à 6 chiffres). */
+    public static function uncomparable(?string $number): bool
+    {
+        $n = preg_replace('/\s+/', '', (string) $number);
+
+        return $n !== '' && !BrandPhone::normalize($n) && !preg_match('/^\+32\d{8,9}$/', $n) && !preg_match('/^\+33\d{4,6}$/', $n);
+    }
+
+    /** Autres noms ajoutés depuis une demande, par fiche : [brand_id => [noms]] (demandes associées ou créées). */
+    private function requestAliases(): array
+    {
+        $out = [];
+        foreach (DB::table('brand_requests')->whereIn('status', ['linked', 'created'])->whereNotNull('brand_id')->whereNotNull('added_aliases')->get(['brand_id', 'added_aliases']) as $r) {
+            $out[$r->brand_id] = [...($out[$r->brand_id] ?? []), ...BrandName::aliases($r->added_aliases)];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Interrupteurs du tableau : Transfert et Message avant transfert, appliqués tout de suite (sans confirmation).
+     * Transfert à oui seulement avec un numéro de transfert. Renvoie la marque à jour et l'état d'avant (pour Annuler).
+     */
+    public function flags(Request $request, Brand $brand): JsonResponse
+    {
+        $d = $request->validate(['can_transfer' => 'nullable|boolean', 'transfer_announcement' => 'nullable|boolean']);
+
+        return DB::transaction(function () use ($d, $brand) {
+            $b = Brand::whereKey($brand->id)->lockForUpdate()->firstOrFail();
+            if (($d['can_transfer'] ?? false) && !BrandPhone::transferable($b->phonenumber)) {
+                return response()->json(['message' => 'Sans numéro de transfert.'], 422);
+            }
+            $before = ['can_transfer' => (bool) $b->can_transfer, 'transfer_announcement' => (bool) $b->transfer_announcement];
+            $b->fill(array_filter($d, fn ($v) => $v !== null));
+            if ($b->isDirty()) {
+                $b->save();
+                Log::info('[Marques] réglage', ['brand_id' => $b->id, 'before' => $before, 'after' => $b->only(['can_transfer', 'transfer_announcement']), 'user' => auth()->user()?->email]);
+            }
+
+            return response()->json([
+                'brand' => ['id' => $b->id, 'name' => $b->name, 'can_transfer' => (bool) $b->can_transfer, 'transfer_announcement' => (bool) $b->transfer_announcement, 'updated_at' => $b->updated_at?->toDateTimeString()],
+                'before' => $before,
+            ]);
+        });
     }
 
     public function stats(): JsonResponse

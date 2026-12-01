@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Phonenumber extends Model
@@ -68,87 +69,173 @@ class Phonenumber extends Model
         return $this->belongsTo(Source::class);
     }
 
-    /**
-     * Filtres de la page Numéros (aussi utilisés par l'Audit RSVA).
-     * Clés : search, company_id, provider_id, only_source_id, source_id ('null' = aucune),
-     * include_deleted / only_deleted ('yes'), assigned_status (assigned|unassigned),
-     * routing_status (error|no_error).
-     */
-    public function scopeFilter($query, array $filters)
+    public function assignments(): HasMany
     {
-        $filled = fn ($key) => isset($filters[$key]) && $filters[$key] !== '';
+        return $this->hasMany(AssignmentHistory::class);
+    }
 
-        // Inclure les numéros supprimés si demandé
-        if (($filters['include_deleted'] ?? null) === 'yes') {
-            $query->withTrashed();
-        } elseif (($filters['only_deleted'] ?? null) === 'yes') {
-            $query->onlyTrashed();
+    /**
+     * Filtres de la page Numéros (vue Parc et Audit RSVA). Valeurs en listes séparées par des virgules (adresse de la page) :
+     *   q : numéro, en partie, sous toute forme (« 0891 24 », « +33 8 91 ») ;
+     *   company_id, provider_id ; only_source_id, source_id (« none » = aucune) ;
+     *   platform : selfhosted, voxnode, free, switching, unknown ;
+     *   routing : issue | ok (règle unique, issueConstraint) ; activity : idle30 (aucune assignation en 30 jours) ;
+     *   state : active (par défaut) | deleted | all ; ids : identifiants précis.
+     */
+    public function scopeFilter($query, array $f)
+    {
+        $list = fn ($k) => array_values(array_filter(explode(',', (string) ($f[$k] ?? '')), fn ($v) => $v !== ''));
+
+        match ($f['state'] ?? 'active') {
+            'deleted' => $query->onlyTrashed(),
+            'all' => $query->withTrashed(),
+            default => null,
+        };
+
+        if (($q = trim((string) ($f['q'] ?? ''))) !== '') {
+            $query->where('phonenumber', 'like', '%'.self::searchFragment($q).'%');
         }
-
-        if ($filled('search')) {
-            // Numéros stockés en +33... : "0891 24", "08.91.24" ou "+33 8 91" doivent aussi matcher
-            $search = preg_replace('/[\s.\-]/', '', $filters['search']);
-            $search = preg_replace('/^(\+33|0033|0)/', '+33', $search);
-            $query->where('phonenumber', 'like', "%{$search}%");
+        if ($ids = $list('ids')) {
+            $query->whereIn('id', array_map('intval', $ids));
         }
-
-        if ($filled('company_id')) {
-            $query->where('company_id', (int) $filters['company_id']);
-        }
-
-        if ($filled('provider_id')) {
-            $query->where('provider_id', (int) $filters['provider_id']);
-        }
-
-        foreach (['only_source_id', 'source_id'] as $key) {
-            if ($filled($key)) {
-                $filters[$key] === 'null'
-                    ? $query->whereNull($key)
-                    : $query->where($key, (int) $filters[$key]);
+        foreach (['company_id', 'provider_id'] as $k) {
+            if ($v = $list($k)) {
+                $query->whereIn($k, array_map('intval', $v));
             }
         }
-
-        match ($filters['assigned_status'] ?? null) {
-            'assigned' => $query->whereNotNull('assigned_at'),
-            'unassigned' => $query->whereNull('assigned_at'),
-            default => null,
-        };
-
-        // Plateforme où le numéro est routé en ce moment (current_endpoint), ou bascule en cours
-        if ($filled('platform')) {
-            $endpoints = config('services.sip_endpoints');
-            match ($filters['platform']) {
-                'selfhosted', 'voxnode' => $query->where('current_endpoint', $endpoints[$filters['platform']])
-                    ->where(fn ($q) => $q->whereNot(fn ($q) => self::switchingConstraint($q))),
-                'free' => $query->where('current_endpoint', $endpoints['free']),
-                'unknown' => $query->whereNull('current_endpoint'),
-                'switching' => self::switchingConstraint($query),
-                default => null,
-            };
+        foreach (['only_source_id', 'source_id'] as $k) {
+            if ($v = $list($k)) {
+                $none = in_array('none', $v, true);
+                $ids = array_map('intval', array_diff($v, ['none']));
+                $query->where(fn ($q) => $q
+                    ->when($ids, fn ($q) => $q->orWhereIn($k, $ids))
+                    ->when($none, fn ($q) => $q->orWhereNull($k)));
+            }
         }
-
-        match ($filters['routing_status'] ?? null) {
-            'error' => $query->whereNotNull('routing_error'),
-            'no_error' => $query->whereNull('routing_error'),
+        if ($v = $list('platform')) {
+            $endpoints = config('services.sip_endpoints');
+            $query->where(function ($q) use ($v, $endpoints) {
+                foreach ($v as $p) {
+                    match ($p) {
+                        'selfhosted', 'voxnode' => $q->orWhere(fn ($q) => $q->where('current_endpoint', $endpoints[$p])
+                            ->whereNot(fn ($q) => self::switchingConstraint($q))),
+                        'free' => $q->orWhere('current_endpoint', $endpoints['free']),
+                        'unknown' => $q->orWhereNull('current_endpoint'),
+                        'switching' => $q->orWhere(fn ($q) => self::switchingConstraint($q)),
+                        default => null,
+                    };
+                }
+            });
+        }
+        match ($f['routing'] ?? null) {
+            'issue' => $query->where(fn ($q) => self::issueConstraint($q)),
+            'ok' => $query->whereNot(fn ($q) => self::issueConstraint($q)),
             default => null,
         };
+        if (($f['activity'] ?? null) === 'idle30') {
+            $query->whereNotExists(fn ($q) => $q->from('assignment_history')->whereColumn('assignment_history.phonenumber_id', 'phonenumbers.id')
+                ->where('start_at', '>=', now()->subDays(30)));
+        }
 
         return $query;
     }
 
+    /** Morceau de numéro cherché, ramené à la forme stockée (+33…) : « 08 91 24 » → « +33891 24 » sans espaces. */
+    public static function searchFragment(string $q): string
+    {
+        $s = preg_replace('/[\s.\-()]/', '', $q);
+
+        return preg_replace('/^(\+33|0033|0)/', '+33', $s);
+    }
+
     /**
-     * Numéro attribué (source et expiration réelle à venir) dont la plateforme voulue (target, Voxnode par défaut)
-     * n'est pas celle où il est routé : le job de routage le bascule, quelques secondes en principe.
+     * Routage à corriger : règle unique (bloc « À corriger », filtre, colonne, pastille du menu), donnée par voxnode118
+     * (plan.md, réponse N7 ; c'est celle de son contrôle ReconcilePhoneRouting). Numéros non supprimés seulement. Deux cas :
+     *   error : le provider a renvoyé une erreur (routing_error) ;
+     *   wrong : attribué (assigned_at), fin réelle à venir, et routé ailleurs que sur la plateforme attendue
+     *           (notre serveur si target = selfhosted ou si le provider est TelOn, sinon Voxnode), le dernier routage
+     *           datant de plus de 10 min (un cycle de nouveaux essais dure 4 à 5 min : décision du coordinateur).
+     * Un numéro libre (assigned_at nul) n'est jamais à corriger.
+     */
+    public const ISSUE_MARGIN_MINUTES = 10;
+
+    /** Driver du provider dont les numéros passent par notre serveur (N7). */
+    public const SELFHOSTED_DRIVER = 'tel_on';
+
+    public static function issueConstraint($q)
+    {
+        $e = config('services.sip_endpoints');
+        $limit = now()->subMinutes(self::ISSUE_MARGIN_MINUTES);
+        $telon = Provider::where('driver', self::SELFHOSTED_DRIVER)->pluck('id')->all() ?: [0];
+
+        return $q->whereNull('phonenumbers.deleted_at')->where(fn ($q) => $q
+            ->whereNotNull('routing_error')
+            ->orWhere(fn ($q) => $q->whereNotNull('assigned_at')
+                ->where('real_expires_at', '>', now())
+                ->where(fn ($q) => $q->whereNull('last_routed_at')->orWhere('last_routed_at', '<', $limit))
+                ->where(fn ($q) => $q
+                    // Attendu : notre serveur
+                    ->where(fn ($q) => $q->where(fn ($q) => $q->where('target', 'selfhosted')->orWhereIn('provider_id', $telon))
+                        ->where(fn ($q) => $q->whereNull('current_endpoint')->orWhere('current_endpoint', '!=', $e['selfhosted'])))
+                    // Attendu : Voxnode
+                    ->orWhere(fn ($q) => $q->where(fn ($q) => $q->whereNull('target')->orWhere('target', '!=', 'selfhosted'))
+                        ->whereNotIn('provider_id', $telon)
+                        ->where(fn ($q) => $q->whereNull('current_endpoint')->orWhere('current_endpoint', '!=', $e['voxnode']))))));
+    }
+
+    /** Plateforme attendue pour ce numéro quand il est attribué : selfhosted (target ou TelOn) ou voxnode. */
+    public function expectedPlatform(): string
+    {
+        $telon = $this->relationLoaded('provider') ? $this->provider?->driver === self::SELFHOSTED_DRIVER
+            : Provider::where('id', $this->provider_id)->where('driver', self::SELFHOSTED_DRIVER)->exists();
+
+        return $this->target === 'selfhosted' || $telon ? 'selfhosted' : 'voxnode';
+    }
+
+    /**
+     * Le cas de routage à corriger de ce numéro (même règle que issueConstraint), ou null :
+     *   ['case' => 'error', 'since', 'message'] ou ['case' => 'wrong', 'since', 'current', 'expected'].
+     */
+    public function issue(): ?array
+    {
+        if ($this->trashed()) {
+            return null;
+        }
+        if ($this->routing_error !== null) {
+            return ['case' => 'error', 'since' => $this->routing_error_at ?? $this->last_routed_at, 'message' => $this->routing_error];
+        }
+        $now = now();
+        $assigned = $this->assigned_at !== null && $this->real_expires_at !== null && $this->real_expires_at->gt($now);
+        $settled = $this->last_routed_at === null || $this->last_routed_at->lt($now->copy()->subMinutes(self::ISSUE_MARGIN_MINUTES));
+        if (! $assigned || ! $settled) {
+            return null;
+        }
+        $expected = $this->expectedPlatform();
+        $current = $this->platformState()['current'];
+        if ($current === $expected) {
+            return null;
+        }
+
+        // Mal routé depuis le dernier routage (celui qui l'a laissé ailleurs), ou depuis l'attribution
+        return ['case' => 'wrong', 'since' => $this->last_routed_at ?? $this->assigned_at, 'current' => $current, 'expected' => $expected];
+    }
+
+    /**
+     * Numéro attribué (source et expiration réelle à venir) dont la plateforme attendue (target ou TelOn : notre serveur ;
+     * sinon Voxnode) n'est pas celle où il est routé : le job de routage le bascule, quelques secondes en principe.
      */
     private static function switchingConstraint($query)
     {
         $endpoints = config('services.sip_endpoints');
+        $telon = Provider::where('driver', self::SELFHOSTED_DRIVER)->pluck('id')->all() ?: [0];
 
         return $query->whereNotNull('source_id')
             ->where('real_expires_at', '>', now())
             ->where(fn ($q) => $q
-                ->where(fn ($q) => $q->where('target', 'selfhosted')->where('current_endpoint', $endpoints['voxnode']))
-                ->orWhere(fn ($q) => $q->where(fn ($q) => $q->whereNull('target')->orWhere('target', 'voxnode'))
+                ->where(fn ($q) => $q->where(fn ($q) => $q->where('target', 'selfhosted')->orWhereIn('provider_id', $telon))
+                    ->where('current_endpoint', $endpoints['voxnode']))
+                ->orWhere(fn ($q) => $q->where(fn ($q) => $q->whereNull('target')->orWhere('target', '!=', 'selfhosted'))
+                    ->whereNotIn('provider_id', $telon)
                     ->where('current_endpoint', $endpoints['selfhosted'])));
     }
 
@@ -168,7 +255,7 @@ class Phonenumber extends Model
             default => 'other',
         };
         $assigned = $this->source_id !== null && $this->real_expires_at && $this->real_expires_at->isFuture();
-        $wanted = $this->target === 'selfhosted' ? 'selfhosted' : 'voxnode';
+        $wanted = $this->expectedPlatform();
         $switching = $assigned && in_array($current, ['selfhosted', 'voxnode'], true) && $current !== $wanted;
 
         return ['current' => $current, 'switching_to' => $switching ? $wanted : null];

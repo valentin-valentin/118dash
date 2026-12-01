@@ -1,0 +1,8 @@
+/* Mise en page des fenêtres de saisie de Sources (le cadre, l'en-tête et le pied fixe sont ceux de DetailDialog) :
+   champs en colonne dans le corps ; dans le pied, l'erreur d'envoi à gauche (elle pousse Annuler et le bouton principal à
+   droite) ; Entrée dans un champ valide le formulaire, le bouton principal du pied le vise par form="…" (revue D1, finition 1) */
+.frm { display: flex; flex-direction: column; gap: 16px; width: 600px; max-width: 100%; box-sizing: border-box; padding: 18px 20px 20px; }
+.ferr { flex: 1 1 0; min-width: 0; }
+@media (max-width: 900px) {
+    .frm { width: 100%; padding: 14px; }
+}

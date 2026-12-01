@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Call;
 
 use Illuminate\Http\Client\Response as HttpResponse;
 use Illuminate\Http\JsonResponse;
@@ -32,7 +31,20 @@ class TelephonyController extends Controller
             return response()->json(['configured' => false]);
         }
 
-        $result = Cache::remember(self::CACHE_KEY, self::CACHE_TTL, function () {
+        return response()->json(['configured' => true, 'fetched_at' => now()->toIso8601String(), ...$this->read()]);
+    }
+
+    /**
+     * Réglages et état de voxnode118 (même cache que status()) : { ok, data | error }, ou null si l'API n'est pas branchée.
+     * Lu aussi par la page Serveur SIP (SipServerController::data).
+     */
+    public function read(): ?array
+    {
+        if (!$this->configured()) {
+            return null;
+        }
+
+        return Cache::remember(self::CACHE_KEY, self::CACHE_TTL, function () {
             try {
                 // URL complète : get('') ajouterait une barre finale à la base
                 $response = $this->client()->get(config('services.telephony_api.url'));
@@ -44,8 +56,6 @@ class TelephonyController extends Controller
                 ? ['ok' => true, 'data' => $response->json()]
                 : ['ok' => false, 'error' => $response->json('message') ?? $response->json('error') ?? "Erreur HTTP {$response->status()}"];
         });
-
-        return response()->json(['configured' => true, 'fetched_at' => now()->toIso8601String(), ...$result]);
     }
 
     /**
@@ -149,22 +159,6 @@ class TelephonyController extends Controller
         }
 
         return null;
-    }
-
-    /**
-     * Opérateurs des appelants vus sur 30 jours (codes de calls.carrier), pour proposer les codes dans la configuration.
-     */
-    public function carriers(): JsonResponse
-    {
-        $rows = Call::excludeTests(DB::table('calls'))
-            ->where('called_at', '>=', now()->subDays(30))
-            ->whereRaw("carrier REGEXP '^[A-Z0-9]{2,6}$'")
-            ->groupBy('carrier')
-            ->orderByRaw('COUNT(*) DESC')
-            ->selectRaw('carrier AS code, COUNT(*) AS calls')
-            ->get();
-
-        return response()->json($rows);
     }
 
     public const DAYS = [

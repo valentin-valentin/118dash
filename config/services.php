@@ -50,6 +50,18 @@ return [
     'sip_api' => [
         'url' => rtrim((string) env('SIP_API_URL'), '/'),
         'token' => env('SIP_API_TOKEN'),
+        // Faits fixes du serveur SIP, affichés dans la page « Serveur SIP » (vue Serveur, vue Accueil). Ni l'API du
+        // serveur SIP ni voxnode118 ne les donnent : ils sont écrits ici plutôt que dans la page (constantes du cœur,
+        // réponses de voxnode118 du 01/12 : DRAIN_MINIMUM_SECONDS = 210, Dial(…,20,…), purge des enregistrements).
+        'info' => [
+            'wss' => 'wss://sip.118.ae/ws',
+            'machine' => 'OVH RISE-2 · Gravelines',
+            'system' => 'Ubuntu 26.04',
+            'internal_number' => '01 84 13 15 72',
+            'drain_minimum_seconds' => 210,
+            'transfer_ring_seconds' => 20,
+            'retention' => ['agent_days' => 180, 'transfer_days' => 60, 'purge_at' => '03:30', 'network_days' => 120],
+        ],
     ],
 
     // API téléphonie de voxnode118 : répartition du trafic entre notre serveur et Voxnode,

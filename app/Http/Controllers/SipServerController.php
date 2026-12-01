@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Call;
+use App\Models\Provider;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Pool;
 use Illuminate\Http\Client\Response as HttpResponse;
 use Illuminate\Http\JsonResponse;
@@ -36,15 +39,143 @@ class SipServerController extends Controller
 
     public function index(): Response
     {
-        return Inertia::render('SipServer');
+        return Inertia::render('Live');
     }
 
     /**
-     * Configuration (rarement modifiée) : service interne, IP des providers, infos du serveur.
+     * Page « Serveur SIP » (réglages de production de la téléphonie) : la page lit tout par data().
+     * Faits fixes (adresses, machine, constantes du cœur) passés en props, lus dans config/services.php.
      */
     public function settings(): Response
     {
-        return Inertia::render('SipServerSettings');
+        return Inertia::render('SipServer', [
+            'info' => [
+                ...config('services.sip_api.info'),
+                'selfhosted_ip' => config('services.sip_endpoints.selfhosted'),
+                'voxnode_ip' => config('services.sip_endpoints.voxnode'),
+            ],
+        ]);
+    }
+
+    // Clés de settings (voxnode118) lues par la page Serveur SIP, pour leur date de dernier changement
+    private const SETTING_KEYS = [
+        'selfhosted_enabled', 'selfhosted_manual_off', 'selfhosted_percent', 'voxnode_manual_off', 'pbx_recovery_minutes',
+        'voxnode_auto_off', 'voxnode_auto_off_minutes', 'voxnode_auto_on', 'voxnode_auto_on_minutes', 'pbx_failover_mode',
+        'selfhosted_transfers_internal', 'ai_daily_calls', 'regulator_max_moves', 'regulator_cooldown_minutes',
+        'regulator_wait_seconds', 'break_advice_ok_margin', 'priority_min_duration', 'priority_window_hours',
+        'forced_wait_by_carrier', 'opening_hours',
+    ];
+
+    // Sources relues sans cache, par bloc (?fresh=1&bloc=…) : seulement à « Enregistrer », avant une suppression, après une écriture
+    private const FRESH = [
+        'tel' => ['telephony-api:status'],
+        'welcome' => ['sip-api:slow'],
+        'playlist' => ['sip-api:slow'],
+        'sounds' => ['sip-api:slow'],
+        'ips' => ['sip-api:slow'],
+        'health' => ['sip-api:settings-live'],
+    ];
+
+    /**
+     * Toutes les données de la page Serveur SIP, en une lecture : réglages et état de voxnode118, état, horaires appliqués,
+     * IP, sons et listes du serveur SIP, dates des derniers changements, mesures. Pas d'appel en cours ni de numéro d'appelant.
+     * Chaque source a son « ok » : une source en panne n'empêche pas d'afficher les autres.
+     */
+    public function data(Request $request): JsonResponse
+    {
+        if ($request->boolean('fresh')) {
+            foreach ((array) $request->input('bloc', []) as $bloc) {
+                foreach (self::FRESH[$bloc] ?? [] as $key) {
+                    Cache::forget($key);
+                }
+            }
+        }
+
+        $sip = null;
+        if ($this->configured()) {
+            $live = Cache::remember('sip-api:settings-live', self::LIVE_TTL, fn () => $this->fetch(['health', 'opening-hours']));
+            $slow = Cache::remember('sip-api:slow', self::SLOW_TTL, fn () => $this->fetch(['trusted-ips', 'sounds', 'welcome']));
+            $sip = [...$live, ...$slow];
+        }
+
+        $tel = app(TelephonyController::class)->read();
+        if ($tel && ($tel['ok'] ?? false)) {
+            // Seulement ce que la page montre : agents forcés (nom et mode), dernière décision du régulateur
+            $d = $tel['data'];
+            $tel['data'] = [
+                'settings' => $d['settings'] ?? null,
+                'available' => $d['available'] ?? null,
+                'health' => $d['health'] ?? null,
+                'voxnode_health' => $d['voxnode_health'] ?? null,
+                'trunk_health' => $d['trunk_health'] ?? null,
+                'regulator' => ['last_run' => $d['regulator']['last_run'] ?? null],
+                'regulator_present' => isset($d['regulator']),
+                'pinned' => collect($d['agents'] ?? [])->filter(fn ($a) => !empty($a['pin']))
+                    ->map(fn ($a) => ['username' => $a['username'] ?? null, 'pin' => $a['pin']])->sortBy('username')->values(),
+            ];
+        }
+
+        return response()->json([
+            'fetched_at' => time(),
+            'sip' => $sip,
+            'tel' => $tel,
+            'updated' => $this->settingsUpdated(),
+            'numbers' => Cache::remember('sip-settings:numbers', 30, fn () => $this->numbersNow()),
+            'providers' => Cache::remember('sip-settings:providers', 60, fn () => Provider::orderBy('name')->get(['id', 'name', 'config'])
+                ->filter(fn ($p) => (bool) ($p->config['selfhosted'] ?? false))->map(fn ($p) => ['id' => $p->id, 'name' => $p->name])->values()),
+            'carriers' => Cache::remember('sip-settings:carriers', 600, fn () => $this->carriers30()),
+            'ai_today' => Cache::remember('sip-settings:ai-today', 60, fn () => $this->aiToday()),
+        ]);
+    }
+
+    /** Date du dernier vrai changement de chaque réglage (settings.updated_at, en secondes Unix : indépendant du fuseau MySQL). */
+    private function settingsUpdated(): array
+    {
+        try {
+            return DB::table('settings')->whereIn('key', self::SETTING_KEYS)
+                ->selectRaw('`key`, UNIX_TIMESTAMP(updated_at) AS t')->pluck('t', 'key')
+                ->map(fn ($t) => $t ? (int) $t : null)->all();
+        } catch (Throwable) {
+            return [];
+        }
+    }
+
+    /**
+     * Numéros attribués en ce moment, par plateforme (source du régulateur, réponse 6 de voxnode118) :
+     * attribués (source_id non NULL, real_expires_at à venir) ; chez nous si target = selfhosted ou routés vers notre serveur.
+     */
+    private function numbersNow(): ?array
+    {
+        try {
+            $row = DB::table('phonenumbers')->whereNull('deleted_at')->whereNotNull('source_id')
+                ->whereRaw('real_expires_at > FROM_UNIXTIME(?)', [time()])
+                ->selectRaw("SUM(target = 'selfhosted' OR current_endpoint = ?) AS ours, COUNT(*) AS n", [config('services.sip_endpoints.selfhosted')])
+                ->first();
+        } catch (Throwable) {
+            return null;
+        }
+
+        return ['ours' => (int) $row->ours, 'voxnode' => (int) $row->n - (int) $row->ours];
+    }
+
+    /** Opérateurs des appelants vus sur 30 jours (calls.carrier, tests exclus), pour l'attente par opérateur. */
+    private function carriers30(): array
+    {
+        return Call::excludeTests(DB::table('calls'))
+            ->whereRaw('called_at >= FROM_UNIXTIME(?)', [now()->subDays(30)->getTimestamp()])
+            ->whereRaw("carrier REGEXP '^[A-Z0-9]{2,6}$'")
+            ->groupBy('carrier')->orderByRaw('COUNT(*) DESC')
+            ->selectRaw('carrier AS code, COUNT(*) AS calls')->get()
+            ->map(fn ($r) => ['code' => $r->code, 'calls' => (int) $r->calls])->all();
+    }
+
+    /** Appels pris par l'agent IA aujourd'hui, jour de Paris (platform = selfhosted, agent_name = « ai » : réponse 5 de voxnode118). */
+    private function aiToday(): int
+    {
+        $start = now('Europe/Paris')->startOfDay()->getTimestamp();
+
+        return (int) DB::table('calls')->where('platform', 'selfhosted')->where('agent_name', 'ai')
+            ->whereRaw('called_at >= FROM_UNIXTIME(?)', [$start])->count();
     }
 
     public function status(): JsonResponse
@@ -181,7 +312,11 @@ class SipServerController extends Controller
     {
         abort_unless($this->configured() && preg_match('/^[A-Za-z0-9_.\-]+$/', $name), 404);
 
-        $response = $this->client()->get('/sounds/'.rawurlencode($name));
+        try {
+            $response = $this->client()->get('/sounds/'.rawurlencode($name));
+        } catch (ConnectionException $e) {
+            return response('Serveur SIP injoignable', 502, ['Content-Type' => 'text/plain; charset=UTF-8']);
+        }
         abort_unless($response->successful(), $response->status() === 404 ? 404 : 502);
 
         return response($response->body(), 200, [
@@ -195,11 +330,37 @@ class SipServerController extends Controller
     public function addIp(Request $request): JsonResponse
     {
         $ip = trim((string) $request->input('ip'));
-        if (in_array(explode('/', $ip)[0], self::FORBIDDEN_IPS, true)) {
-            return response()->json(['message' => "{$ip} est l'IP de Voxnode : elle est exclue volontairement des providers autorisés."], 422);
+        if (!self::validIp($ip)) {
+            return response()->json(['message' => 'Écrire une adresse IPv4 (1.2.3.4) ou une plage (1.2.3.0/24).'], 422);
+        }
+        // Une plage qui contient l'IP de Voxnode est refusée comme l'IP elle-même (13.36.0.0/16 la contient)
+        foreach (self::FORBIDDEN_IPS as $forbidden) {
+            if (self::inRange($forbidden, $ip)) {
+                return response()->json(['message' => "{$ip} contient l'IP de Voxnode ({$forbidden}) : elle est exclue volontairement des fournisseurs autorisés."], 422);
+            }
         }
 
         return $this->write('post', '/trusted-ips', ['ip' => $ip], "Ajout de l'IP provider {$ip}");
+    }
+
+    /** IPv4, ou plage CIDR de /0 à /32 (même règle que le serveur SIP, réponse 10 de voxnode118). */
+    public static function validIp(string $ip): bool
+    {
+        $parts = explode('/', $ip);
+        if (count($parts) > 2 || !filter_var($parts[0], FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+            return false;
+        }
+
+        return count($parts) === 1 || (ctype_digit($parts[1]) && (int) $parts[1] <= 32);
+    }
+
+    /** L'adresse $ip est-elle dans $range (adresse seule ou plage CIDR) ? */
+    public static function inRange(string $ip, string $range): bool
+    {
+        [$net, $bits] = array_pad(explode('/', $range), 2, '32');
+        $mask = (int) $bits === 0 ? 0 : (-1 << (32 - (int) $bits)) & 0xFFFFFFFF;
+
+        return (ip2long($ip) & $mask) === (ip2long($net) & $mask);
     }
 
     public function deleteIp(string $ip): JsonResponse
@@ -422,6 +583,7 @@ class SipServerController extends Controller
         Log::info("[Serveur SIP] {$action}", ['user' => auth()->user()?->email]);
         // Les listes changent : la page doit les relire tout de suite
         Cache::forget('sip-api:slow');
+        Cache::forget('sip-api:settings-live');
 
         return response()->json($response->json() ?? ['ok' => true]);
     }

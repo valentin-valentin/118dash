@@ -1,1211 +1,1775 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { Head, Link } from '@inertiajs/vue3'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { Head, router } from '@inertiajs/vue3'
+import { ArrowDown, ArrowUp, ChevronRight, Pause, Play, Trash2, X } from 'lucide-vue-next'
 import AppLayout from '@/layouts/AppLayout.vue'
-import DataTable from '@/components/DataTable.vue'
-import PageHeader from '@/components/PageHeader.vue'
-import { Button } from '@/components/ui/button'
-import { AlertTriangle, ArrowRightLeft, Settings } from 'lucide-vue-next'
-import { hoursHeadline, openingHoursProblem } from '@/lib/openingHours'
-import { xsrfToken } from '@/lib/csrf'
+import AudioBar from '@/components/kit/AudioBar.vue'
+import ConfirmDialog from '@/components/kit/ConfirmDialog.vue'
+import CopyButton from '@/components/kit/CopyButton.vue'
+import DetailDialog from '@/components/kit/DetailDialog.vue'
+import FormRow from '@/components/kit/FormRow.vue'
+import Notice from '@/components/kit/Notice.vue'
+import ScrollBox from '@/components/kit/ScrollBox.vue'
+import SelectField from '@/components/kit/SelectField.vue'
+import TextField from '@/components/kit/TextField.vue'
+import Toggle from '@/components/kit/Toggle.vue'
+import UndoBar from '@/components/kit/UndoBar.vue'
+import { close as closePlayer, isOn, play, player } from '@/composables/useAudioPlayer'
+import { DAYS, formatDay, hoursHeadline, markOpeningHoursSaved, openingHoursProblem, todayKey } from '@/lib/openingHours'
+import { isNil } from '@/components/kit/table'
+import { CARRIERS, ago, at, carrierName, day, hm, inRange, nf, pc1, plural, rangeSize, send, size, span, validIp, wait, when } from '@/lib/sipServer'
 
 /**
- * Serveur SIP : ce qui se passe en ce moment, lisible d'un coup d'œil.
- *   1. Ligne d'état : horaires, notre serveur, Voxnode, ligne OVH, fraîcheur des données
- *   2. Alertes : uniquement quand quelque chose ne va pas
- *   3. En ce moment : appels (conversation, attente, transferts) et agents (en ligne, libres, répartition)
- *   4. Appels en cours (notre serveur) et agents en ligne, côte à côte
- *   5. Replié en bas : régulateur, mode des agents (forcer une plateforme), dernières pannes
- * Le technique et le rare (version, stockage, pannes passées, mode des agents) est dans Configuration.
+ * Serveur SIP : les réglages de production de la téléphonie (voxnode118 et notre serveur sip.118.ae).
+ * Plan et décisions : docs/refonte/serveur-sip/plan.md (§6) et revues.md.
  *
- * « Notre serveur » = sip.118.ae ; « Voxnode » = l'autre plateforme. Agents, répartition et régulateur
- * viennent de l'API de voxnode118 ; l'état du serveur et ses appels de l'API de contrôle de notre serveur.
+ * Grammaire des écritures (plan §6.2) : lecture en faits ; « Modifier » ouvre la saisie dans le bloc (un bloc à la fois) ;
+ * relecture avant → après dans le pied ; ConfirmDialog en plus pour ce qui déplace des appels ; actions de panne par des
+ * boutons qui nomment l'objet. Relecture toutes les 15 s, même pendant une saisie : un changement fait ailleurs sur un
+ * réglage en saisie est signalé tout de suite, et vérifié sans cache à « Enregistrer ».
  */
-const REFRESH_MS = 5000
+const props = defineProps({ info: { type: Object, required: true } })
+const I = props.info
 
-const data = ref(null)
-const telephony = ref(null)
-const loading = ref(true)
-const error = ref(null)
+// ─── Données : une lecture (GET /data/sip-settings), relue toutes les 15 s ────────────────────────────────────
+const D = ref(null)
+const loadError = ref(null)
 const loadedAt = ref(null)
-// Horloge pour « actualisé il y a X s »
 const now = ref(Date.now())
-let clock = null
-onMounted(() => (clock = setInterval(() => (now.value = Date.now()), 1000)))
-onUnmounted(() => clearInterval(clock))
-
-// Fournisseurs routés chez nous (providers.config.selfhosted) : relus toutes les minutes au plus
-const routedProviders = ref(null)
-let providersLoadedAt = 0
-async function loadProviders() {
-    if (Date.now() - providersLoadedAt < 60000) return
-    providersLoadedAt = Date.now()
-    const res = await fetch('/data/providers/selfhosted', { headers: { Accept: 'application/json' } }).catch(() => null)
-    if (res?.ok) routedProviders.value = (await res.json()).filter((p) => p.selfhosted)
-}
-
-async function load() {
-    loadProviders()
+let frozen = false // états simulés (captures) : plus de relecture
+let loading = false
+// Erreur dite en mots : code HTTP, réponse illisible (page d'erreur HTML d'un proxy…) ou serveur injoignable ;
+// le détail technique va dans la console, jamais à l'écran
+async function load(fresh = null) {
+    if (loading && !fresh) return false
+    loading = true
     try {
-        const [res, tel] = await Promise.all([
-            fetch('/data/sip/status', { headers: { Accept: 'application/json' } }),
-            fetch('/data/telephony', { headers: { Accept: 'application/json' } }),
-        ])
-        if (!res.ok) throw new Error(`Erreur HTTP ${res.status}`)
-        data.value = await res.json()
+        const q = fresh ? `?fresh=1&${[].concat(fresh).map((b) => `bloc[]=${b}`).join('&')}` : ''
+        let res
+        try {
+            res = await fetch(`/data/sip-settings${q}`, { headers: { Accept: 'application/json' } })
+        } catch (e) {
+            console.error(e)
+            throw new Error('serveur injoignable')
+        }
+        if (!res.ok) throw new Error(`erreur ${res.status}`)
+        const body = await res.text()
+        let json
+        try {
+            json = JSON.parse(body)
+        } catch (e) {
+            console.error(e, body.slice(0, 500))
+            throw new Error('réponse illisible du serveur')
+        }
+        if (frozen) return true
+        D.value = json
         loadedAt.value = Date.now()
-        telephony.value = tel.ok ? await tel.json() : { configured: true, ok: false, error: `Erreur HTTP ${tel.status}` }
-        error.value = null
+        loadError.value = null
+        return true
     } catch (e) {
-        error.value = e.message
+        if (!frozen) loadError.value = e.message
+        return false
     } finally {
-        loading.value = false
+        loading = false
     }
 }
-
-// Rafraîchissement régulier, suspendu quand l'onglet n'est pas visible
 let timer = null
-function onVisibility() {
-    if (document.visibilityState === 'visible') load()
-}
+let tick = null
 onMounted(() => {
     load()
-    timer = setInterval(() => document.visibilityState === 'visible' && load(), REFRESH_MS)
-    document.addEventListener('visibilitychange', onVisibility)
+    timer = setInterval(() => {
+        if (document.visibilityState === 'visible' && !frozen && !sending.value) load()
+    }, 15000)
+    tick = setInterval(() => (now.value = Date.now()), 1000)
 })
-onUnmounted(() => {
+onBeforeUnmount(() => {
     clearInterval(timer)
-    document.removeEventListener('visibilitychange', onVisibility)
+    clearInterval(tick)
+    closePlayer()
 })
 
-const configured = computed(() => data.value?.configured !== false)
-const formatTime = (v) => (v ? new Date(v).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '—')
-const formatDateTime = (v) => (v ? new Date(v).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '—')
-
-// « 00:01:12 » → secondes ; secondes → « 1 min 12 »
-const toSeconds = (hms) => (hms ? hms.split(':').reduce((acc, n) => acc * 60 + Number(n), 0) : 0)
-function wait(seconds) {
-    const m = Math.floor(seconds / 60)
-    const s = seconds % 60
-    return m ? `${m} min ${String(s).padStart(2, '0')}` : `${s} s`
+const sip = computed(() => D.value?.sip ?? null)
+const src = (k) => sip.value?.[k] ?? null
+const health = computed(() => (src('health')?.ok ? src('health').data : null))
+const telR = computed(() => D.value?.tel ?? null)
+const tel = computed(() => (telR.value?.ok ? telR.value.data : null))
+const st = computed(() => tel.value?.settings ?? null)
+const upd = (keys) => {
+    const t = keys.map((k) => D.value?.updated?.[k] ?? 0).filter(Boolean)
+    return t.length ? Math.max(...t) : null
+}
+const modified = (keys) => {
+    const t = upd(keys)
+    return t ? `modifié ${at(t)}` : null
 }
 
-// ─── Sources ──────────────────────────────────────────────────────────────────
-const tel = computed(() => (telephony.value?.ok ? telephony.value.data : null))
-const telSettings = computed(() => tel.value?.settings ?? {})
-const telAgents = computed(() => tel.value?.agents ?? null)
-const localAgents = computed(() => data.value?.agents?.data?.agents ?? [])
-
-// ─── 1. Ça tourne ? ───────────────────────────────────────────────────────────
-const health = computed(() => data.value?.health)
-const serverUp = computed(() => !!(health.value?.ok && health.value.data?.asterisk === 'up'))
-const registrations = computed(() => Object.entries(health.value?.data?.registrations ?? {}))
-const lineDown = computed(() => registrations.value.length > 0 && registrations.value.some(([, s]) => s !== 'Registered'))
-
-// Chaque élément dit son état en toutes lettres ; rouge seulement en cas de problème
-// Notre serveur en panne d'après la surveillance de voxnode118 (health.state), quel que soit le mode de bascule
-const ourHealthDown = computed(() => tel.value?.health?.state === 'down')
-
-// Voxnode injoignable : heure du premier échec de lecture de ses appels, effacée au premier succès.
-// Signalé après 1 min d'échecs sans interruption.
-const voxnodeFailingSince = ref(null)
-const nowTick = ref(Date.now())
-const nowTimer = setInterval(() => (nowTick.value = Date.now()), 15000)
-onUnmounted(() => clearInterval(nowTimer))
-watch(
-    () => data.value?.voxnode,
-    (v) => {
-        if (!v) return
-        if (v.ok === false) voxnodeFailingSince.value ??= Date.now()
-        else voxnodeFailingSince.value = null
-    },
-)
-// Depuis quand : la surveillance de voxnode118 (voxnode_health.down_since) si elle le dit, sinon la lecture des appels ici
-const voxnodeDownMinutes = computed(() => {
-    const vh = tel.value?.voxnode_health
-    const since = vh?.state === 'down' && vh.down_since ? new Date(vh.down_since).getTime() : voxnodeFailingSince.value
-    if (since === null || nowTick.value - since < 60 * 1000) return null
-    return Math.max(1, Math.floor((nowTick.value - since) / 60000))
-})
-
-// Trunk vers les marques (transferts de notre serveur) : état vu par le serveur SIP
-const trunkState = computed(() => health.value?.data?.trunks?.['voxnode-trunk'] ?? null)
-
-
-const statusItems = computed(() => {
-    if (!data.value) return []
-    const st = telSettings.value
-    let ours = { value: 'Actif', problem: false }
-    if (!serverUp.value) ours = { value: 'Ne répond pas', problem: true }
-    else if (tel.value && !st.selfhosted_enabled) ours = { value: 'Désactivé', problem: false }
-    else if (tel.value && st.selfhosted_manual_off) ours = { value: 'Désactivé', problem: false }
-    // Panne vue par la surveillance de voxnode118
-    else if (ourHealthDown.value) ours = { value: 'En panne', problem: true }
-
-    const items = []
-    if (hoursNow.value) items.push({ label: 'Horaires (notre serveur)', value: hoursNow.value.text, problem: false })
-    items.push({ label: 'Notre serveur', ...ours })
-    if (tel.value && 'selfhosted_transfers_internal' in st) {
-        items.push({
-            label: 'Transferts (notre serveur)',
-            value: st.selfhosted_transfers_internal ? 'Service interne' : 'Vers la marque',
-            href: '/sip-server/settings#trafic',
-            title: st.selfhosted_transfers_internal
-                ? 'Sur notre serveur, tous les transferts vont au service interne. La marque choisie par l’agent reste notée sur l’appel.'
-                : "Chaque transfert appelle la marque choisie par l'agent. Si elle ne décroche pas en 20 s, est occupée ou refuse, le client part au service interne.",
-        })
-    }
-    if (routedProviders.value) {
-        items.push({
-            label: 'Fournisseurs autorisés chez nous',
-            value: routedProviders.value.length ? routedProviders.value.map((p) => p.name).join(', ') : 'Aucun',
-            href: '/providers',
-            title: 'Seuls les numéros de ces fournisseurs peuvent arriver sur notre serveur. Ce choix se règle dans la fiche de chaque fournisseur.',
-        })
-    }
-    if (tel.value) {
-        items.push({
-            label: 'Voxnode',
-            value: st.voxnode_manual_off ? 'Désactivé' : voxnodeDownMinutes.value !== null ? 'Injoignable' : !tel.value.available?.voxnode ? 'Indisponible' : 'Actif',
-            problem: !st.voxnode_manual_off && (voxnodeDownMinutes.value !== null || !tel.value.available?.voxnode),
-        })
-    }
-    items.push({
-        label: 'Trunk marques',
-        value: trunkState.value === 'Avail' ? 'Joignable' : trunkState.value === 'Unavail' ? 'Injoignable' : '—',
-        problem: trunkState.value === 'Unavail',
-        title: 'Ligne par laquelle notre serveur appelle les marques lors d’un transfert',
-    })
-    items.push({
-        label: 'Ligne OVH',
-        value: !registrations.value.length ? '—' : lineDown.value ? 'Déconnectée' : 'Connectée',
-        problem: lineDown.value,
-        title: registrations.value.map(([line, state]) => `${line} : ${state}`).join(' · '),
-    })
-    return items
-})
-
-// Les données sont relues toutes les 5 s : au-delà de 20 s, elles sont figées
-const freshness = computed(() => {
+// En-tête : fraîcheur (3 relectures de 15 s manquées : rouge, même texte que Live)
+const fresh = computed(() => {
     if (!loadedAt.value) return null
     const s = Math.max(0, Math.round((now.value - loadedAt.value) / 1000))
-    return s > 20 ? { text: `Pas de mise à jour depuis ${s} s`, problem: true } : { text: `Actualisé il y a ${s} s`, problem: false }
+    if (s > 45) return { text: `Pas de mise à jour depuis ${s} s`, bad: true }
+    // « il y a 0 s » se lit comme un compteur cassé [N13]
+    return { text: s < 5 ? "Actualisé à l'instant" : `Actualisé il y a ${s} s`, bad: false }
 })
 
-const hoursWanted = computed(() => telSettings.value?.opening_hours ?? null)
-const hoursProblem = computed(() => openingHoursProblem(hoursWanted.value, data.value?.['opening-hours']?.data ?? null))
-const hoursNow = computed(() => (data.value ? hoursHeadline(hoursWanted.value) : null))
-
-// ─── 2. Alertes ───────────────────────────────────────────────────────────────
-const DATA_LOW_BYTES = 20e9
-const ROOT_LOW_BYTES = 5e9
-function diskLow(prefix, min) {
-    const d = health.value?.data ?? {}
-    const total = d[`${prefix}_total`]
-    return (total && d[`${prefix}_used`] / total > 0.9) || (d[`${prefix}_free`] != null && d[`${prefix}_free`] < min)
-}
-
-// Un agent sans plateforme quelques secondes est en train de basculer : signalé seulement au-delà de 30 s.
-// En pause, le softphone se déconnecte volontairement du SIP : pas d'alerte (on_break absent avant le
-// déploiement de voxnode118 : comportement d'avant).
-const NO_PLATFORM_DELAY = 30 * 1000
-const noPlatformSince = new Map()
-const lostAgents = ref([])
-watch(telAgents, (list) => {
-    const now = Date.now()
-    const current = new Set()
-    for (const a of list ?? []) {
-        if (!a.online || a.current_platform || a.on_break === true) continue
-        current.add(a.id)
-        if (!noPlatformSince.has(a.id)) noPlatformSince.set(a.id, now)
-    }
-    for (const id of [...noPlatformSince.keys()]) if (!current.has(id)) noPlatformSince.delete(id)
-    lostAgents.value = (list ?? []).filter((a) => current.has(a.id) && now - noPlatformSince.get(a.id) >= NO_PLATFORM_DELAY)
-})
-
-const regulator = computed(() => tel.value?.regulator ?? null)
-const lastRun = computed(() => regulator.value?.last_run ?? null)
-const regulatorStale = computed(() => !!regulator.value && (!lastRun.value?.at || Date.now() - new Date(lastRun.value.at).getTime() > 2 * 60 * 1000))
-
-const alerts = computed(() => {
-    const list = []
-    const st = telSettings.value
-    if (data.value && !serverUp.value) list.push('Notre serveur ne répond pas.')
-    if (tel.value && st.selfhosted_enabled && !st.selfhosted_manual_off && ourHealthDown.value) {
-        list.push(`Notre serveur est en panne. Tout part chez Voxnode. Notre serveur recevra de nouveau des numéros après ${st.pbx_recovery_minutes} min sans problème.`)
-    }
-    // Redémarrage récent d'Asterisk : les appels en cours ont été coupés
-    const restart = (tel.value?.health?.events ?? []).find((e) => e.state === 'restart' && Date.now() - new Date(e.at).getTime() < 30 * 60 * 1000)
-    if (restart) list.push(`Notre serveur a redémarré à ${formatTime(restart.at)}. Les appels en cours à ce moment-là ont été coupés. ${restart.reason ?? ''}`.trim())
-    // Lecture des réglages de téléphonie impossible : les alertes qui en dépendent ne peuvent plus s'afficher
-    if (telephony.value?.ok === false) {
-        list.push(`La page ne peut plus afficher les alertes de Voxnode, du trunk et du régulateur. Impossible de lire les réglages de téléphonie. Seuls les agents connectés à notre serveur sont affichés. Erreur : ${telephony.value.error}`)
-    }
-    // Voxnode désactivé automatiquement par voxnode118 parce qu'il ne répondait plus
-    const vh = tel.value?.voxnode_health
-    if (st?.voxnode_manual_off && vh?.auto_disabled_at) {
-        const back =
-            vh.state === 'up'
-                ? `Il répond de nouveau depuis ${vh.up_since ? formatTime(vh.up_since) : '—'}.${st.voxnode_auto_on ? '' : ' Réactivez-le dans Configuration si tout est normal.'}`
-                : 'Il ne répond toujours pas.'
-        list.push(`Voxnode a été désactivé automatiquement à ${formatTime(vh.auto_disabled_at)} car il ne répondait plus. ${back}`)
-    }
-    if (trunkState.value === 'Unavail') list.push('Le trunk vers les marques ne répond plus : les transferts vont au service interne.')
-    if (lineDown.value) list.push('La ligne OVH est déconnectée. Le softphone du panel ne peut plus appeler l’extérieur.')
-    if (diskLow('disk_data', DATA_LOW_BYTES) || diskLow('disk_root', ROOT_LOW_BYTES)) list.push('Le disque de notre serveur est presque plein. Le détail est dans Configuration, onglet Serveur et stockage.')
-    if (hoursProblem.value?.level === 'error') list.push(hoursProblem.value.text)
-    if (regulatorStale.value) {
-        list.push(`Le régulateur est arrêté : les agents ne sont plus déplacés entre notre serveur et Voxnode. ${lastRun.value?.at ? `Dernière décision à ${formatTime(lastRun.value.at)}.` : 'Aucune décision connue.'}`)
-    }
-    // switch_failed reste en base jusqu'à la bascule réussie suivante : seulement les échecs de moins de 15 min
-    const failed = (telAgents.value ?? []).filter(
-        (a) => a.online && a.switch_failed && a.switch_failed_at && Date.now() - new Date(a.switch_failed_at).getTime() < 15 * 60 * 1000,
-    )
-    // switch_failed : la plateforme visée par la bascule ratée (« selfhosted » ou « voxnode »)
-    const failedTo = (platform) => failed.filter((a) => a.switch_failed === platform).map((a) => a.username).join(', ')
-    const failedOurs = failedTo('selfhosted')
-    const failedVoxnode = failedTo('voxnode')
-    if (failedOurs) list.push(`Ces agents n’ont pas pu passer sur notre serveur : ${failedOurs}. Un nouvel essai aura lieu automatiquement dans quelques minutes.`)
-    if (failedVoxnode) list.push(`Ces agents n’ont pas pu repasser chez Voxnode : ${failedVoxnode}. Nouvel essai dans 2 min.`)
-    if (lostAgents.value.length) {
-        list.push(`Ces agents sont connectés au panel mais leur téléphone n’est relié à aucune plateforme depuis plus de 30 s (téléphone pas allumé, déconnecté après un appel manqué, ou problème de connexion) : ${lostAgents.value.map((a) => a.username).join(', ')}.`)
-    }
-    // Voxnode ne répond plus (lecture de ses appels en échec depuis au moins 1 min)
-    if (voxnodeDownMinutes.value !== null && !st?.voxnode_manual_off) {
-        list.push(`Voxnode ne répond plus depuis ${voxnodeDownMinutes.value} min. Les transferts de ses agents et la connexion de ses agents ne marchent probablement plus. Si ça dure, désactivez Voxnode dans Configuration.`)
-    }
-    return list
-})
-
-// ─── 4a. Appels en cours sur notre serveur : un appel = plusieurs canaux, regroupés par linkedid ─
-const agentNames = computed(() => new Set([...(telAgents.value ?? []), ...localAgents.value].map((a) => a.username)))
-
-// Canal d'un agent : PJSIP/dedi014-0000002a
-function channelAgent(channel) {
-    const name = channel?.match(/^PJSIP\/(.+)-[0-9a-f]+$/)?.[1]
-    return name && agentNames.value.has(name) ? name : null
-}
-
-// Étape d'un appel : mêmes libellés pour les deux plateformes. Plusieurs étapes partagent une clé
-// (key) pour le tri et les chiffres du haut : les trois transferts, accueil et attente forcée à part.
-const STAGES = {
-    welcome: { key: 'welcome', label: 'Introduction' },
-    forced: { key: 'forced', label: 'Attente forcée' },
-    queue: { key: 'queue', label: "En attente d'un agent" },
-    // Voxnode, ancien statut « queue » : accueil, attente forcée et file mélangés
-    waiting: { key: 'waiting', label: 'En attente' },
-    agent: { key: 'agent', label: 'Avec un agent' },
-    ai: { key: 'ai', label: "Avec l'agent IA" },
-    brand: { key: 'transfer', label: 'Transfert vers la marque' },
-    internal: { key: 'transfer', label: 'Transféré au service interne' },
-    // Chez nous : le client écoute le message avant transfert de la marque
-    announcement: { key: 'transfer', label: 'Message avant transfert' },
-    // Voxnode : transfert sans plus de précision
-    transferred: { key: 'transfer', label: 'Transféré' },
-    // Voxnode tant qu'il n'envoie pas le statut « agent » : « transferred » couvre les deux
-    agent_or_transferred: { key: 'agent_or_transfer', label: 'Avec un agent ou transféré' },
-    panel: { key: 'panel', label: 'Softphone du panel' },
-}
-
-// Chez nous, d'après le canal du client (contexte et application Asterisk en cours)
-function callStatus(client, agentInCall) {
-    switch (client.context) {
-        case 'from-providers':
-            if (client.app === 'Queue') return agentInCall ? STAGES.agent : STAGES.queue
-            if (client.app === 'MusicOnHold') return STAGES.forced
-            if (client.app === 'Dial') return STAGES.ai
-            return STAGES.welcome
-        case 'transfer-announce':
-            return STAGES.announcement
-        case 'internal-service':
-            return STAGES.internal
-        case 'transfer':
-            return STAGES.brand
-        case 'panel-dial':
-        case 'panel-out':
-            return STAGES.panel
-        default:
-            return { key: 'other', label: 'Transfert en cours' }
-    }
-}
-
-const calls = computed(() => {
-    const channels = data.value?.calls?.data?.calls ?? []
-    const groups = {}
-    for (const c of channels) (groups[c.linkedid || c.uniqueid] ??= []).push(c)
-    return Object.values(groups)
-        .map((chs) => {
-            // Canal du client : celui qui a ouvert l'appel (uniqueid = linkedid)
-            const first = chs.find((c) => c.uniqueid === c.linkedid) ?? chs[0]
-            // Agent décroché : son canal est relié à l'appel par la file (AppQueue) et en ligne (Up)
-            // (pendant la sonnerie, state = Ringing : le client est encore en attente et l'agent pas affiché)
-            const agentChannel = chs.find((c) => channelAgent(c.channel) && c.app === 'AppQueue' && c.state === 'Up')
-            const agent = agentChannel ? channelAgent(agentChannel.channel) : null
-            return {
-                id: first.linkedid || first.uniqueid,
-                platform: 'selfhosted',
-                caller: first.caller,
-                // « s » = extension interne d'Asterisk, pas un numéro
-                exten: first.exten === 's' ? null : first.exten,
-                status: callStatus(first, !!agentChannel),
-                agent,
-                seconds: Math.max(...chs.map((c) => toSeconds(c.duration))),
-            }
-        })
-        .sort((a, b) => b.seconds - a.seconds)
-})
-
-// Appels en cours chez Voxnode (relus par le panel toutes les 10 s)
-const voxnode = computed(() => data.value?.voxnode ?? null)
-const voxnodeCalls = computed(() =>
-    (voxnode.value?.ok ? voxnode.value.calls : []).map((c) => ({
-        id: `vx-${c.id}`,
-        platform: 'voxnode',
-        caller: c.caller,
-        exten: c.called,
-        status: STAGES[c.stage] ?? STAGES.waiting,
-        agent: c.agent,
-        seconds: c.started_at ? Math.max(0, Math.round(Date.now() / 1000 - c.started_at)) : 0,
-        queueSeconds: c.queue_since ? Math.max(0, Math.round(Date.now() / 1000 - c.queue_since)) : null,
-    })),
-)
-
-// Les deux plateformes ensemble, du plus ancien au plus récent : une ligne ne change pas de place quand son étape change
-const liveCalls = computed(() => [...calls.value, ...voxnodeCalls.value].sort((a, b) => b.seconds - a.seconds))
-
-// Appels terminés : gardés 2 min dans le tableau, grisés, pour ne pas perdre de vue un appel qui vient de finir.
-// Uniquement dans ce navigateur (rien n'est enregistré) : ils disparaissent si on recharge la page.
-const ENDED_KEEP_MS = 2 * 60 * 1000
-const endedCalls = ref([])
-let seenCalls = new Map()
-watch(liveCalls, (list) => {
-    const now = Date.now()
-    // Une plateforme dont la liste n'a pas pu être lue : ses appels ne sont pas considérés comme terminés
-    const readable = { selfhosted: data.value?.calls?.ok !== false, voxnode: !!voxnode.value?.ok }
-    const current = new Map(list.map((c) => [c.id, { ...c, startedAt: now - c.seconds * 1000 }]))
-    const ended = endedCalls.value.filter((c) => now - c.endedAt < ENDED_KEEP_MS && !current.has(c.id))
-    for (const [id, previous] of seenCalls) {
-        if (current.has(id)) continue
-        if (!readable[previous.platform]) {
-            current.set(id, previous)
-            continue
-        }
-        ended.push({ ...previous, lastStatus: previous.status, status: { key: 'ended', label: 'Terminé' }, endedAt: now })
-    }
-    seenCalls = current
-    endedCalls.value = ended
-})
-const startedAt = (c) => c.startedAt ?? Date.now() - c.seconds * 1000
-const tableCalls = computed(() => [...liveCalls.value, ...endedCalls.value].sort((a, b) => startedAt(a) - startedAt(b)))
-const byStage = (key) => liveCalls.value.filter((c) => c.status.key === key)
-const splitCalls = (list) => ({ ours: list.filter((c) => c.platform === 'selfhosted').length, theirs: list.filter((c) => c.platform === 'voxnode').length })
-
-const callColumns = [
-    { key: 'platform', label: 'Plateforme' },
-    { key: 'caller', label: 'Client' },
-    { key: 'exten', label: 'Numéro appelé' },
-    { key: 'status', label: 'Étape' },
-    { key: 'agent', label: 'Agent' },
-    { key: 'seconds', label: 'Durée' },
+// ─── Vues : ?vue=… dans l'adresse ; anciennes ancres (#trafic…) converties au chargement ───────────────────────
+const VIEWS = [
+    ['trafic', 'Trafic'],
+    ['horaires', 'Horaires'],
+    ['accueil', 'Accueil'],
+    ['agents', 'Agents'],
+    ['fournisseurs', 'Fournisseurs'],
+    ['serveur', 'Serveur'],
 ]
-
-// ─── 4b. Agents en ligne : en appel d'abord, puis libres ──────────────────────
-const PLATFORMS = { selfhosted: 'Notre serveur', voxnode: 'Voxnode' }
-const onlineAgents = computed(() => {
-    if (telAgents.value) return telAgents.value.filter((a) => a.online)
-    // Sans l'API voxnode118 : les agents connectés à notre serveur
-    return localAgents.value.filter((a) => a.registered).map((a) => ({ ...a, current_platform: 'selfhosted', wanted_platform: 'selfhosted' }))
-})
-const byName = (a, b) => a.username.localeCompare(b.username)
-// Téléphone connecté au SIP (registered ; sans ce champ, API d'avant : relié à une plateforme)
-const isRegistered = (a) => a.registered ?? !!a.current_platform
-const busyAgents = computed(() => onlineAgents.value.filter((a) => a.in_call).sort(byName))
-// Libre = peut recevoir un appel : téléphone connecté, ni en appel (sonnerie comprise) ni en pause (mêmes définitions que voxnode118)
-const freeAgents = computed(() => onlineAgents.value.filter((a) => isRegistered(a) && !a.in_call && a.on_break !== true).sort(byName))
-// Non joignable : softphone ouvert, hors pause, mais téléphone non connecté au SIP
-const unreachableAgents = computed(() => onlineAgents.value.filter((a) => !isRegistered(a) && !a.in_call && a.on_break !== true).sort(byName))
-const pausedAgents = computed(() => onlineAgents.value.filter((a) => !a.in_call && a.on_break === true).sort(byName))
-const BREAK_TYPES = { pause: 'Pause', lunch: 'Déjeuner', manager: 'Manager' }
-const breakLabel = (a) => (a.break_type ? (BREAK_TYPES[a.break_type] ?? a.break_type) : 'Pause')
-const breakSince = (a) => (a.break_since ? new Date(a.break_since).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : null)
-// Tableau des agents : état de chaque agent, filtre par état, ordre stable (par nom)
-function agentState(a) {
-    if (a.in_call) return { key: 'call', label: 'En appel', class: 'text-gray-900', since: callSeconds.value[a.username] != null ? wait(callSeconds.value[a.username]) : null }
-    if (a.on_break === true) {
-        const seconds = a.break_since ? Math.max(0, Math.floor((nowTick.value - Date.parse(a.break_since)) / 1000)) : null
-        return { key: 'break', label: breakLabel(a), class: 'text-gray-500', since: seconds === null ? null : wait(seconds) }
+const OLD_HASH = { trafic: 'trafic', horaires: 'horaires', accueil: 'accueil', 'service-interne': 'accueil', fournisseurs: 'fournisseurs', regulateur: 'agents', serveur: 'serveur' }
+function initialView() {
+    if (typeof window === 'undefined') return 'trafic'
+    const hash = window.location.hash.slice(1)
+    if (OLD_HASH[hash]) {
+        history.replaceState(history.state, '', `${window.location.pathname}?vue=${OLD_HASH[hash]}`)
+        if (hash === 'service-interne') nextTick(() => setTimeout(() => document.getElementById('b-internal')?.scrollIntoView(), 600))
+        return OLD_HASH[hash]
     }
-    if (!isRegistered(a)) return { key: 'unreachable', label: 'Non joignable', class: 'text-red-600', since: null }
-    return { key: 'free', label: 'Libre', class: 'text-green-700', since: null }
+    const v = new URLSearchParams(window.location.search).get('vue')
+    return VIEWS.some(([k]) => k === v) ? v : 'trafic'
 }
-const agentFilter = ref('')
-const agentFilters = computed(() => {
-    const count = (key) => onlineAgents.value.filter((a) => agentState(a).key === key).length
-    return [
-        { key: '', label: 'Tous', count: onlineAgents.value.length },
-        { key: 'call', label: 'En appel', count: count('call') },
-        { key: 'free', label: 'Libres', count: count('free') },
-        { key: 'break', label: 'En pause', count: count('break') },
-        { key: 'unreachable', label: 'Non joignables', count: count('unreachable') },
-    ]
-})
-const agentRows = computed(() =>
-    onlineAgents.value.filter((a) => !agentFilter.value || agentState(a).key === agentFilter.value).sort(byName),
-)
-// Durée de l'appel en cours, connue pour les agents en conversation sur notre serveur
-const callSeconds = computed(() => Object.fromEntries(liveCalls.value.filter((c) => c.agent).map((c) => [c.agent, c.seconds])))
-const moving = (a) => !!a.current_platform && !!a.wanted_platform && a.current_platform !== a.wanted_platform
-const countOn = (list, key) => list.filter((a) => a.current_platform === key).length
-
-// ─── Pauses : bon moment ou non pour qu'un agent parte en pause (indication seulement) ───
-// GET /data/telephony/break-advice (API voxnode118), relu toutes les 15 s
-const BREAK_ADVICE_MS = 15000
-const breakAdvice = ref(null)
-const breakAdviceAt = ref(0)
-async function loadBreakAdvice() {
-    const res = await fetch('/data/telephony/break-advice', { headers: { Accept: 'application/json' } }).catch(() => null)
-    if (res?.status === 404) return (breakAdvice.value = null)
-    breakAdvice.value = res?.ok ? await res.json() : { ok: false, error: res ? `Erreur HTTP ${res.status}` : 'Serveur injoignable' }
-    breakAdviceAt.value = Date.now()
+const view = ref(initialView())
+function setView(v, force = false) {
+    if (v === view.value) return
+    if (!force && dirty.value) return askAbandon(() => setView(v, true))
+    if (edit.id) cancelEdit()
+    view.value = v
+    history.replaceState(history.state, '', `${window.location.pathname}?vue=${v}`)
 }
-let breakTimer = null
+// Vue affichée toujours visible dans la rangée des vues (téléphone : la rangée défile) [D19]
+const viewsEl = ref(null)
+const showView = () => nextTick(() => viewsEl.value?.querySelector('.on')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }))
+watch(view, showView)
+onMounted(showView)
+// Une seule colonne de libellés pour toute la page, en lecture comme dans la relecture : les valeurs ne sautent pas d'une vue à l'autre [N7]
+// (--sv-lw, posée sur la page : les tableaux d'une vue calent leur 2e colonne dessus) [D5, N6]
+const lw = { '--facts-lw': 'var(--sv-lw)' }
+// Téléphone (≤ 600 px) : gabarit propre aux tableaux de sons (nom et durée, écoute en icône) [D3, N2, O10]
+const narrow = ref(false)
+let mq = null
+const onMq = () => (narrow.value = !!mq?.matches)
 onMounted(() => {
-    loadBreakAdvice()
-    breakTimer = setInterval(() => document.visibilityState === 'visible' && loadBreakAdvice(), BREAK_ADVICE_MS)
+    mq = window.matchMedia('(max-width: 600px)')
+    onMq()
+    mq.addEventListener('change', onMq)
 })
-onUnmounted(() => clearInterval(breakTimer))
+onBeforeUnmount(() => mq?.removeEventListener('change', onMq))
+// Valeur de fait : majuscule initiale (« Il y a 23 s ») [D11, N9]
+const cap = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t)
 
-const BREAK_VERDICTS = {
-    ok: { dot: 'bg-emerald-500', text: 'text-emerald-700', box: 'border-emerald-200 bg-emerald-50' },
-    tight: { dot: 'bg-amber-500', text: 'text-amber-800', box: 'border-amber-200 bg-amber-50' },
-    busy: { dot: 'bg-red-500', text: 'text-red-700', box: 'border-red-200 bg-red-50' },
-    unknown: { dot: 'bg-gray-400', text: 'text-gray-600', box: 'border-gray-200 bg-gray-50' },
+// ─── Trafic : plateformes ────────────────────────────────────────────────────────────────────────────────────
+const ourOn = computed(() => !!st.value && st.value.selfhosted_enabled && !st.value.selfhosted_manual_off)
+const ourDown = computed(() => ourOn.value && tel.value?.available?.selfhosted === false)
+const vh = computed(() => tel.value?.voxnode_health ?? null)
+// Désactivation automatique : voxnode_manual_off écrit au même moment que auto_disabled_at (réponses 2 et 14 de voxnode118 :
+// auto_disabled_at reste après une réactivation à la main, d'où la comparaison des deux dates)
+const voxAuto = computed(() => {
+    if (!st.value?.voxnode_manual_off || !vh.value?.auto_disabled_at) return false
+    const t = D.value?.updated?.voxnode_manual_off
+    return !t || Math.abs(t - new Date(vh.value.auto_disabled_at).getTime() / 1000) < 120
+})
+// Voxnode ne répond plus : à partir de 1 min (règle de Live)
+const voxDownMin = computed(() => {
+    if (vh.value?.state !== 'down' || !vh.value.down_since) return null
+    const ms = now.value - new Date(vh.value.down_since).getTime()
+    return ms < 60000 ? null : Math.floor(ms / 60000)
+})
+const trunk = computed(() => health.value?.trunks?.['voxnode-trunk'] ?? null)
+const pending = ref(null) // bascule envoyée : 'our-off' | 'our-on' | 'vox-off' | 'vox-on', jusqu'à la relecture du nouvel état
+watch(st, (s) => {
+    if (!s || !pending.value) return
+    const done = { 'our-off': !ourOn.value, 'our-on': ourOn.value, 'vox-off': s.voxnode_manual_off, 'vox-on': !s.voxnode_manual_off }
+    if (done[pending.value]) pending.value = null
+})
+const platforms = computed(() => {
+    const s = st.value
+    if (!s) return []
+    const our = { key: 'our', name: 'Notre serveur', pf: 'ours', tip: 'Le serveur SIP de cette page (sip.118.ae)' }
+    if (pending.value?.startsWith('our')) Object.assign(our, { state: pending.value === 'our-off' ? 'Désactivation…' : 'Activation…', busy: true })
+    else if (!ourOn.value) Object.assign(our, { state: 'Désactivé', since: upd(['selfhosted_enabled', 'selfhosted_manual_off']) })
+    else if (ourDown.value) Object.assign(our, { state: 'En panne', bad: true, since: tel.value?.health?.last_ok_at ?? null }) // délai de retour : dans Répartition seulement [O9]
+    else Object.assign(our, { state: 'Actif', since: upd(['selfhosted_enabled', 'selfhosted_manual_off']) })
+    our.action = ourOn.value ? { label: 'Désactiver notre serveur…', go: () => askPlatform('our-off'), blocked: s.voxnode_manual_off ? 'Voxnode est désactivé' : null } : { label: 'Activer notre serveur…', go: () => askPlatform('our-on') }
+    if (our.action.blocked) our.d = [our.d, `désactivation impossible : ${our.action.blocked}`].filter(Boolean).join(' · ')
+
+    const vx = { key: 'vox', name: 'Voxnode', pf: 'theirs', tip: 'Voxnode (cc.voxnode.com)' }
+    if (pending.value?.startsWith('vox')) Object.assign(vx, { state: pending.value === 'vox-off' ? 'Désactivation…' : 'Activation…', busy: true })
+    else if (voxAuto.value) {
+        const back = vh.value.state === 'up' ? `répond de nouveau depuis ${hm(vh.value.up_since)}${s.voxnode_auto_on ? ` · réactivation automatique après ${s.voxnode_auto_on_minutes} min` : ' · à réactiver à la main'}` : 'ne répond toujours pas'
+        Object.assign(vx, { state: 'Désactivé automatiquement', d: back, since: vh.value.auto_disabled_at })
+    } else if (s.voxnode_manual_off) Object.assign(vx, { state: 'Désactivé', d: 'à réactiver à la main', since: upd(['voxnode_manual_off']) })
+    else if (voxDownMin.value !== null) {
+        const left = s.voxnode_auto_off_minutes - voxDownMin.value
+        Object.assign(vx, { state: 'Ne répond plus', bad: true, d: s.voxnode_auto_off ? (left > 0 ? `désactivation automatique dans ${left} min` : 'désactivation automatique en cours') : 'désactivation automatique coupée', since: vh.value.down_since })
+    } else Object.assign(vx, { state: 'Actif', since: upd(['voxnode_manual_off']) })
+    vx.action = s.voxnode_manual_off ? { label: 'Activer Voxnode…', go: () => askPlatform('vox-on') } : { label: 'Désactiver Voxnode…', go: () => askPlatform('vox-off'), blocked: !ourOn.value ? 'notre serveur est désactivé' : null }
+    if (vx.action.blocked) vx.d = [vx.d, `désactivation impossible : ${vx.action.blocked}`].filter(Boolean).join(' · ')
+    return [our, vx]
+})
+// Ligne .d sous les valeurs seulement si une rangée en a une : sinon, rangées de 38 px comme les autres tableaux [D5, N3]
+const pfHasD = computed(() => platforms.value.some((p) => p.d))
+const numbers = computed(() => D.value?.numbers ?? null)
+
+function askPlatform(kind) {
+    const s = st.value
+    const p = s.selfhosted_percent
+    const T = {
+        'our-off': {
+            title: 'Désactiver notre serveur ?', action: 'Désactiver notre serveur', danger: true, payload: { selfhosted_enabled: false }, rows: [['Notre serveur', 'Actif', 'Désactivé']],
+            text: [`Ses numéros repartent tout de suite chez Voxnode ; les appels en cours continuent. Ses agents partent petit à petit (le dernier reste au moins ${wait(I.drain_minimum_seconds)}, tant qu'un client ou un numéro est chez nous).`],
+            done: 'Notre serveur est désactivé',
+        },
+        'our-on': {
+            title: 'Activer notre serveur ?', action: 'Activer notre serveur', payload: { ...(!s.selfhosted_enabled && { selfhosted_enabled: true }), ...(s.selfhosted_manual_off && { selfhosted_manual_off: false }) }, rows: [['Notre serveur', 'Désactivé', 'Actif']],
+            text: [`Environ ${p} % des nouveaux numéros des fournisseurs routables chez nous iront chez nous, si un agent est libre ; les agents suivent les clients.`],
+            done: 'Notre serveur est activé',
+        },
+        'vox-off': {
+            title: 'Désactiver Voxnode ?', action: 'Désactiver Voxnode', danger: true, payload: { voxnode_manual_off: true }, rows: [['Voxnode', 'Actif', 'Désactivé']],
+            // Une seule issue écrite : pendant une panne de notre serveur, rien ne bouge (réponse 13 de voxnode118) [O1]
+            text: [
+                // Écrite à partir des données : sans fournisseur routable, rien ne bouge (les autres numéros restent chez Voxnode) [D8, O2]
+                noRoutable.value
+                    ? "Aucun fournisseur n'est routable chez nous : tous les numéros restent chez Voxnode, rien ne bouge."
+                    : ourDown.value
+                      ? `Notre serveur est en panne : tant qu'il l'est, rien ne bouge, les nouveaux numéros vont toujours chez Voxnode. À son retour (après ${s.pbx_recovery_minutes} min de bon fonctionnement), ceux de ${routableNames.value} arriveront chez nous.`
+                      : `Les numéros de ${routableNames.value} arrivent tout de suite chez nous, les autres restent chez Voxnode ; les agents suivent petit à petit (tout de suite si Voxnode ne répond plus).`,
+                "Les transferts vers les marques passent toujours par Voxnode\u00a0: s'il tombe en panne, ils iront au service interne. Voxnode ne se réactivera pas tout seul.",
+            ],
+            done: 'Voxnode est désactivé',
+        },
+        'vox-on': {
+            title: 'Activer Voxnode ?', action: 'Activer Voxnode', payload: { voxnode_manual_off: false }, rows: [['Voxnode', voxAuto.value ? 'Désactivé automatiquement' : 'Désactivé', 'Actif']],
+            text: [`Notre serveur ne garde qu'environ ${p} % des numéros, au hasard ; les autres repartent tout de suite chez Voxnode.`],
+            done: 'Voxnode est activé',
+        },
+    }[kind]
+    openConfirm({
+        ...T,
+        run: async () => {
+            await send('PUT', '/data/telephony/settings', T.payload)
+            pending.value = kind
+            say(T.done)
+            await load('tel')
+        },
+    })
 }
-// Au-delà de ces durées, une pause est mise en évidence (sans doute un oubli)
-const BREAK_LIMITS = { lunch: 60 * 60, pause: 20 * 60 }
-// « 2 h 16 », « 9 min »
-function breakDuration(seconds) {
-    const m = Math.floor(seconds / 60)
-    return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` : `${m} min`
+
+// Transferts depuis notre serveur
+const transfersInternal = computed(() => !!st.value?.selfhosted_transfers_internal)
+function askTransfers() {
+    const internal = !transfersInternal.value
+    openConfirm({
+        title: internal ? 'Envoyer tous les transferts au service interne ?' : 'Rétablir les transferts vers les marques ?',
+        action: internal ? 'Tout au service interne' : 'Rétablir vers les marques',
+        rows: [['Envoyés vers', internal ? 'La marque' : 'Le service interne', internal ? 'Le service interne' : 'La marque']],
+        text: internal
+            ? ["Tous les transferts de notre serveur, y compris ceux de l'agent IA, iront au service interne, sans message avant transfert ; la marque choisie reste notée sur l'appel.", 'Rien ne change pour les appels Voxnode.']
+            : [`Chaque transfert appellera la marque choisie par l'agent, qui voit le numéro du client (message avant transfert d'abord, s'il y en a un). Sans réponse en ${I.transfer_ring_seconds} s, occupée ou refus : service interne.`, 'Rien ne change pour les appels Voxnode.'],
+        run: async () => {
+            await send('PUT', '/data/telephony/settings', { selfhosted_transfers_internal: internal })
+            say(internal ? 'Transferts : tout au service interne' : 'Transferts : vers la marque')
+            await load('tel')
+        },
+    })
 }
-const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`
-// « Habituellement calme : 16:00–18:00 · Pic : 10:00–12:30 » (plages fusionnées ; ancienne liste de créneaux en attendant)
-function usualLine(usual) {
-    if (!usual) return null
-    if (!Array.isArray(usual.quietRanges)) return `Habituellement calme : ${usual.quietest?.length ? usual.quietest.join(', ') : '—'}`
-    const calm = `Habituellement calme : ${usual.quietRanges.length ? usual.quietRanges.join(', ') : '—'}`
-    return usual.busyRanges?.length ? `${calm} · Pic : ${usual.busyRanges.join(', ')}` : calm
+
+// Part en ce moment (règle de Live) et mesure des attributions (réponse 18 de voxnode118)
+const shareNow = computed(() => {
+    const s = st.value
+    if (!s) return null
+    if (!ourOn.value) return '0 % en ce moment : notre serveur désactivé'
+    if (ourDown.value) return '0 % en ce moment : notre serveur en panne'
+    if (s.voxnode_manual_off) return '100 % en ce moment : Voxnode désactivé'
+    return null
+})
+// Fournisseurs routables chez nous, nommés (« NeoEditions, EvenMedia et Boris Even »)
+const routableNames = computed(() => {
+    const n = (D.value?.providers ?? []).map((p) => p.name)
+    return n.length > 1 ? `${n.slice(0, -1).join(', ')} et ${n[n.length - 1]}` : n[0] ?? ''
+})
+// Si notre serveur tombe en panne (réglage du cœur, lecture seule) : au présent pendant une panne [O9] ; gardé en saisie [N12]
+const failover = computed(() => {
+    const m = st.value?.pbx_failover_mode
+    if (!m) return null
+    if (m !== 'active') return { label: 'Si notre serveur tombe en panne', text: 'Bascule simulée seulement : elle est notée, rien ne bouge' }
+    return ourDown.value ? { label: 'Notre serveur en panne', text: 'Ses numéros et ses agents sont repartis chez Voxnode' } : { label: 'Si notre serveur tombe en panne', text: 'Ses numéros et ses agents repartent chez Voxnode' }
+})
+// « — » et zéros : règle NIL du kit, posée sur la cellule (td.zero) [D16]
+const nilCell = (v) => (isNil(v) ? { class: 'zero' } : {})
+const noRoutable = computed(() => Array.isArray(D.value?.providers) && !D.value.providers.length)
+
+// ─── Horaires ────────────────────────────────────────────────────────────────────────────────────────────────
+const hoursWanted = computed(() => st.value?.opening_hours ?? null)
+const hoursApplied = computed(() => (src('opening-hours')?.ok ? src('opening-hours').data : null))
+const hoursProblem = computed(() => openingHoursProblem(hoursWanted.value, hoursApplied.value, now.value))
+const today = todayKey()
+const appliedDiffers = (d) => !!hoursApplied.value?.days && formatDay(hoursApplied.value.days[d]) !== formatDay(hoursWanted.value?.[d])
+const headline = computed(() => {
+    const h = hoursHeadline(hoursWanted.value)?.text
+    return h ? h.charAt(0).toLowerCase() + h.slice(1) : null
+})
+// Valeur d'un jour : « 08:00 – 20:00 » ou « Fermé »
+const dayText = (h) => (h ? `${h.open} – ${h.close}` : 'Fermé')
+
+// ─── Accueil : listes de sons ────────────────────────────────────────────────────────────────────────────────
+const sounds = computed(() => (src('sounds')?.ok ? src('sounds').data.sounds ?? [] : []))
+const soundBy = computed(() => Object.fromEntries(sounds.value.map((s) => [s.name, s])))
+const welcome = computed(() => (src('welcome')?.ok ? src('welcome').data : null))
+const LISTS = {
+    intro: { title: 'Introduction', when: "au début de l'appel, une fois", empty: "Pas d'introduction : l'appel passe directement à l'attente.", label: "l'introduction" },
+    hold: { title: "Audio d'attente", when: "en boucle pendant l'attente forcée, puis dans la file jusqu'à ce qu'un agent décroche", empty: 'Aucun son : musique d\'attente par défaut.', label: "l'audio d'attente" },
+    // Sous-titre court : l'en-tête tient sur une ligne à 1 280 px ; « jamais vers le service interne » dans l'infobulle du titre [D1, N4, O5]
+    transfer: { title: 'Message avant transfert', when: 'avant un transfert vers une marque', tip: 'Joué en entier avant un transfert vers une marque, jamais vers le service interne', empty: 'Aucun message : le transfert est immédiat.', label: 'le message avant transfert' },
+    internal: { title: 'Service interne', when: `numéro ${I.internal_number} · en boucle, l'appel dure au plus ${wait(1785)}`, tip: `Le client y arrive si l'agent l'y envoie, si le transfert vers la marque échoue, ou si tous les transferts y vont. Les sons s'enchaînent l'un après l'autre, en boucle ; l'appel est limité à ${wait(1785)} depuis le décroché`, empty: 'Aucun son.', label: 'le service interne' },
 }
-const SLOT_LEVELS = { calm: { bar: 'bg-emerald-200', label: 'calme' }, normal: { bar: 'bg-gray-200', label: 'normal' }, busy: { bar: 'bg-gray-500', label: 'chargé' } }
-const parisHm = () => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }).format(now.value)
-const pauses = computed(() => {
-    const d = breakAdvice.value?.ok ? breakAdvice.value.data : null
-    if (!d) return null
-    const live = d.live ?? {}
-    // closed (service fermé) et nobody (aucun agent connecté) s'affichent comme unknown, en gris
-    const verdict = BREAK_VERDICTS[live.verdict] ? live.verdict : 'unknown'
-    const callers = live.callers ?? {}
-    const waiting = callers.waiting ?? {}
-    const intro = callers.introOrForced ?? {}
-    const agents = live.agents ?? {}
-    const elapsed = Math.max(0, Math.floor((now.value - breakAdviceAt.value) / 1000))
-    const requested = new Set(live.breaksRequested ?? [])
-    const hm = parisHm()
-    const side = (v) => (v === null || v === undefined ? '—' : v)
-    return {
-        verdict,
-        style: BREAK_VERDICTS[verdict],
-        message: live.message,
-        // Agents libres face aux appelants en attente d'un agent : la marge du verdict (voxnode118 ; l'accueil et l'attente
-        // forcée n'y comptent pas). Sans objet service fermé
-        callersLine:
-            live.verdict !== 'closed' && agents.free != null && waiting.total != null
-                ? `${plural(agents.free, 'agent libre', 'agents libres')} pour ${plural(waiting.total, 'appelant', 'appelants')} en attente d'un agent`
-                : null,
-        callersTitle: `En attente d'un agent : ${side(waiting.server)} chez nous, ${side(waiting.voxnode)} chez Voxnode. Dans l'accueil ou l'attente forcée : ${side(intro.server)} chez nous, ${side(intro.voxnode)} chez Voxnode.`,
-        breaksLine:
-            agents.online != null
-                ? `${agents.onBreak ?? 0} en pause sur ${agents.online} connectés${agents.lunch ? ` (dont ${agents.lunch} en déjeuner)` : ''}`
-                : null,
-        breaks: (live.breaks ?? []).map((b) => {
-            const seconds = b.sinceSec + elapsed
-            const limit = BREAK_LIMITS[b.type]
-            return { ...b, kind: b.type, label: b.name ? `${b.id} · ${b.name}` : b.id, type: BREAK_TYPES[b.type] ?? b.type, since: breakDuration(seconds), long: !!limit && seconds > limit }
-        }),
-        requested: [...requested],
-        usual: d.usual ?? null,
-        // Service fermé ou aucun agent : seulement la pastille et les créneaux habituels
-        live: !['closed', 'nobody'].includes(live.verdict),
-        usualLine: usualLine(d.usual),
-        slots: (d.usual?.slots ?? []).map((sl) => ({ ...sl, current: sl.slot <= hm && hm < sl.end, tick: /^(\d\d):00$/.test(sl.slot) && Number(sl.slot.slice(0, 2)) % 2 === 0 })),
+const listOf = (id) => {
+    if (id === 'internal') return src('sounds')?.ok ? src('sounds').data.playlist ?? [] : null
+    const k = id === 'transfer' ? 'transfer_announcement' : id
+    return welcome.value ? welcome.value[k] ?? null : null
+}
+const hasTransfer = computed(() => !!welcome.value && 'transfer_announcement' in welcome.value)
+const dur = (names) => names.reduce((a, n) => a + (soundBy.value[n]?.duration ?? 0), 0)
+// Durées au format de Live (« 3 min 24 », « 42 s ») : HH:MM est réservé aux heures [D12, N8]
+// Total seulement à partir de 2 sons : avec un seul, il répéterait la durée de la rangée [N10]
+const listSub = (id, names) => {
+    const when = id === 'transfer' && transfersInternal.value ? 'non joué : tous les transferts vont au service interne' : LISTS[id].when
+    const n = names?.length ?? 0
+    return [when, n ? plural(n, 'son') : null, n > 1 ? wait(dur(names)) : null].filter(Boolean).join(' · ')
+}
+const playSound = (name) => play({ key: name, url: `/data/sip/sounds/${encodeURIComponent(name)}`, title: name, sub: soundBy.value[name] ? wait(soundBy.value[name].duration) : '' })
+// Nom de son coupé à la largeur réelle de la colonne Son (mesurée sur la police), nom entier en infobulle [N1] :
+// colonne = largeur du tableau moins les colonnes fixes (# · Durée · Envoyé le · Action), moins ses retraits
+const pageW = ref(0)
+let ro = null
+let measure = null
+onMounted(() => {
+    const el = viewsEl.value?.parentElement
+    if (!el) return
+    const ctx = document.createElement('canvas').getContext('2d')
+    ctx.font = `13.5px ${getComputedStyle(el).fontFamily}`
+    measure = (t) => ctx.measureText(t).width
+    ro = new ResizeObserver(([e]) => (pageW.value = Math.round(e.contentRect.width)))
+    ro.observe(el)
+})
+onBeforeUnmount(() => ro?.disconnect())
+const nameW = (editing) => {
+    if (!pageW.value) return Infinity
+    const fixed = narrow.value ? 40 + (editing ? 136 : 96) : 52 + 104 + 150 + 136
+    return (narrow.value ? pageW.value : Math.max(pageW.value, 840)) - fixed - 28 - 4
+}
+const cut = (n, editing = false) => {
+    const w = nameW(editing)
+    if (!measure || measure(n) <= w) return n
+    let lo = 1
+    let hi = n.length
+    while (lo < hi) {
+        const m = Math.ceil((lo + hi) / 2)
+        if (measure(`${n.slice(0, m)}…`) <= w) lo = m
+        else hi = m - 1
     }
-})
-
-// ─── 3. En ce moment : appels, puis agents ────────────────────────────────────
-// Répartition d'une liste d'agents entre les deux plateformes (null sans l'API voxnode118)
-const split = (list) => (tel.value ? { ours: countOn(list, 'selfhosted'), theirs: countOn(list, 'voxnode') } : null)
-
-// Note du groupe Appels : Voxnode non branché, ou attentes sans détail d'étape
-const callsNote = computed(() => {
-    if (voxnode.value && !voxnode.value.ok) return voxnode.value.configured === false ? 'Appels Voxnode non disponibles ici' : `Impossible de lire les appels Voxnode. Erreur : ${voxnode.value.error}`
-    const legacy = byStage('waiting').length
-    return legacy ? `Plus ${legacy} en attente chez Voxnode, étape inconnue` : ''
-})
-
-// Part des nouveaux numéros envoyée chez nous : un pourcentage court, la raison en dessous
-const shareFigure = computed(() => {
-    const st = telSettings.value
-    if (!tel.value) return { value: '—', sub: 'Réglages de téléphonie indisponibles' }
-    if (!st.selfhosted_enabled) return { value: '0 %', sub: 'notre serveur désactivé' }
-    if (st.selfhosted_manual_off) return { value: '0 %', sub: 'notre serveur désactivé' }
-    if (!tel.value.available?.selfhosted) return { value: '0 %', sub: 'notre serveur en panne', problem: true }
-    if (st.voxnode_manual_off) return { value: '100 %', sub: 'Voxnode désactivé' }
-    return { value: `${st.selfhosted_percent} %`, sub: 'des nouveaux numéros' }
-})
-
-// Tableau du haut : notre serveur et Voxnode côte à côte, puis le total.
-// Une valeur null s'affiche « — » (donnée indisponible, par exemple sans les réglages de téléphonie).
-const longestWait = (platform) => {
-    const list = byStage('queue').filter((c) => c.platform === platform)
-    return list.length ? Math.max(...list.map((c) => c.seconds)) : null
+    return `${n.slice(0, lo)}…`
 }
-// Attente réelle d'un agent (depuis l'entrée dans la file, sans l'accueil ni l'attente forcée).
-// Notre serveur : file « main » du PBX (queue.max_wait), seulement si un client y attend. Voxnode : queue_since des appels en file.
-const realWaitOurs = computed(() => {
-    const q = data.value?.queue?.ok ? data.value.queue.data : null
-    return q && q.waiting > 0 ? q.max_wait : null
-})
-const realWaitTheirs = computed(() => {
-    const list = byStage('queue').filter((c) => c.platform === 'voxnode' && c.queueSeconds != null)
-    return list.length ? Math.max(...list.map((c) => c.queueSeconds)) : null
-})
-const shareOurs = computed(() => {
-    const m = shareFigure.value.value.match(/^(\d+) %$/)
-    return m ? Number(m[1]) : null
-})
-// Ligne « Total » d'une section : somme des lignes chiffrées (hors durées), mise en gras
-function withTotalRow(section, label) {
-    const numeric = section.rows.filter((r) => !r.text)
-    const sum = (side) => (numeric.some((r) => r[side] === null) ? null : numeric.reduce((acc, r) => acc + r[side], 0))
-    const ours = sum('ours')
-    const theirs = sum('theirs')
-    return { ...section, rows: [...section.rows, { label, ours, theirs, total: ours === null || theirs === null ? null : ours + theirs, strong: true }] }
-}
-const overviewSections = computed(() => {
-    const numbers = data.value?.numbers ?? null
-    const agentsSplit = (list) => split(list) ?? { ours: list.filter((a) => a.current_platform === 'selfhosted').length, theirs: null }
-    const welcome = [...byStage('welcome'), ...byStage('forced')]
-    const queue = byStage('queue')
-    const row = (label, ours, theirs, extra = {}) => ({ label, ours, theirs, total: ours === null || theirs === null ? null : ours + theirs, ...extra })
-    const busy = agentsSplit(busyAgents.value)
-    const online = agentsSplit(onlineAgents.value)
-    const free = agentsSplit(freeAgents.value)
-    // Non joignable sans plateforme actuelle : compté sur la plateforme où il doit être
-    const unreachable = tel.value
-        ? {
-              ours: unreachableAgents.value.filter((a) => (a.current_platform ?? a.wanted_platform) === 'selfhosted').length,
-              theirs: unreachableAgents.value.filter((a) => (a.current_platform ?? a.wanted_platform) === 'voxnode').length,
-          }
-        : { ours: 0, theirs: null }
-    const longOurs = longestWait('selfhosted')
-    const longTheirs = longestWait('voxnode')
-    return [
-        {
-            title: 'Numéros',
-            rows: [
-                row('Numéros actifs', numbers?.selfhosted ?? null, numbers?.voxnode ?? null, { title: 'Numéros routés en ce moment vers chaque plateforme' }),
-                {
-                    label: 'Part des nouveaux numéros',
-                    ours: shareOurs.value === null ? shareFigure.value.value : `${shareOurs.value} %`,
-                    theirs: shareOurs.value === null ? '—' : `${100 - shareOurs.value} %`,
-                    total: null,
-                    text: true,
-                    note: shareFigure.value.sub !== 'des nouveaux numéros' ? shareFigure.value.sub : '',
-                    problem: shareFigure.value.problem,
-                },
-            ],
-        },
-        withTotalRow({
-            title: 'Appels',
-            note: callsNote.value,
-            // Dans l'ordre du parcours de l'appel
-            rows: [
-                row('Introduction et attente forcée', splitCalls(welcome).ours, splitCalls(welcome).theirs),
-                row("En attente d'un agent", splitCalls(queue).ours, splitCalls(queue).theirs, { warn: true }),
-                {
-                    label: 'Attente la plus longue',
-                    ours: longOurs === null ? '—' : wait(longOurs),
-                    theirs: longTheirs === null ? '—' : wait(longTheirs),
-                    // Total : le client qui attend depuis le plus longtemps, toutes plateformes confondues
-                    total: longOurs === null && longTheirs === null ? '—' : wait(Math.max(longOurs ?? 0, longTheirs ?? 0)),
-                    text: true,
-                    title: "Client en attente d'un agent depuis le plus longtemps, compté depuis le début de son appel (accueil et attente forcée compris)",
-                },
-                {
-                    label: 'Attente réelle la plus longue',
-                    ours: realWaitOurs.value === null ? '—' : wait(realWaitOurs.value),
-                    theirs: realWaitTheirs.value === null ? '—' : wait(realWaitTheirs.value),
-                    total: realWaitOurs.value === null && realWaitTheirs.value === null ? '—' : wait(Math.max(realWaitOurs.value ?? 0, realWaitTheirs.value ?? 0)),
-                    text: true,
-                    oursProblem: realWaitOurs.value !== null && realWaitOurs.value > 120,
-                    theirsProblem: realWaitTheirs.value !== null && realWaitTheirs.value > 120,
-                    title: "Client en attente d'un agent depuis le plus longtemps, compté depuis son entrée dans la file (sans l'accueil ni l'attente forcée)",
-                },
-                row('Avec un agent', busy.ours, busy.theirs),
-                row('Transférés', splitCalls(byStage('transfer')).ours, splitCalls(byStage('transfer')).theirs, { title: 'Appels transférés vers une marque ou le service interne, encore en cours' }),
-            ],
-        }, 'Total en cours'),
-        {
-            title: 'Agents',
-            rows: [
-                row('En ligne', online.ours, online.theirs),
-                row('Libres', free.ours, free.theirs),
-                row('Non joignables', unreachable.ours, unreachable.theirs, { oursProblem: unreachable.ours > 0, theirsProblem: unreachable.theirs > 0 }),
-            ],
-        },
-    ]
-})
+// Durée et date d'envoi d'un son (colonnes en grand écran, ligne .d au téléphone)
+const sndDur = (n) => (soundBy.value[n] ? wait(soundBy.value[n].duration) : '—')
+const sndSent = (n) => (soundBy.value[n]?.modified ? when(soundBy.value[n].modified) : '—')
+// Rangées d'une liste (lecture ou saisie)
+const rowsOf = (id) => (editOn(id) ? edit.draft.list : listOf(id)) ?? []
 
-// ─── 6. Mode des agents : forcer une plateforme (tous les agents, y compris hors ligne) ─
-const PIN_OPTIONS = [
-    { value: '', label: 'Automatique' },
-    { value: 'selfhosted', label: 'Toujours notre serveur' },
-    { value: 'voxnode', label: 'Toujours Voxnode' },
-]
-const modesOpen = ref(false)
-const pinBusy = ref(false)
-const pinMessage = ref(null) // { ok, text }
-const modeSearch = ref('')
-const allAgents = computed(() => {
-    const q = modeSearch.value.trim().toLowerCase()
-    return [...(telAgents.value ?? [])]
-        .filter((a) => !q || [a.username, a.name, a.callcenter].some((v) => v?.toLowerCase().includes(q)))
-        .sort(byName)
+// Sons inutilisés : seulement si sons, accueil et service interne sont lus dans la même lecture (plan, garde-fou A1)
+const unusedOk = computed(() => !!(src('sounds')?.ok && welcome.value))
+const usedNames = computed(() => new Set(['intro', 'hold', 'transfer', 'internal'].flatMap((id) => listOf(id) ?? [])))
+const unused = computed(() => (unusedOk.value ? sounds.value.filter((s) => !usedNames.value.has(s.name)) : []))
+function askDeleteSound(name) {
+    openConfirm({
+        title: `Supprimer ${name} ?`, action: `Supprimer ${name}`, danger: true,
+        text: ['Le fichier est supprimé définitivement de notre serveur.'],
+        run: async () => {
+            // Relecture sans cache juste avant : un son devenu utilisé n'est pas supprimé ; relecture impossible : rien n'est supprimé
+            if (!(await load('sounds'))) throw new Error('Impossible de vérifier les listes : le son n\'est pas supprimé. Réessayez.')
+            const where = ['intro', 'hold', 'transfer', 'internal'].find((id) => (listOf(id) ?? []).includes(name))
+            if (where) throw new Error(`Ce son est maintenant dans ${LISTS[where].label} : il n'est pas supprimé.`)
+            await send('DELETE', `/data/sip/sounds/${encodeURIComponent(name)}`)
+            say(`${name} supprimé`)
+            await load('sounds')
+        },
+    })
+}
+
+// Attente forcée
+const avant = computed(() => {
+    const intro = listOf('intro')
+    if (!welcome.value || !intro?.length) return null
+    const d = dur(intro)
+    return `${wait(d + welcome.value.wait_min)} à ${wait(d + welcome.value.wait_max)} · introduction ${wait(d)} comprise`
 })
-const pinnedCount = computed(() => (telAgents.value ?? []).filter((a) => a.pin).length)
-const modeColumns = [
-    { key: 'name', label: 'Agent' },
-    { key: 'callcenter', label: 'Centre' },
-    { key: 'online', label: 'En ligne' },
-    { key: 'platform', label: 'Plateforme actuelle' },
-    { key: 'pin', label: 'Mode' },
-]
-async function setPin(agent, value) {
-    pinBusy.value = true
+const carrierRowsRead = computed(() => {
+    const o = st.value?.forced_wait_by_carrier
+    const calls = Object.fromEntries((D.value?.carriers ?? []).map((c) => [c.code, c.calls]))
+    return o && !Array.isArray(o) ? Object.entries(o).sort(([a], [b]) => a.localeCompare(b)).map(([code, w]) => ({ code, w, calls: calls[code] ?? null })) : []
+})
+const waitRange = (w) => (w.min === 0 && w.max === 0 ? 'aucune' : w.min === w.max ? wait(w.min) : `${wait(w.min)} – ${wait(w.max)}`)
+// Relecture avant → après : un côté court ne se coupe pas (« 1 min – 1 min 30 ») ; une liste longue passe à la ligne [O6]
+const nw = (t) => (String(t).length <= 28 ? 'sv-nw' : undefined)
+
+// ─── Agents ──────────────────────────────────────────────────────────────────────────────────────────────────
+const lastRun = computed(() => tel.value?.regulator?.last_run ?? null)
+const regAge = computed(() => (lastRun.value?.at ? Math.max(0, Math.round((now.value - new Date(lastRun.value.at).getTime()) / 1000)) : null))
+const regStopped = computed(() => !!tel.value?.regulator_present && (regAge.value == null || regAge.value > 120))
+// Dernière décision mise en forme à partir des champs (agents visés chez nous sur les agents en ligne) ; texte brut du régulateur en infobulle.
+// Le nombre de numéros n'est plus repris ici : il est dans Plateformes, une seule source par chiffre [D13, N9, O4, O5, A1]
+const lastRunText = computed(() => {
+    const r = lastRun.value
+    if (!r) return null
+    if (r.target == null || r.active_agents == null) return r.reason || null
+    return `${plural(r.target, 'agent visé', 'agents visés')} chez nous sur ${nf(r.active_agents)} en ligne${r.on_selfhosted != null ? ` · ${nf(r.on_selfhosted)} chez nous en ce moment` : ''}`
+})
+const pinned = computed(() => tel.value?.pinned ?? [])
+// Agents forcés, par plateforme ; 8 noms au plus, la liste entière en infobulle [D14, A12]
+const PIN_LIST = 8
+const pinGroups = computed(() => [['selfhosted', 'Toujours sur notre serveur'], ['voxnode', 'Toujours chez Voxnode']].map(([pin, label]) => {
+    const names = pinned.value.filter((a) => a.pin === pin).map((a) => a.username)
+    return { pin, label, names, all: names.join(', '), text: names.length > PIN_LIST ? `${names.slice(0, PIN_LIST).join(', ')} et ${names.length - PIN_LIST} autres` : names.join(', ') }
+}).filter((g) => g.names.length))
+
+// ─── Fournisseurs : IP autorisées ────────────────────────────────────────────────────────────────────────────
+const ipsR = computed(() => src('trusted-ips'))
+const ip2n = (ip) => ip.split('/')[0].split('.').reduce((a, b) => a * 256 + Number(b), 0)
+const ips = computed(() => [...(ipsR.value?.ok ? ipsR.value.data.ips ?? [] : [])].sort((a, b) => ip2n(a) - ip2n(b) || a.localeCompare(b)))
+const ipDlg = reactive({ open: false, value: '', error: '', busy: false })
+const ipCheck = computed(() => {
+    const v = ipDlg.value.trim()
+    if (!v) return null
+    if (!validIp(v)) return 'Écrire une adresse IPv4 (1.2.3.4) ou une plage (1.2.3.0/24).'
+    if (inRange(I.voxnode_ip, v)) return v.includes('/') ? `Cette plage contient l'IP de Voxnode (${I.voxnode_ip}) : elle est exclue volontairement.` : `${v} est l'IP de Voxnode : elle est exclue volontairement.`
+    if (ips.value.includes(v)) return `${v} est déjà autorisée.`
+    return null
+})
+function openIp() {
+    Object.assign(ipDlg, { open: true, value: '', error: '', busy: false })
+}
+async function addIp() {
+    const ip = ipDlg.value.trim()
+    if (!ip || ipCheck.value) return
+    ipDlg.busy = true
+    ipDlg.error = ''
     try {
-        const res = await fetch(`/data/telephony/agents/${agent.id}`, {
-            method: 'PUT',
-            headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-XSRF-TOKEN': xsrfToken() },
-            body: JSON.stringify({ pin: value || null }),
-        })
-        const json = await res.json().catch(() => ({}))
-        if (!res.ok) throw new Error(json.message || `Erreur HTTP ${res.status}`)
-        pinMessage.value = { ok: true, text: `${agent.username} est maintenant en mode « ${PIN_OPTIONS.find((o) => o.value === value)?.label} »` }
-        await load()
+        await send('POST', '/data/sip/trusted-ips', { ip })
+        ipDlg.open = false
+        say(`${ip} autorisée`)
+        await load('ips')
     } catch (e) {
-        pinMessage.value = { ok: false, text: e.message }
+        ipDlg.error = e.message
     } finally {
-        pinBusy.value = false
+        ipDlg.busy = false
     }
 }
-// Lien « Mode des agents » depuis la Configuration : ouvre la section
-onMounted(() => {
-    if (window.location.hash === '#modes') modesOpen.value = true
-})
+function askRemoveIp(ip) {
+    openConfirm({
+        title: `Retirer ${ip} ?`, action: `Retirer ${ip}`, danger: true,
+        text: [`Les appels venant de ${ip} seront refusés immédiatement. Si ce fournisseur est routable chez nous, ses appels seront perdus.`],
+        run: async () => {
+            await send('DELETE', `/data/sip/trusted-ips/${encodeURIComponent(ip)}`)
+            say(`${ip} retirée`)
+            await load('ips')
+        },
+    })
+}
 
-// ─── 8. Réseau des agents (agent_network_quality, tranches de 5 min) ─────────
-// À surveiller : SIP moyen > 600 ms, OPTIONS sans réponse ou coupures répétés
-const networkOpen = ref(false)
-const networkHours = ref(24)
-const network = ref(null)
-const networkLoading = ref(false)
-async function loadNetwork() {
-    networkLoading.value = true
+// ─── Serveur ─────────────────────────────────────────────────────────────────────────────────────────────────
+// Rouge : plus de 90 % utilisé, ou moins de 5 Go libres sur le disque système (règles de Live ; pas de seuil de 20 Go :
+// il n'existe pas dans le cœur, réponse 7 de voxnode118)
+const disks = computed(() => {
+    const h = health.value
+    if (!h) return []
+    return [
+        ['disk_root', 'Disque système', 5e9],
+        ['disk_data', 'Disque des enregistrements', null],
+    ].map(([p, label, min]) => {
+        const total = h[`${p}_total`]
+        const used = h[`${p}_used`]
+        const free = h[`${p}_free`]
+        const low = (total && used / total > 0.9) || (min != null && free != null && free < min)
+        // Blocs réservés au système : ni libres ni utilisés (Libre + Utilisé < Total), dits dans l'infobulle de Total [A9]
+        const reserved = total != null && used != null && free != null ? total - used - free : null
+        return { p, label, total, used, free, low, reserved, pct: total ? (used / total) * 100 : null }
+    })
+})
+const usage = computed(() => health.value?.data_usage ?? null)
+const usageRows = computed(() => {
+    const u = usage.value
+    if (!u) return []
+    return [
+        { k: 'recordings', label: "Enregistrements d'appels", bytes: u.recordings?.bytes ?? null, files: u.recordings?.files ?? null, sub: u.recordings?.oldest_recording ? `le plus ancien du ${day(u.recordings.oldest_recording)}` : '', tip: 'Fichiers encore sur le disque. Les enregistrements sont envoyés dans le cloud, puis effacés du disque' },
+        // Le dossier compte plus de fichiers que de sons listés dans Accueil (9 pour 3 le 01/12) : écart écrit, cause demandée (question 24) [O2]
+        { k: 'sounds', label: 'Dossier des sons', bytes: u.sounds?.bytes ?? null, files: u.sounds?.files ?? null, ...soundsGap(u.sounds) },
+        { k: 'other', label: 'Autre', bytes: u.other?.bytes ?? null, files: null },
+    ]
+})
+function soundsGap(u) {
+    if (!src('sounds')?.ok || u?.files == null) return {}
+    const n = sounds.value.length
+    const bytes = sounds.value.reduce((a, x) => a + (x.size ?? 0), 0)
+    const extra = u.files - n
+    return {
+        sub: `${plural(n, 'son')} dans Accueil`,
+        tip: extra > 0 ? `${plural(u.files, 'fichier')} dans le dossier des sons de notre serveur, dont ${plural(n, 'son')} d'Accueil (${size(bytes)}). Les ${plural(extra, 'autre fichier', 'autres fichiers')} (${size(Math.max(0, (u.bytes ?? 0) - bytes))}) n'y sont pas proposés.` : undefined,
+    }
+}
+const cloud = computed(() => {
+    const u = health.value?.s3_usage
+    if (!u) return null
+    const age = u.computed_at ? (now.value - u.computed_at * 1000) / 1000 : null
+    return { ...u, age, stale: age == null || age > 26 * 3600 }
+})
+// Précisions de Stockage, écrites dans le sous-titre au téléphone (à la suite des libellés en grand écran)
+const storageNotes = computed(() => [
+    usage.value?.computed_at ? { t: `détail calculé ${at(usage.value.computed_at)}` } : null,
+    usage.value?.recordings?.oldest_recording ? { t: `enregistrement le plus ancien du ${day(usage.value.recordings.oldest_recording).replace(' ', '\u00a0')}` } : null,
+    cloud.value ? { t: cloud.value.age == null ? 'cloud jamais calculé' : `cloud calculé ${at(cloud.value.computed_at)}`, bad: cloud.value.stale } : null,
+].filter(Boolean))
+const asterisk = computed(() => health.value?.version?.match(/Asterisk ([\d.]+)/)?.[1] ?? null)
+
+// ─── Problèmes par vue : point d'alerte et ligne d'alerte sous les vues (plan §6.1) ─────────────────────────────
+const problems = computed(() => {
+    const out = { trafic: [], horaires: [], accueil: [], agents: [], fournisseurs: [], serveur: [] }
+    if (!D.value) return out
+    if (telR.value && !telR.value.ok) out.trafic.push('Réglages de téléphonie illisibles')
+    if (ourDown.value) out.trafic.push(`Notre serveur en panne${tel.value?.health?.last_ok_at ? ` depuis ${when(tel.value.health.last_ok_at, true)}` : ''}`)
+    if (st.value && !st.value.voxnode_manual_off && voxDownMin.value !== null) out.trafic.push(`Voxnode ne répond plus depuis ${voxDownMin.value} min`)
+    if (voxAuto.value) out.trafic.push(`Voxnode désactivé automatiquement à ${hm(vh.value.auto_disabled_at)}`)
+    if (trunk.value === 'Unavail') out.trafic.push('Ligne vers les marques injoignable')
+    if (hoursProblem.value?.level === 'error') out.horaires.push('Horaires non appliqués par notre serveur')
+    if (regStopped.value) out.agents.push(`Régulateur arrêté${lastRun.value?.at ? ` · dernière décision ${ago(lastRun.value.at, now.value)}` : ''}`)
+    if (ipsR.value && ipsR.value.ok && !ips.value.length) out.fournisseurs.push('Aucune IP autorisée')
+    for (const d of disks.value) if (d.low) out.serveur.push(`${d.label} presque plein`)
+    if (cloud.value?.stale) out.serveur.push('Taille du cloud non recalculée')
+    return out
+})
+const otherProblems = computed(() => VIEWS.filter(([k]) => k !== view.value).flatMap(([k, l]) => problems.value[k].map((t) => ({ k, l, t }))))
+
+// ─── Saisie dans un bloc (un à la fois) ──────────────────────────────────────────────────────────────────────
+const F = {
+    selfhosted_percent: { label: 'Part des nouveaux numéros chez nous', min: 0, max: 100, sfx: '%', fmt: (v) => `${v} %` },
+    pbx_recovery_minutes: { label: 'Retour après une panne de notre serveur', min: 1, max: 120, sfx: 'min', fmt: (v) => `${v} min`, hint: 'de bon fonctionnement' },
+    voxnode_auto_off: { label: 'Désactivation automatique de Voxnode', bool: true, with: 'voxnode_auto_off_minutes', fmt: (v, o) => (v ? `Oui · après ${o?.voxnode_auto_off_minutes} min sans réponse` : 'Non') },
+    voxnode_auto_off_minutes: { label: 'Désactivation automatique : délai', min: 1, max: 120, sfx: 'min', fmt: (v) => `${v} min`, hint: 'sans réponse de Voxnode' },
+    voxnode_auto_on: { label: 'Réactivation automatique de Voxnode', bool: true, with: 'voxnode_auto_on_minutes', fmt: (v, o) => (v ? `Oui · après ${o?.voxnode_auto_on_minutes} min de bon fonctionnement` : 'Non') },
+    voxnode_auto_on_minutes: { label: 'Réactivation automatique : délai', min: 1, max: 120, sfx: 'min', fmt: (v) => `${v} min`, hint: 'de bon fonctionnement' },
+    regulator_max_moves: { label: 'Agents déplacés à chaque passage', min: 1, max: 10, sfx: 'agents', fmt: (v) => `${v} au plus` },
+    regulator_cooldown_minutes: { label: 'Délai avant de redéplacer un agent', min: 0, max: 60, sfx: 'min', fmt: (v) => `${v} min` },
+    regulator_wait_seconds: { label: 'Attente qui déclenche un renfort', min: 0, max: 600, sfx: 's', fmt: (v) => `${v} s`, hint: 'dans notre file, attente forcée non comptée' },
+    break_advice_ok_margin: { label: 'Marge pour une pause', min: 0, max: 20, sfx: 'agents', fmt: (v) => plural(v, 'agent'), hint: 'agents libres de plus que d\'appelants en attente' },
+    ai_daily_calls: { label: "Test de l'agent IA", min: 0, max: 1000, sfx: 'appels / jour', fmt: (v) => (v ? `au plus ${nf(v)} appels par jour` : 'arrêté'), hint: '0 arrête le test' },
+    priority_min_duration: { label: "Durée d'un appel précédent", min: 1, max: 3600, sfx: 's', fmt: (v) => `${nf(v)} s`, hint: 'au moins, attente comprise' },
+    priority_window_hours: { label: 'Dans les dernières', min: 1, max: 720, sfx: 'h', fmt: (v) => `${nf(v)} h` },
+    wait_min: { label: 'Au moins', min: 0, max: 1800, sfx: 's', fmt: wait },
+    wait_max: { label: 'Au plus', min: 0, max: 1800, sfx: 's', fmt: wait, hint: 'tirée au hasard entre les deux, à chaque appel' },
+}
+const B = {
+    repartition: { kind: 'tel', keys: ['selfhosted_percent', 'pbx_recovery_minutes', 'voxnode_auto_off', 'voxnode_auto_off_minutes', 'voxnode_auto_on', 'voxnode_auto_on_minutes'], confirm: true, name: 'Répartition', view: 'trafic' },
+    horaires: { kind: 'hours', confirm: true, name: 'Horaires', view: 'horaires' },
+    intro: { kind: 'list', name: 'Introduction', view: 'accueil' },
+    attente: { kind: 'welcome', keys: ['wait_min', 'wait_max'], confirm: true, name: 'Attente forcée', view: 'accueil' },
+    exceptions: { kind: 'tel', keys: ['priority_min_duration', 'priority_window_hours'], carriers: true, confirm: true, name: "Exceptions à l'attente forcée", view: 'accueil' },
+    hold: { kind: 'list', name: "Audio d'attente", view: 'accueil' },
+    ia: { kind: 'tel', keys: ['ai_daily_calls'], confirm: true, name: 'Agent IA', view: 'accueil' },
+    transfer: { kind: 'list', name: 'Message avant transfert', view: 'accueil' },
+    internal: { kind: 'list', name: 'Service interne', view: 'accueil' },
+    regulateur: { kind: 'tel', keys: ['regulator_max_moves', 'regulator_cooldown_minutes', 'regulator_wait_seconds'], name: 'Régulateur', view: 'agents' },
+    pauses: { kind: 'tel', keys: ['break_advice_ok_margin'], name: 'Pauses', view: 'agents' },
+}
+const FRESH = { tel: 'tel', hours: ['tel', 'health'], welcome: 'welcome', list: 'welcome' }
+const carriersObj = (o) => (!o || Array.isArray(o) ? {} : Object.fromEntries(Object.entries(o).sort(([a], [b]) => a.localeCompare(b)).map(([c, w]) => [c, { min: w.min, max: w.max }])))
+
+// Valeur enregistrée d'un bloc (même forme que normalize(draft))
+function current(id) {
+    const b = B[id]
+    if (b.kind === 'tel') {
+        if (!st.value) return null
+        const o = Object.fromEntries(b.keys.map((k) => [k, st.value[k]]))
+        if (b.carriers) o.forced_wait_by_carrier = carriersObj(st.value.forced_wait_by_carrier)
+        return o
+    }
+    if (b.kind === 'hours') return hoursWanted.value ? Object.fromEntries(DAYS.map(([d]) => [d, hoursWanted.value[d] ?? null])) : null
+    if (b.kind === 'welcome') return welcome.value ? { wait_min: welcome.value.wait_min, wait_max: welcome.value.wait_max } : null
+    const l = listOf(id)
+    return l ? [...l] : null
+}
+function toDraft(id, cur) {
+    const b = B[id]
+    if (b.kind === 'tel') {
+        const d = Object.fromEntries(b.keys.map((k) => [k, F[k].bool ? !!cur[k] : String(cur[k] ?? '')]))
+        if (b.carriers) d.rows = Object.entries(cur.forced_wait_by_carrier).map(([code, w]) => ({ code, min: String(w.min), max: String(w.max), custom: !CARRIERS[code] && !(D.value?.carriers ?? []).some((c) => c.code === code) }))
+        return d
+    }
+    if (b.kind === 'hours') {
+        let last = { open: '08:00', close: '20:00' }
+        // Un jour enregistré fermé, rouvert : les heures du dernier jour ouvert qui le précède (A14)
+        const firstOpen = DAYS.map(([d]) => cur[d]).filter(Boolean).pop()
+        if (firstOpen) last = firstOpen
+        return Object.fromEntries(DAYS.map(([d]) => {
+            if (cur[d]) last = cur[d]
+            return [d, { on: !!cur[d], open: (cur[d] ?? last).open, close: (cur[d] ?? last).close }]
+        }))
+    }
+    if (b.kind === 'welcome') return { wait_min: String(cur.wait_min), wait_max: String(cur.wait_max) }
+    return { list: [...cur] }
+}
+const int = (v) => (String(v).trim() === '' || !/^\d+$/.test(String(v).trim()) ? NaN : Number(v))
+function normalize(id, d) {
+    const b = B[id]
+    if (b.kind === 'tel') {
+        const o = Object.fromEntries(b.keys.map((k) => [k, F[k].bool ? !!d[k] : int(d[k])]))
+        if (b.carriers) o.forced_wait_by_carrier = Object.fromEntries(d.rows.map((r) => [r.code.trim().toUpperCase(), { min: int(r.min), max: int(r.max) }]).sort(([a], [b2]) => a.localeCompare(b2)))
+        return o
+    }
+    if (b.kind === 'hours') return Object.fromEntries(DAYS.map(([k]) => [k, d[k].on ? { open: d[k].open, close: d[k].close } : null]))
+    if (b.kind === 'welcome') return { wait_min: int(d.wait_min), wait_max: int(d.wait_max) }
+    return [...d.list]
+}
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
+// Erreurs par champ (clé → message) ; la première bloque « Enregistrer »
+function errors(id, d) {
+    const b = B[id]
+    const e = {}
+    const range = (k, v) => {
+        const f = F[k]
+        if (Number.isNaN(int(v)) || int(v) < f.min || int(v) > f.max) e[k] = `Entre ${nf(f.min)} et ${nf(f.max)} ${f.sfx}.`
+    }
+    if (b.kind === 'tel') {
+        for (const k of b.keys) if (!F[k].bool) range(k, d[k])
+        if (b.carriers) {
+            const seen = new Set()
+            d.rows.forEach((r, i) => {
+                const code = r.code.trim().toUpperCase()
+                if (!code) e[`row${i}`] = 'Choisir un opérateur.'
+                else if (!/^[A-Z0-9]{2,6}$/.test(code)) e[`row${i}`] = 'Code de 2 à 6 lettres ou chiffres.'
+                else if (seen.has(code)) e[`row${i}`] = `${code} est déjà dans la liste.`
+                else if ([r.min, r.max].some((v) => Number.isNaN(int(v)) || int(v) > 600)) e[`row${i}`] = 'Durées entre 0 et 600 s.'
+                else if (int(r.min) > int(r.max)) e[`row${i}`] = 'Le minimum dépasse le maximum.'
+                seen.add(code)
+            })
+            if (d.rows.length > 50) e.rows = '50 opérateurs au plus.'
+        }
+    } else if (b.kind === 'hours') {
+        for (const [k, l] of DAYS) {
+            const h = d[k]
+            if (!h.on) continue
+            if (!TIME.test(h.open) || !TIME.test(h.close)) e[k] = 'Heures au format HH:MM, 23:59 au plus tard.'
+            else if (h.open >= h.close) e[k] = `${l} : l'ouverture doit précéder la fermeture.`
+        }
+    } else if (b.kind === 'welcome') {
+        range('wait_min', d.wait_min)
+        range('wait_max', d.wait_max)
+        if (!e.wait_min && !e.wait_max && int(d.wait_min) > int(d.wait_max)) e.wait_max = 'Doit être au moins égale à la durée minimale.'
+    }
+    return e
+}
+// Changements avant → après, pour la relecture
+function changes(id, before, after) {
+    const b = B[id]
+    const out = []
+    if (b.kind === 'tel') {
+        // Oui / Non écrit comme en lecture, avec son délai (« Non → Oui · après 10 min de bon fonctionnement ») ; le délai n'a plus sa rangée
+        // quand l'interrupteur change (le côté « Oui » porte le délai) [O3]
+        const sw = new Set(b.keys.filter((k) => F[k].bool && before[k] !== after[k]).map((k) => F[k].with))
+        for (const k of b.keys) {
+            if (before[k] === after[k] || sw.has(k)) continue
+            out.push([F[k].label, F[k].fmt(before[k], before), F[k].fmt(after[k], after)])
+        }
+        if (b.carriers) {
+            const A = before.forced_wait_by_carrier
+            const Z = after.forced_wait_by_carrier
+            for (const c of [...new Set([...Object.keys(A), ...Object.keys(Z)])].sort()) {
+                if (!same(A[c], Z[c])) out.push([carrierName(c), A[c] ? waitRange(A[c]) : 'attente de base', Z[c] ? waitRange(Z[c]) : 'attente de base'])
+            }
+        }
+    } else if (b.kind === 'hours') {
+        for (const [k, l] of DAYS) if (formatDay(before[k]) !== formatDay(after[k])) out.push([l, formatDay(before[k]), formatDay(after[k])])
+    } else if (b.kind === 'welcome') {
+        if (!same(before, after)) out.push(['Attente de base', `${wait(before.wait_min)} – ${wait(before.wait_max)}`, `${wait(after.wait_min)} – ${wait(after.wait_max)}`])
+    } else if (!same(before, after)) {
+        const fmt = (l) => (l.length ? l.map((n, i) => `${i + 1}. ${n}`).join(' · ') : 'aucun son')
+        out.push(['Ordre', fmt(before), fmt(after)])
+    }
+    return out
+}
+
+const edit = reactive({ id: null, draft: null, base: null, conflict: null })
+const sending = ref(false)
+const editErrors = computed(() => (edit.id ? errors(edit.id, edit.draft) : {}))
+const editNorm = computed(() => (edit.id ? normalize(edit.id, edit.draft) : null))
+const editChanges = computed(() => (edit.id && !Object.keys(editErrors.value).length ? changes(edit.id, edit.base, editNorm.value) : []))
+const dirty = computed(() => !!edit.id && !same(edit.base, editNorm.value))
+const canSave = computed(() => !!edit.id && !sending.value && !Object.keys(editErrors.value).length && editChanges.value.length > 0 && !edit.conflict)
+function startEdit(id) {
+    const cur = current(id)
+    if (!cur || edit.id) return
+    Object.assign(edit, { id, base: JSON.parse(JSON.stringify(cur)), draft: toDraft(id, cur), conflict: null })
+}
+function cancelEdit() {
+    Object.assign(edit, { id: null, draft: null, base: null, conflict: null })
+}
+// Changement fait ailleurs pendant la saisie : signalé dès la relecture
+function conflictText(id) {
+    const cur = current(id)
+    if (!cur || same(cur, edit.base)) return null
+    const c = changes(id, edit.base, cur)
+    return c.length ? c.map(([l, a, z]) => `${l} ${a} → ${z}`).join(' · ') : 'réglage changé'
+}
+watch(D, () => {
+    if (edit.id && !edit.conflict) edit.conflict = conflictText(edit.id)
+})
+function resumeWithNew() {
+    const id = edit.id
+    const cur = current(id)
+    Object.assign(edit, { base: JSON.parse(JSON.stringify(cur)), draft: toDraft(id, cur), conflict: null })
+}
+const editOn = (id) => edit.id === id
+// Autre bloc en saisie : dans la même vue, le bloc ouvert se voit (raison en infobulle du bouton) ; dans une autre vue, elle est écrite
+const editBlocked = (id) => (edit.id && edit.id !== id && B[edit.id].view !== view.value ? `${B[edit.id].name} en cours de modification` : null)
+const editTip = (id) => (edit.id && edit.id !== id ? `${B[edit.id].name} en cours de modification` : undefined)
+
+function payload(id, n) {
+    const b = B[id]
+    if (b.kind === 'tel') {
+        const p = Object.fromEntries(b.keys.filter((k) => edit.base[k] !== n[k]).map((k) => [k, n[k]]))
+        if (b.carriers && !same(edit.base.forced_wait_by_carrier, n.forced_wait_by_carrier)) p.forced_wait_by_carrier = n.forced_wait_by_carrier
+        return ['PUT', '/data/telephony/settings', p]
+    }
+    if (b.kind === 'hours') return ['PUT', '/data/telephony/settings', { opening_hours: n }]
+    if (b.kind === 'welcome') return ['PUT', '/data/sip/welcome', n]
+    if (id === 'internal') return ['PUT', '/data/sip/playlist', { sounds: n }]
+    return ['PUT', '/data/sip/welcome', { [id === 'transfer' ? 'transfer_announcement' : id]: n }]
+}
+function confirmFor(id, rows, n) {
+    const p = n
+    if (id === 'repartition') {
+        const onlyPart = rows.length === 1 && edit.base.selfhosted_percent !== p.selfhosted_percent
+        return {
+            title: 'Enregistrer la répartition ?', action: onlyPart ? `Passer à ${p.selfhosted_percent} %` : 'Enregistrer la répartition',
+            // Sans fournisseur routable, la part est sans effet : la fenêtre dit la même chose que la rangée [O1]
+            text: edit.base.selfhosted_percent !== p.selfhosted_percent
+                ? [noRoutable.value ? "Aucun fournisseur n'est routable chez nous : ce réglage ne déplacera aucun numéro tant qu'un fournisseur ne le sera pas." : "Ne déplace pas les numéros déjà attribués : ils restent où ils sont jusqu'à la fin de leur attribution."]
+                : ["S'applique tout de suite."],
+        }
+    }
+    if (id === 'horaires') return { title: 'Enregistrer les horaires ?', action: 'Enregistrer les horaires', text: ["Notre serveur les applique d'ici 2 minutes. Hors horaires, l'appel est refusé sans décrocher ; un appel en cours n'est jamais coupé."] }
+    if (id === 'attente') return { title: "Enregistrer l'attente forcée ?", action: "Enregistrer l'attente forcée", text: ['Sur notre serveur, pour les nouveaux appels, sauf les exceptions (liste noire, clients récents, opérateurs réglés à part).'] }
+    if (id === 'exceptions') return { title: 'Enregistrer les exceptions ?', action: 'Enregistrer les exceptions', text: ['Sur notre serveur, pour les nouveaux appels.'] }
+    if (id === 'ia') return p.ai_daily_calls ? { title: "Changer le test de l'agent IA ?", action: `Passer à ${nf(p.ai_daily_calls)} appels / jour`, text: ["Appels de notre serveur envoyés à l'agent IA, jamais ceux sans attente forcée (liste noire, clients récents). Sans réponse en 5 s, un agent prend l'appel."] } : { title: "Arrêter le test de l'agent IA ?", action: 'Arrêter le test', text: ["Plus aucun appel n'est envoyé à l'agent IA."] }
+    return null
+}
+async function save() {
+    if (!canSave.value) return
+    const id = edit.id
+    // Relecture sans cache des sources du bloc : un changement fait ailleurs arrête l'envoi
+    sending.value = true
+    const ok = await load(FRESH[B[id].kind])
+    sending.value = false
+    if (!ok) return say('Impossible de vérifier les réglages actuels : rien n\'est enregistré. Réessayez.', 'error')
+    edit.conflict = conflictText(id)
+    if (edit.conflict) return
+    const rows = editChanges.value
+    const n = editNorm.value
+    const go = async () => {
+        // Relu de nouveau juste avant l'envoi : la confirmation a pu rester ouverte plusieurs minutes [A11]
+        if (c) {
+            if (!(await load(FRESH[B[id].kind]))) throw new Error('Impossible de vérifier les réglages actuels : rien n\'est enregistré. Réessayez.')
+            edit.conflict = conflictText(id)
+            if (edit.conflict) throw new Error('Modifié par quelqu\'un d\'autre entre-temps : rien n\'est enregistré.')
+        }
+        const [method, url, body] = payload(id, n)
+        await send(method, url, body)
+        if (B[id].kind === 'hours') markOpeningHoursSaved()
+        cancelEdit()
+        say(rows.length === 1 ? `${rows[0][0]} : ${rows[0][2]}` : `${B[id].name} : enregistré`)
+        await load(FRESH[B[id].kind])
+    }
+    const c = B[id].confirm ? confirmFor(id, rows, n) : null
+    if (c) openConfirm({ ...c, rows, run: go })
+    else {
+        sending.value = true
+        try {
+            await go()
+        } catch (e) {
+            say(e.message, 'error')
+        } finally {
+            sending.value = false
+        }
+    }
+}
+
+// Listes en saisie : monter, descendre, retirer, glisser
+const move = (i, by) => {
+    const l = edit.draft.list
+    const j = i + by
+    if (j < 0 || j >= l.length) return
+    ;[l[i], l[j]] = [l[j], l[i]]
+}
+const dragFrom = ref(null)
+function onDrop(i) {
+    const l = edit.draft.list
+    if (dragFrom.value == null || dragFrom.value === i) return
+    const [x] = l.splice(dragFrom.value, 1)
+    l.splice(i, 0, x)
+    dragFrom.value = null
+}
+// Opérateurs proposés : vus en 30 j (avec leur nombre d'appels), puis les codes connus, puis « Autre code… »
+const carrierOptions = computed(() => {
+    const seen = D.value?.carriers ?? []
+    const counts = Object.fromEntries(seen.map((c) => [c.code, c.calls]))
+    const codes = [...seen.map((c) => c.code), ...Object.keys(CARRIERS).filter((c) => !(c in counts))]
+    return [...codes.map((code) => ({ value: code, label: counts[code] ? `${carrierName(code)} · ${nf(counts[code])} appels / 30 j` : carrierName(code) })), { value: '__other', label: 'Autre code…' }]
+})
+function pickCarrier(row, v) {
+    row.custom = v === '__other'
+    row.code = row.custom ? '' : v
+}
+function addCarrier() {
+    edit.draft.rows.push({ code: '', min: String(welcome.value?.wait_min ?? 0), max: String(welcome.value?.wait_max ?? 0), custom: false })
+}
+
+// ─── Ajout d'un son (depuis la saisie d'une liste) : envoi par morceaux de 512 Ko, puis conversion sur notre serveur ─
+const CHUNK = 512 * 1024
+const snd = reactive({ open: false, mode: 'upload', file: null, name: '', existing: null, progress: null, converting: false, error: '', busy: false, abandon: false })
+const addable = computed(() => (edit.id && B[edit.id].kind === 'list' ? sounds.value.filter((s) => !edit.draft.list.includes(s.name)) : []))
+function openSound() {
+    Object.assign(snd, { open: true, mode: 'upload', file: null, name: '', existing: addable.value[0]?.name ?? null, progress: null, converting: false, error: '', busy: false, abandon: false })
+}
+let uploadAborted = false
+async function upload(file, name) {
+    if (file.size > 50 * 1024 * 1024) throw new Error('Fichier trop gros : 50 Mo au plus.')
+    const id = crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+    const total = Math.max(1, Math.ceil(file.size / CHUNK))
+    for (let i = 0; i < total; i++) {
+        if (uploadAborted) throw new Error('Envoi abandonné.')
+        const f = new FormData()
+        f.append('upload_id', id)
+        f.append('index', i)
+        f.append('total', total)
+        f.append('filename', file.name)
+        if (name) f.append('name', name)
+        f.append('chunk', file.slice(i * CHUNK, (i + 1) * CHUNK), file.name)
+        try {
+            await send('POST', '/data/sip/sounds/chunk', f)
+        } catch (e) {
+            throw new Error(`Envoi interrompu au morceau ${i + 1} sur ${total}. Erreur : ${e.message}`)
+        }
+        snd.progress = (i + 1) / total
+    }
+    snd.converting = true
+    for (;;) {
+        await new Promise((r) => setTimeout(r, 1000))
+        const res = await fetch(`/data/sip/sounds/chunk/${id}`, { headers: { Accept: 'application/json' } })
+        if (res.status === 202) continue
+        const json = await res.json().catch(() => ({}))
+        if (!res.ok) throw new Error(json.message || json.error || `Erreur HTTP ${res.status}`)
+        return json.sound.name
+    }
+}
+async function addSound() {
+    snd.error = ''
+    if (snd.mode === 'existing') {
+        if (!snd.existing) return
+        edit.draft.list.push(snd.existing)
+        snd.open = false
+        return
+    }
+    if (!snd.file) return
+    snd.busy = true
+    uploadAborted = false
+    snd.progress = 0
     try {
-        const res = await fetch(`/data/telephony/network?hours=${networkHours.value}`, { headers: { Accept: 'application/json' } })
-        network.value = res.ok ? await res.json() : null
+        const name = await upload(snd.file, snd.name.trim())
+        await load('sounds')
+        if (edit.id && B[edit.id].kind === 'list') edit.draft.list.push(name)
+        snd.open = false
+        say(`${name} envoyé : il sera joué après l'enregistrement de la liste`)
+    } catch (e) {
+        snd.error = e.message
     } finally {
-        networkLoading.value = false
+        Object.assign(snd, { busy: false, progress: null, converting: false })
     }
 }
-watch(networkHours, () => networkOpen.value && loadNetwork())
-watch(networkOpen, (open) => open && !network.value && loadNetwork())
-
-const liveNetwork = computed(() => Object.fromEntries((telAgents.value ?? []).map((a) => [a.username, a])))
-const networkFlag = (r) => (r.sip_avg !== null && r.sip_avg > 600) || r.sip_lost >= 3 || r.disconnects >= 2
-const networkRows = computed(() =>
-    [...(network.value?.agents ?? [])]
-        .map((r) => ({ ...r, flagged: networkFlag(r), live: liveNetwork.value[r.username] ?? null }))
-        .sort((a, b) => b.flagged - a.flagged || (b.sip_avg ?? 0) - (a.sip_avg ?? 0)),
-)
-const flaggedCount = computed(() => networkRows.value.filter((r) => r.flagged).length)
-// Mesure en direct : ancienne au-delà de 10 min
-function liveText(a) {
-    if (!a?.net_sip_measured_at && !a?.net_measured_at) return { text: '—', old: true }
-    const at = new Date(a.net_sip_measured_at ?? a.net_measured_at).getTime()
-    const old = Date.now() - at > 10 * 60 * 1000
-    return { text: `serveur ${a.net_sip_ms ?? '—'} ms · site ${a.net_http_ms ?? '—'} ms`, old, at }
+// Fermer pendant l'envoi : « Abandonner l'envoi ? » dans la fenêtre
+const sndGuard = () => {
+    if (!snd.busy) return true
+    snd.abandon = true
+    return false
 }
-const ms = (v) => (v === null || v === undefined ? '—' : `${new Intl.NumberFormat('fr-FR').format(v)} ms`)
-
-// ─── 7. Dernières pannes de notre serveur (détectées par voxnode118) ─────────
-// Types d'événements de santé : panne, retour, redémarrage d'Asterisk (appels en cours coupés)
-const HEALTH_EVENTS = {
-    down: { label: 'Panne', class: 'text-red-600' },
-    up: { label: 'Rétabli', class: 'text-gray-700' },
-    restart: { label: 'Redémarrage', class: 'text-amber-700' },
-    trunk_down: { label: 'Trunk vers les marques injoignable', class: 'text-red-600' },
-    trunk_up: { label: 'Trunk vers les marques de nouveau joignable', class: 'text-gray-700' },
-}
-const healthEvents = computed(() => [...(tel.value?.health?.events ?? [])].sort((a, b) => (b.at ?? '').localeCompare(a.at ?? '')).slice(0, 10))
-
-// ─── 5. Régulateur ────────────────────────────────────────────────────────────
-// Décalage d'agents autour du pourcentage : +2 = 2 agents de plus chez nous
-const offsetText = (v) => (v === null || v === undefined ? '—' : v === 0 ? 'aucun' : `${v > 0 ? '+' : '−'}${Math.abs(v)} agent${Math.abs(v) > 1 ? 's' : ''} chez nous`)
-const regulatorEvents = computed(() => (regulator.value?.events ?? []).slice(0, 10))
-const sinceLastRun = computed(() => {
-    if (!lastRun.value?.at) return ''
-    const s = Math.max(0, Math.round((Date.now() - new Date(lastRun.value.at).getTime()) / 1000))
-    return s < 60 ? `il y a ${s} s` : `à ${formatTime(lastRun.value.at)}`
+watch(() => snd.open, (o, was) => {
+    if (!o && was && snd.busy && !snd.abandon) {
+        snd.open = true
+        snd.abandon = true
+    }
 })
+function abandonUpload() {
+    uploadAborted = true
+    Object.assign(snd, { open: false, abandon: false })
+}
+
+// ─── Confirmation et retours d'action ────────────────────────────────────────────────────────────────────────
+const cf = reactive({ open: false, title: '', text: [], action: '', danger: false, rows: [], run: null, busy: false })
+function openConfirm(o) {
+    Object.assign(cf, { open: true, text: [], rows: [], danger: false, busy: false, ...o })
+}
+async function runConfirm() {
+    cf.busy = true
+    sending.value = true
+    try {
+        await cf.run()
+        cf.open = false
+    } catch (e) {
+        cf.open = false
+        say(e.message, 'error')
+    } finally {
+        cf.busy = false
+        sending.value = false
+    }
+}
+const msg = reactive({ text: '', tone: 'ok' })
+let msgTimer = null
+function say(text, tone = 'ok') {
+    Object.assign(msg, { text, tone })
+    clearTimeout(msgTimer)
+    if (tone === 'ok') msgTimer = setTimeout(() => (msg.text = ''), 8000)
+}
+
+// Saisie non enregistrée : changer de vue, quitter la page ou fermer l'onglet
+function askAbandon(then) {
+    openConfirm({ title: 'Abandonner les modifications ?', text: [`${B[edit.id].name} : vos changements ne sont pas enregistrés.`], action: 'Abandonner', danger: true, run: async () => { cancelEdit(); then() } })
+}
+const onUnload = (e) => {
+    if (dirty.value) {
+        e.preventDefault()
+        e.returnValue = ''
+    }
+}
+let offRouter = null
+onMounted(() => {
+    window.addEventListener('beforeunload', onUnload)
+    offRouter = router.on('before', (e) => {
+        if (!dirty.value || e.detail.visit.method !== 'get') return
+        const url = e.detail.visit.url.href
+        askAbandon(() => router.visit(url))
+        return false
+    })
+})
+onBeforeUnmount(() => {
+    window.removeEventListener('beforeunload', onUnload)
+    offRouter?.()
+})
+
+// ─── États pour ui:check et ui:shots (hors production) : rien n'est envoyé, tout est simulé dans la page ─────────
+if (import.meta.env.DEV) {
+    const until = async (f) => { for (let i = 0; i < 200 && !f(); i++) await new Promise((r) => setTimeout(r, 100)) }
+    const ready = () => until(() => D.value)
+    const mut = (fn) => { frozen = true; const x = JSON.parse(JSON.stringify(D.value)); fn(x); D.value = x }
+    const iso = (msAgo) => new Date(Date.now() - msAgo).toISOString()
+    const sOk = (k, data) => (x) => { x.sip[k] = { ok: true, status: 200, data, error: null } }
+    const LONG = 'annonce-accueil-fetes-de-fin-annee-2026-version-longue-a1b2c3'
+    const COMMON = {
+        chargement: async () => { await ready(); frozen = true; D.value = null; loadedAt.value = null; loadError.value = null },
+        erreur: async () => { await ready(); frozen = true; D.value = null; loadedAt.value = null; loadError.value = 'erreur 500' },
+        'erreur-illisible': async () => { await ready(); frozen = true; D.value = null; loadedAt.value = null; loadError.value = 'réponse illisible du serveur' },
+        'non-configure': async () => { await ready(); mut((x) => { x.sip = null }) },
+        'erreur-telephonie': async () => { await ready(); mut((x) => { x.tel = { ok: false, error: 'Impossible de joindre le serveur des réglages de téléphonie.' } }) },
+        'actualisation-figee': async () => { await ready(); frozen = true; loadedAt.value = Date.now() - 62000 },
+        'alerte-autre-vue': async () => { await ready(); mut((x) => { if (view.value === 'trafic') x.tel.data.regulator.last_run.at = iso(3600000); else x.tel.data.voxnode_health = { state: 'down', down_since: iso(2 * 60000 + 5000), up_since: null, auto_disabled_at: null } }) },
+        'retour-ok': async () => { await ready(); say('Part des nouveaux numéros chez nous : 50 %') },
+        'retour-erreur': async () => { await ready(); say("Impossible de couper Voxnode tant que notre serveur est désactivé : activez-le d'abord.", 'error') },
+    }
+    // La fonction peut être asynchrone (save() relit avant d'ouvrir la confirmation) : attendue avant la capture [O9]
+    const editState = (id, fn) => async () => { await ready(); frozen = true; startEdit(id); await nextTick(); await fn?.() }
+    const BY_VIEW = {
+        trafic: {
+            'notre-serveur-desactive': () => mut((x) => { x.tel.data.settings.selfhosted_enabled = false }),
+            'notre-serveur-en-panne': () => mut((x) => { x.tel.data.available.selfhosted = false; x.tel.data.health.state = 'down'; x.tel.data.health.last_ok_at = iso(7 * 60000) }),
+            'voxnode-ne-repond-plus': () => mut((x) => { x.tel.data.voxnode_health = { state: 'down', down_since: iso(2 * 60000 + 5000), up_since: null, auto_disabled_at: null } }),
+            'voxnode-ne-repond-plus-auto-coupee': () => mut((x) => { x.tel.data.settings.voxnode_auto_off = false; x.tel.data.voxnode_health = { state: 'down', down_since: iso(6 * 60000), up_since: null, auto_disabled_at: null } }),
+            'voxnode-desactive': () => mut((x) => { x.tel.data.settings.voxnode_manual_off = true; x.updated.voxnode_manual_off = Math.round(Date.now() / 1000) - 5400 }),
+            'voxnode-desactive-auto': () => mut((x) => { const t = Date.now() - 20 * 60000; x.tel.data.settings.voxnode_manual_off = true; x.updated.voxnode_manual_off = Math.round(t / 1000); x.tel.data.voxnode_health = { state: 'up', down_since: null, up_since: iso(4 * 60000), auto_disabled_at: new Date(t).toISOString() } }),
+            'voxnode-desactive-auto-toujours': () => mut((x) => { const t = Date.now() - 20 * 60000; x.tel.data.settings.voxnode_manual_off = true; x.updated.voxnode_manual_off = Math.round(t / 1000); x.tel.data.voxnode_health = { state: 'down', down_since: iso(23 * 60000), up_since: null, auto_disabled_at: new Date(t).toISOString() } }),
+            'desactivation-impossible': () => mut((x) => { x.tel.data.settings.selfhosted_enabled = false }),
+            'bascule-en-cours': () => { frozen = true; pending.value = 'vox-off' },
+            'confirmer-desactiver-notre-serveur': () => { frozen = true; askPlatform('our-off') },
+            'confirmer-desactiver-voxnode': () => { frozen = true; askPlatform('vox-off') },
+            'confirmer-desactiver-voxnode-fournisseurs-routables': () => { mut((x) => { x.providers = [{ id: 1, name: 'NeoEditions' }, { id: 2, name: 'EvenMedia' }, { id: 3, name: 'Boris Even' }] }); askPlatform('vox-off') },
+            'voxnode-desactive-fournisseurs-routables': () => mut((x) => { x.providers = [{ id: 1, name: 'NeoEditions' }]; x.tel.data.settings.voxnode_manual_off = true; x.updated.voxnode_manual_off = Math.round(Date.now() / 1000) - 5400 }),
+            'confirmer-desactiver-voxnode-serveur-en-panne': () => { mut((x) => { x.tel.data.available.selfhosted = false; x.tel.data.health.state = 'down' }); askPlatform('vox-off') },
+            'ligne-marques-injoignable': () => mut((x) => { x.sip.health.data.trunks['voxnode-trunk'] = 'Unavail'; x.tel.data.trunk_health = { state: 'down', down_since: iso(12 * 60000) } }),
+            'transferts-service-interne': () => mut((x) => { x.tel.data.settings.selfhosted_transfers_internal = true }),
+            'confirmer-transferts': () => { frozen = true; askTransfers() },
+            'sans-fournisseur-routable': () => mut((x) => { x.providers = [] }),
+            'fournisseurs-routables': () => mut((x) => { x.providers = [{ id: 1, name: 'Fournisseur A' }] }),
+            'saisie-repartition': editState('repartition', () => { edit.draft.selfhosted_percent = '50'; edit.draft.voxnode_auto_on = true }),
+            'saisie-erreur': editState('repartition', () => { edit.draft.selfhosted_percent = '120' }),
+            'confirmer-repartition': editState('repartition', async () => { edit.draft.selfhosted_percent = '50'; await save() }),
+            'confirmer-repartition-fournisseurs-routables': async () => { await ready(); mut((x) => { x.providers = [{ id: 1, name: 'NeoEditions' }] }); startEdit('repartition'); await nextTick(); edit.draft.selfhosted_percent = '50'; await save() },
+            envoi: editState('repartition', () => { edit.draft.selfhosted_percent = '50'; sending.value = true }),
+            conflit: editState('repartition', () => { edit.draft.selfhosted_percent = '50'; mut((x) => { x.tel.data.settings.selfhosted_percent = 60 }) }),
+            'modifier-indisponible': editState('regulateur'),
+        },
+        horaires: {
+            'aujourdhui-ferme': () => mut((x) => { x.tel.data.settings.opening_hours[today] = null; if (x.sip?.['opening-hours']?.data) x.sip['opening-hours'].data.days[today] = null }),
+            saisie: editState('horaires', () => { edit.draft.saturday.on = false; edit.draft.friday.close = '21:00' }),
+            'saisie-erreur': editState('horaires', () => { edit.draft.monday.open = '20:30' }),
+            confirmer: editState('horaires', async () => { edit.draft.saturday.on = false; await save() }),
+            conflit: editState('horaires', () => { edit.draft.friday.close = '21:00'; mut((x) => { x.tel.data.settings.opening_hours.monday = { open: '09:00', close: '20:00' } }) }),
+            'copie-en-cours': () => { markOpeningHoursSaved(); mut((x) => { x.sip['opening-hours'].data.days.monday = { open: '09:00', close: '20:00' } }) },
+            'copie-differente': () => mut((x) => { x.sip['opening-hours'].data.days.monday = { open: '09:00', close: '20:00' } }),
+            'copie-jamais-recue': () => mut((x) => { x.sip['opening-hours'].data.days = null }),
+            'copie-non-relue': () => mut((x) => { x.sip['opening-hours'].data.fetched_at = Math.round(Date.now() / 1000) - 3600 }),
+        },
+        accueil: {
+            'listes-vides': () => mut((x) => { Object.assign(x.sip.welcome.data, { intro: [], hold: [], transfer_announcement: [] }); x.sip.sounds.data.playlist = [] }),
+            'listes-pleines': () => mut((x) => { x.sip.sounds.data.sounds.push({ name: LONG, size: 712000, duration: 42.4, modified: iso(86400000) }); Object.assign(x.sip.welcome.data, { intro: [LONG, 'placeholder'], transfer_announcement: ['placeholder'] }) }),
+            ecoute: () => playSound(listOf('hold')?.[0] ?? sounds.value[0]?.name),
+            'saisie-liste': editState('hold', () => { edit.draft.list.unshift('placeholder') }),
+            'ajout-son': editState('hold', () => openSound()),
+            'ajout-son-existant': editState('hold', () => { openSound(); snd.mode = 'existing' }),
+            'ajout-envoi': editState('hold', () => { openSound(); Object.assign(snd, { file: { name: 'annonce-noel.mp3', size: 6.1e6 }, busy: true, progress: 0.45 }) }),
+            'ajout-conversion': editState('hold', () => { openSound(); Object.assign(snd, { file: { name: 'annonce-noel.mp3', size: 6.1e6 }, busy: true, progress: 1, converting: true }) }),
+            'ajout-erreur': editState('hold', () => { openSound(); Object.assign(snd, { file: { name: 'annonce-noel.mp3', size: 6.1e6 }, error: 'Envoi interrompu au morceau 3 sur 12. Erreur : Erreur HTTP 502' }) }),
+            'ajout-abandon': editState('hold', () => { openSound(); Object.assign(snd, { file: { name: 'annonce-noel.mp3', size: 6.1e6 }, busy: true, progress: 0.45, abandon: true }) }),
+            'saisie-attente': editState('attente', () => { edit.draft.wait_min = '60'; edit.draft.wait_max = '90' }),
+            'confirmer-attente': editState('attente', async () => { edit.draft.wait_min = '60'; edit.draft.wait_max = '90'; await save() }),
+            'operateurs-regles': () => mut((x) => { x.tel.data.settings.forced_wait_by_carrier = { FRTE: { min: 60, max: 90 }, ORRU: { min: 0, max: 0 }, SFR0: { min: 120, max: 150 } } }),
+            'saisie-exceptions': async () => { await ready(); mut((x) => { x.tel.data.settings.forced_wait_by_carrier = { FRTE: { min: 60, max: 90 }, ORRU: { min: 0, max: 0 } } }); startEdit('exceptions'); await nextTick(); addCarrier(); edit.draft.rows[2].code = 'SFR0' },
+            'saisie-exceptions-erreur': async () => { await ready(); mut((x) => { x.tel.data.settings.forced_wait_by_carrier = { FRTE: { min: 60, max: 90 } } }); startEdit('exceptions'); await nextTick(); addCarrier(); edit.draft.rows[1].code = 'FRTE' },
+            'ia-active': () => mut((x) => { x.tel.data.settings.ai_daily_calls = 40; x.ai_today = 12 }),
+            'confirmer-ia': editState('ia', async () => { edit.draft.ai_daily_calls = '40'; await save() }),
+            'transferts-service-interne': () => mut((x) => { x.tel.data.settings.selfhosted_transfers_internal = true }),
+            'sans-message-avant-transfert': () => mut((x) => { delete x.sip.welcome.data.transfer_announcement }),
+            'sons-inutilises-indisponibles': () => mut((x) => { x.sip.welcome = { ok: false, status: 0, error: 'API injoignable' } }),
+            'confirmer-suppression': () => { frozen = true; askDeleteSound(unused.value[0]?.name ?? 'placeholder') },
+            'suppression-refusee': () => { frozen = true; say("Ce son est maintenant dans l'audio d'attente : il n'est pas supprimé.", 'error') },
+            conflit: editState('hold', () => { edit.draft.list.unshift('placeholder'); mut((x) => { x.sip.welcome.data.hold = [] }) }),
+        },
+        agents: {
+            'regulateur-arrete': () => mut((x) => { x.tel.data.regulator.last_run.at = iso(3 * 3600000) }),
+            saisie: editState('regulateur', () => { edit.draft.regulator_wait_seconds = '30' }),
+            'saisie-erreur': editState('regulateur', () => { edit.draft.regulator_max_moves = '0' }),
+            conflit: editState('pauses', () => { edit.draft.break_advice_ok_margin = '3'; mut((x) => { x.tel.data.settings.break_advice_ok_margin = 4 }) }),
+            'modes-tous-automatiques': () => mut((x) => { x.tel.data.pinned = [] }),
+            'modes-nombreux': () => mut((x) => { x.tel.data.pinned = [...Array(12)].map((_, i) => ({ username: `prepose${String(900 + i)}`, pin: i % 3 ? 'voxnode' : 'selfhosted' })) }),
+        },
+        fournisseurs: {
+            'ajout-ip': () => { frozen = true; openIp(); ipDlg.value = '203.0.113.0/24' },
+            'ajout-ip-voxnode': () => { frozen = true; openIp(); ipDlg.value = '13.36.0.0/16' },
+            'ajout-ip-invalide': () => { frozen = true; openIp(); ipDlg.value = '203.0.113.300' },
+            'ajout-ip-doublon': () => { frozen = true; openIp(); ipDlg.value = ips.value[0] ?? '1.2.3.4' },
+            'confirmer-retrait': () => { frozen = true; askRemoveIp(ips.value[0] ?? '1.2.3.4') },
+            'liste-erreur': () => mut((x) => { x.sip['trusted-ips'] = { ok: false, status: 0, error: 'API injoignable' } }),
+            'liste-vide': () => mut((x) => { x.sip['trusted-ips'].data.ips = [] }),
+            'sans-fournisseur-routable': () => mut((x) => { x.providers = [] }),
+        },
+        serveur: {
+            'disque-bas': () => mut((x) => { const h = x.sip.health.data; h.disk_root_free = 3.2e9; h.disk_root_used = h.disk_root_total - 3.2e9 }),
+            'cloud-non-recalcule': () => mut((x) => { x.sip.health.data.s3_usage.computed_at = Math.round(Date.now() / 1000) - 31 * 3600 }),
+            'donnees-absentes': () => mut((x) => { const h = x.sip.health.data; delete h.data_usage; delete h.s3_usage; delete h.uptime_seconds; delete h.version }),
+            'health-erreur': () => mut((x) => { x.sip.health = { ok: false, status: 0, error: 'API injoignable' } }),
+        },
+    }
+    const names = computed(() => [...Object.keys(COMMON), ...Object.keys(BY_VIEW[view.value])])
+    watch(names, (n) => { window.__uiStates = n }, { immediate: true })
+    window.__uiSetState = async (name) => {
+        const f = COMMON[name] ?? BY_VIEW[view.value][name]
+        if (!f) throw new Error(`état inconnu : ${name}`)
+        await ready()
+        await f()
+        await nextTick()
+        await new Promise((r) => setTimeout(r, 50))
+    }
+    onBeforeUnmount(() => { delete window.__uiStates; delete window.__uiSetState })
+}
 </script>
 
 <template>
     <Head title="Serveur SIP" />
-
     <AppLayout>
-        <div class="space-y-5 p-6">
-            <PageHeader :breadcrumbs="[{ title: 'Dashboard', href: '/' }, { title: 'Serveur SIP' }]">
-                <template #actions>
-                    <Button variant="ghost" size="sm" class="text-gray-500" as-child>
-                        <Link href="/sip-server/settings">
-                            <Settings class="mr-2 h-4 w-4" />
-                            Configuration
-                        </Link>
-                    </Button>
-                </template>
-            </PageHeader>
-
-            <p v-if="error" class="rounded-md bg-red-50 p-3 text-sm text-red-700">Impossible de charger les données. Erreur : {{ error }}</p>
-            <div v-if="!configured" class="rounded-lg border border-gray-100 bg-white p-8 text-center text-sm text-gray-500">
-                Le lien avec notre serveur n'est pas configuré. À faire par le développeur : renseigner SIP_API_URL et SIP_API_TOKEN dans le .env, puis lancer php artisan config:cache.
+        <div class="ui-page sv-page">
+            <div class="ui-head">
+                <h1 class="ui-h1">Serveur SIP</h1>
+                <div class="ui-head-aside">
+                    <span v-if="fresh && D" class="sv-fresh" :class="fresh.bad && 'ui-neg'">{{ fresh.text }}</span>
+                </div>
             </div>
 
-            <template v-else>
-                <!-- État : chaque élément dit son état en toutes lettres -->
-                <!-- data-ui-ok : barre d'état sur plusieurs lignes quand les éléments ne tiennent pas sur une -->
-                <div data-ui-ok class="flex flex-wrap items-center gap-x-8 gap-y-2 rounded-lg border bg-white px-4 py-2.5 text-sm" :class="statusItems.some((i) => i.problem) ? 'border-red-200' : 'border-gray-100'">
-                    <div v-if="loading" class="h-5 w-96 animate-pulse rounded bg-gray-100" />
-                    <component
-                        :is="item.href ? Link : 'span'"
-                        v-for="item in statusItems"
-                        :key="item.label"
-                        :href="item.href"
-                        class="flex items-center gap-2"
-                        :class="item.href && 'hover:underline'"
-                        :title="item.title"
-                    >
-                        <span class="text-gray-500">{{ item.label }}</span>
-                        <span class="font-medium" :class="item.problem ? 'text-red-600' : 'text-gray-900'">{{ item.value }}</span>
-                    </component>
-                    <span v-if="freshness" class="ml-auto text-xs tabular-nums" :class="freshness.problem ? 'font-medium text-red-600' : 'text-gray-400'">{{ freshness.text }}</span>
+            <div class="sv-top">
+                <div ref="viewsEl" class="ui-seg ui-views" role="tablist" aria-label="Vues">
+                    <button v-for="[k, l] in VIEWS" :key="k" type="button" role="tab" :aria-selected="view === k" :class="view === k && 'on'" :aria-label="problems[k].length ? `${l} : ${problems[k].join(', ')}` : l" @click="setView(k)">
+                        {{ l }}<span v-if="problems[k].length" class="n bad">{{ problems[k].length }}</span>
+                    </button>
                 </div>
+                <!-- Problème d'une autre vue : message qui reste en place (Notice), action pour y aller [D3, N13] -->
+                <Notice v-for="p in otherProblems" :key="p.k + p.t" tone="error" :text="p.t" :action="`Voir ${p.l}`" :closable="false" @act="setView(p.k)" />
+            </div>
 
-                <!-- Alertes : seulement en cas de problème -->
-                <div v-if="alerts.length || hoursProblem?.level === 'pending'" class="space-y-2">
-                    <p v-for="text in alerts" :key="text" class="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-                        <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0" />
-                        {{ text }}
-                    </p>
-                    <p v-if="hoursProblem?.level === 'pending'" class="rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-sm text-gray-600">{{ hoursProblem.text }}</p>
-                </div>
+            <Notice v-if="loadError && !D" tone="error" :text="`Impossible de charger les réglages du serveur SIP : ${loadError}.`" action="Réessayer" :closable="false" @act="load()" @close="loadError = null" />
 
-                <!-- En ce moment : trois petits tableaux (numéros, appels, agents), notre serveur et Voxnode côte à côte -->
-                <!-- Largeurs selon la longueur des libellés : chaque libellé tient sur une ligne -->
-                <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-[repeat(3,max-content)]">
-                    <div v-for="section in overviewSections" :key="section.title" class="overflow-hidden rounded-lg border border-gray-100 bg-white">
-                        <table class="w-full text-sm">
-                            <thead>
-                                <tr class="border-b border-gray-100 text-xs text-gray-500">
-                                    <th class="px-3 py-2 text-left font-semibold text-gray-900">{{ section.title }}</th>
-                                    <th class="w-16 px-2 py-2 text-right font-medium whitespace-nowrap">
-                                        <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-sm bg-gray-900" />Nous</span>
-                                    </th>
-                                    <th class="w-20 px-2 py-2 text-right font-medium whitespace-nowrap">
-                                        <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-sm bg-gray-300" />Voxnode</span>
-                                    </th>
-                                    <th class="w-12 px-2 py-2 pr-3 text-right font-medium">Total</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr v-for="r in section.rows" :key="r.label" class="hover:bg-gray-50" :class="r.strong ? 'border-t border-gray-200 bg-gray-50/60 font-semibold' : 'border-t border-gray-50'" :title="r.title">
-                                    <td class="px-3 py-1.5 whitespace-nowrap text-gray-700">
-                                        {{ r.label }}
-                                        <span v-if="r.note" class="block text-xs" :class="r.problem ? 'text-red-600' : 'text-gray-400'">{{ r.note }}</span>
-                                    </td>
-                                    <template v-if="loading">
-                                        <td v-for="i in 3" :key="i" class="px-2 py-1.5"><div class="ml-auto h-5 w-8 animate-pulse rounded bg-gray-100" /></td>
-                                    </template>
-                                    <template v-else>
-                                        <td
-                                            class="px-2 py-1.5 text-right font-semibold whitespace-nowrap tabular-nums"
-                                            :class="r.oursProblem || (r.problem && r.text) ? 'text-red-600' : r.warn && r.ours > 0 ? 'text-amber-700' : 'text-gray-900'"
-                                        >
-                                            {{ r.ours ?? '—' }}
-                                        </td>
-                                        <td
-                                            class="px-2 py-1.5 text-right font-semibold whitespace-nowrap tabular-nums"
-                                            :class="r.theirsProblem ? 'text-red-600' : r.warn && r.theirs > 0 ? 'text-amber-700' : 'text-gray-900'"
-                                        >
-                                            {{ r.theirs ?? '—' }}
-                                        </td>
-                                        <td class="px-2 py-1.5 pr-3 text-right whitespace-nowrap tabular-nums" :class="r.strong ? 'text-gray-900' : 'text-gray-500'">{{ r.total ?? '' }}</td>
-                                    </template>
-                                </tr>
-                            </tbody>
-                        </table>
-                        <p v-if="section.note" class="border-t border-gray-50 px-3 py-1.5 text-xs text-gray-400">{{ section.note }}</p>
-                    </div>
-                </div>
-
-                <!-- Pauses : bon moment ou non pour qu'un agent parte en pause -->
-                <section v-if="breakAdvice" class="rounded-lg border border-gray-100 bg-white">
-                    <header class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-gray-100 px-3 py-2">
-                        <h2 class="text-sm font-semibold text-gray-900">Pauses</h2>
-                        <template v-if="pauses">
-                            <span class="inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-sm font-medium" :class="[pauses.style.box, pauses.style.text]">
-                                <span class="h-2 w-2 rounded-full" :class="pauses.style.dot" />
-                                {{ pauses.message || '—' }}
-                            </span>
-                            <span v-if="pauses.callersLine" class="text-sm text-gray-600" :title="pauses.callersTitle">{{ pauses.callersLine }}</span>
-                        </template>
-                        <span v-else class="text-sm text-red-600">Impossible de lire le conseil de pause. Erreur : {{ breakAdvice.error }}</span>
-                    </header>
-                    <div v-if="pauses" class="grid grid-cols-1 items-start gap-x-6 gap-y-4 px-3 py-3" :class="pauses.live && pauses.breaks.length && 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]'">
-                        <div class="min-w-0 space-y-3" :class="!(pauses.live && pauses.breaks.length) && 'lg:max-w-[calc(50%-0.75rem)]'">
-                            <table v-if="pauses.live" class="text-sm">
-                                <tbody>
-                                    <tr class="hover:bg-gray-50">
-                                        <td class="py-1 pr-4 whitespace-nowrap text-gray-500">En pause</td>
-                                        <td class="py-1 text-gray-900">{{ pauses.breaksLine ?? '—' }}</td>
-                                    </tr>
-                                    <tr class="hover:bg-gray-50">
-                                        <td class="py-1 pr-4 whitespace-nowrap text-gray-500">Pauses demandées</td>
-                                        <td class="py-1 text-gray-900">
-                                            <template v-if="pauses.requested.length">{{ pauses.requested.join(', ') }} <span class="text-gray-400">· commenceront à la fin de leur appel</span></template>
-                                            <template v-else>—</template>
-                                        </td>
-                                    </tr>
-                                </tbody>
-                            </table>
-
-                            <!-- Journée habituelle : forme des 4 derniers mêmes jours de semaine, sans nombre d'appels prévu -->
-                            <div v-if="pauses.usual">
-                                <p v-if="pauses.usual.closedToday" class="text-sm text-gray-600">Fermé aujourd'hui</p>
-                                <template v-else>
-                                    <!-- data-ui-ok : la légende passe sous le texte quand il est long -->
-                                    <div data-ui-ok class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                                        <p class="text-sm text-gray-900">{{ pauses.usualLine }}</p>
-                                        <span v-if="pauses.slots.length" class="flex items-center gap-3 text-xs text-gray-400">
-                                            <span v-for="(l, key) in SLOT_LEVELS" :key="key" class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-sm" :class="l.bar" />{{ l.label.charAt(0).toUpperCase() + l.label.slice(1) }}</span>
-                                        </span>
-                                    </div>
-                                    <div v-if="pauses.slots.length" class="mt-2">
-                                        <div class="flex h-8 items-end gap-0.5">
-                                            <div
-                                                v-for="sl in pauses.slots"
-                                                :key="sl.slot"
-                                                class="flex h-full min-w-0 flex-1 items-end"
-                                                :title="`${sl.slot}–${sl.end} · ${String(sl.share).replace('.', ',')} % des appels de la journée · ${SLOT_LEVELS[sl.level]?.label ?? sl.level}${sl.current ? ' · en cours' : ''}`"
-                                            >
-                                                <div
-                                                    class="w-full rounded-t-sm"
-                                                    :class="[SLOT_LEVELS[sl.level]?.bar ?? 'bg-gray-200', sl.current && 'ring-1 ring-gray-900']"
-                                                    :style="{ height: `${Math.max(10, (sl.share / Math.max(...pauses.slots.map((x) => x.share), 1)) * 100)}%` }"
-                                                />
-                                            </div>
-                                        </div>
-                                        <!-- Repères toutes les 2 h, sous la demi-heure qui commence à l'heure -->
-                                        <div data-ui-ok class="mt-1 flex gap-0.5 text-xs tabular-nums text-gray-400">
-                                            <div v-for="sl in pauses.slots" :key="sl.slot" class="min-w-0 flex-1 overflow-visible whitespace-nowrap">{{ sl.tick ? sl.slot : '' }}</div>
-                                        </div>
-                                    </div>
-                                    <p v-if="pauses.usual.basedOn?.length" class="mt-1 text-xs text-gray-400">
-                                        D'après les {{ pauses.usual.basedOn.length }} derniers {{ new Date(pauses.usual.basedOn[0]).toLocaleDateString('fr-FR', { weekday: 'long' }) }}s
-                                    </p>
-                                </template>
-                            </div>
-                        </div>
-
-                        <!-- Agents en pause, du plus ancien au plus récent (masqué s'il n'y a personne) -->
-                        <div v-if="pauses.live && pauses.breaks.length" class="min-w-0 overflow-hidden rounded-lg border border-gray-100">
-                            <table class="w-full text-sm">
-                                <thead>
-                                    <tr class="border-b border-gray-100 text-xs text-gray-500">
-                                        <th class="px-3 py-1.5 text-left font-medium">Agent en pause</th>
-                                        <th class="px-2 py-1.5 text-left font-medium">Type</th>
-                                        <th class="px-3 py-1.5 text-right font-medium">Depuis</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr v-for="b in pauses.breaks" :key="b.id" class="border-t border-gray-50 hover:bg-gray-50">
-                                        <td class="px-3 py-1 whitespace-nowrap text-gray-900">{{ b.label }}</td>
-                                        <td class="px-2 py-1 whitespace-nowrap text-gray-600">{{ b.type }}</td>
-                                        <td
-                                            class="px-3 py-1 text-right whitespace-nowrap tabular-nums"
-                                            :class="b.long ? 'font-semibold text-red-600' : 'text-gray-900'"
-                                            :title="b.long ? (b.kind === 'lunch' ? 'Déjeuner de plus de 60 min' : 'Pause de plus de 20 min') : undefined"
-                                        >
-                                            {{ b.since }}
-                                        </td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
+            <!-- Premier chargement -->
+            <template v-else-if="!D">
+                <section v-for="n in 3" :key="n" class="ui-block">
+                    <div class="ui-sec"><div class="ui-sk" style="width: 180px" /></div>
+                    <div class="ui-card pad"><div v-for="r in 4" :key="r" class="ui-sk" /></div>
                 </section>
+            </template>
 
-                <!-- Appels et agents, côte à côte -->
-                <div class="grid grid-cols-1 items-start gap-5 2xl:grid-cols-[minmax(0,1fr)_27rem]">
-                    <section class="min-w-0">
-                        <h2 class="mb-2 text-sm font-semibold text-gray-900">
-                            Appels en cours <span class="ml-1 font-normal tabular-nums text-gray-400">{{ liveCalls.length }}</span>
-                        </h2>
-                        <div class="rounded-lg border border-gray-100 bg-white">
-                            <DataTable
-                                :columns="callColumns"
-                                :rows="tableCalls"
-                                :row-class="(row) => (row.status.key === 'ended' ? 'opacity-50' : '')"
-                                :loading="loading"
-                                :empty-message="data?.calls?.ok === false ? `Impossible de lire les appels de notre serveur. Erreur : ${data.calls.error}` : 'Aucun appel en cours'"
-                            >
-                                <template #platform="{ value }">
-                                    <span class="flex items-center gap-1.5 whitespace-nowrap text-sm text-gray-600">
-                                        <span class="h-2 w-2 rounded-sm" :class="value === 'selfhosted' ? 'bg-gray-900' : 'bg-gray-300'" />
-                                        {{ PLATFORMS[value] }}
-                                    </span>
-                                </template>
-                                <template #caller="{ value }"><span class="font-mono text-sm text-gray-700">{{ value || '—' }}</span></template>
-                                <template #exten="{ value }"><span class="font-mono text-sm text-gray-700">{{ value || '—' }}</span></template>
-                                <template #status="{ value, row }">
-                                    <span v-if="value.key === 'ended'" class="whitespace-nowrap text-sm text-gray-500">Terminé <span class="text-gray-400">· {{ row.lastStatus.label }}</span></span>
-                                    <span v-else class="whitespace-nowrap text-sm" :class="value.key === 'queue' ? 'font-medium text-amber-700' : 'text-gray-700'" :title="value.title">{{ value.label }}</span>
-                                </template>
-                                <template #agent="{ value }"><span class="text-sm text-gray-700">{{ value || '—' }}</span></template>
-                                <template #seconds="{ value }"><span class="whitespace-nowrap text-sm tabular-nums text-gray-900">{{ wait(value) }}</span></template>
-                            </DataTable>
-                        </div>
-                    </section>
+            <template v-else>
+                <Notice v-if="!sip" tone="error" text="Le lien avec notre serveur n'est pas configuré (SIP_API_URL, SIP_API_TOKEN) : seuls les réglages de voxnode118 s'affichent." :closable="false" />
+                <Notice v-if="telR && !telR.ok && view !== 'fournisseurs' && view !== 'serveur'" tone="error" :text="`Impossible de lire les réglages de téléphonie. Erreur : ${telR.error}`" :closable="false" />
 
-                    <!-- Sous les appels sur les écrans moyens (largeur limitée), à côté sur les grands -->
-                    <section class="min-w-0 max-w-2xl 2xl:max-w-none">
-                        <h2 class="mb-2 text-sm font-semibold text-gray-900">
-                            Agents en ligne <span class="ml-1 font-normal tabular-nums text-gray-400">{{ onlineAgents.length }}</span>
-                        </h2>
-                        <!-- Filtre par état, avec le nombre d'agents de chaque état -->
-                        <div class="mb-2 flex flex-wrap gap-1">
-                            <button
-                                v-for="f in agentFilters"
-                                :key="f.key"
-                                type="button"
-                                class="h-7 rounded-md px-2.5 text-xs font-medium"
-                                :class="agentFilter === f.key ? 'bg-gray-900 text-white' : 'border border-gray-200 bg-white text-gray-600 hover:bg-gray-100'"
-                                @click="agentFilter = f.key"
-                            >
-                                {{ f.label }} <span class="tabular-nums opacity-70">{{ f.count }}</span>
-                            </button>
+                <!-- ═══ Trafic ═══ -->
+                <template v-if="view === 'trafic' && st">
+                    <section class="ui-block">
+                        <div class="ui-sec">
+                            <h2 class="ui-h2">Plateformes</h2>
+                            <span v-if="numbers" class="ui-sec-sub" title="Numéros attribués en ce moment, lus dans la base (même règle que le régulateur)">{{ plural(numbers.ours, 'numéro attribué', 'numéros attribués') }} chez nous · {{ nf(numbers.voxnode) }} chez Voxnode</span>
+                            <div class="ui-sec-tools">
+                                <button v-for="p in platforms" :key="p.key" type="button" class="ui-btn" :disabled="!!p.action.blocked || p.busy || sending" :title="p.action.blocked ? `Impossible : ${p.action.blocked}` : undefined" @click="p.action.go()">{{ p.action.label }}</button>
+                            </div>
                         </div>
-                        <!-- Une ligne par agent, triée par nom : chaque agent garde sa place quand son état change -->
-                        <div class="overflow-hidden rounded-lg border border-gray-100 bg-white">
-                            <div v-if="loading" class="h-24 animate-pulse" />
-                            <p v-else-if="!agentRows.length" class="px-4 py-6 text-center text-sm text-gray-400">Aucun agent</p>
-                            <table v-else class="w-full text-sm">
-                                <thead class="border-b border-gray-100 text-left text-xs text-gray-400 uppercase">
-                                    <tr>
-                                        <th class="px-3 py-2 font-medium tracking-wide">Agent</th>
-                                        <th class="px-2 py-2 font-medium tracking-wide">Plateforme</th>
-                                        <th class="px-2 py-2 font-medium tracking-wide">État</th>
-                                        <th class="px-3 py-2 text-right font-medium tracking-wide" title="Durée de l’appel en cours ou de la pause">Durée</th>
-                                    </tr>
-                                </thead>
+                        <div class="ui-card">
+                            <table class="ui-table sv-pf">
+                                <colgroup><col class="sv-c-name" /><col class="sv-c-state" /><col /></colgroup>
+                                <thead><tr><th class="l">Plateforme</th><th class="l" title="Désactivé : à la main, ici. En panne : notre serveur actif mais indisponible, tout part chez Voxnode. Ne répond plus : le site de Voxnode ne répond plus">État</th><th class="l">Depuis</th></tr></thead>
                                 <tbody>
-                                    <tr v-for="a in agentRows" :key="a.username" class="border-t border-gray-50 hover:bg-gray-50" :title="a.name">
-                                        <td class="px-3 py-1.5 font-medium whitespace-nowrap text-gray-900">{{ a.username }}</td>
-                                        <td class="px-2 py-1.5 whitespace-nowrap text-gray-600">
-                                            <span class="inline-flex items-center gap-1.5">
-                                                <span class="h-2 w-2 rounded-sm" :class="a.current_platform === 'selfhosted' ? 'bg-gray-900' : a.current_platform ? 'bg-gray-300' : 'bg-red-500'" />
-                                                {{ a.current_platform ? PLATFORMS[a.current_platform] : 'Aucune' }}
-                                            </span>
-                                            <span v-if="moving(a)" class="ml-1 inline-flex items-center gap-0.5 text-xs text-amber-700">
-                                                <ArrowRightLeft class="h-3 w-3" />{{ PLATFORMS[a.wanted_platform] }}
-                                            </span>
-                                        </td>
-                                        <td class="px-2 py-1.5 whitespace-nowrap" :class="agentState(a).class">{{ agentState(a).label }}</td>
-                                        <td class="px-3 py-1.5 text-right whitespace-nowrap tabular-nums text-gray-700">{{ agentState(a).since ?? '—' }}</td>
+                                    <tr v-for="p in platforms" :key="p.key" class="r-plain">
+                                        <td class="l" :title="p.tip"><div class="v lbl"><span class="ui-pf" :class="p.pf" />{{ p.name }}</div><div v-if="pfHasD" class="d">&nbsp;</div></td>
+                                        <td class="l"><div class="v" :class="[p.bad && 'ui-neg', p.busy && 'ui-muted']">{{ p.state }}</div><div v-if="pfHasD" class="d">{{ p.d || '\u00a0' }}</div></td>
+                                        <td class="l" v-bind="nilCell(p.since ? when(p.since, true) : '—')" :title="p.since ? ago(p.since, now) : undefined"><div class="v">{{ p.since ? when(p.since, true) : '—' }}</div><div v-if="pfHasD" class="d">&nbsp;</div></td>
                                     </tr>
                                 </tbody>
                             </table>
                         </div>
                     </section>
-                </div>
 
-                <!-- Régulateur, replié : on ne l'ouvre que pour comprendre une décision -->
-                <details v-if="regulator" class="rounded-lg border border-gray-100 bg-white text-sm">
-                    <summary class="flex cursor-pointer items-center gap-3 px-4 py-2.5">
-                        <span class="font-semibold text-gray-900">Régulateur</span>
-                        <span data-ui-ok class="min-w-0 flex-1 truncate text-gray-600" :title="lastRun?.reason">{{ lastRun?.reason || '—' }}</span>
-                        <span class="shrink-0 text-xs text-gray-400">{{ sinceLastRun }}</span>
-                    </summary>
-                    <div class="grid gap-6 border-t border-gray-100 px-4 py-3 lg:grid-cols-[26rem_1fr]">
-                        <dl class="space-y-1">
-                            <div class="flex justify-between"><dt class="text-gray-500">Agents automatiques en ligne</dt><dd class="tabular-nums">{{ lastRun?.active_agents ?? '—' }}</dd></div>
-                            <div class="flex justify-between"><dt class="text-gray-500">Agents chez nous / objectif</dt><dd class="tabular-nums">{{ lastRun?.on_selfhosted ?? '—' }} / {{ lastRun?.target ?? '—' }}</dd></div>
-                            <div class="flex justify-between" title="Agents envoyés en renfort chez nous (+) ou chez Voxnode (−), selon l'attente des clients des deux côtés. Revient vers 0, d'un agent toutes les 5 min quand personne n'attend.">
-                                <dt class="cursor-help text-gray-500">Décalage d'agents</dt>
-                                <dd class="tabular-nums">{{ offsetText(lastRun?.offset) }}</dd>
-                            </div>
-                            <template v-if="lastRun?.queue">
-                                <div class="flex justify-between"><dt class="text-gray-500">File chez nous</dt><dd class="tabular-nums">{{ lastRun.queue.waiting }}<template v-if="lastRun.queue.waiting_long"> · dont {{ lastRun.queue.waiting_long }} depuis plus de {{ telSettings.regulator_wait_seconds ?? 20 }} s</template></dd></div>
-                                <div class="flex justify-between"><dt class="text-gray-500">Attente la plus longue chez nous</dt><dd class="tabular-nums">{{ lastRun.queue.max_wait }} s</dd></div>
-                            </template>
-                            <div class="flex justify-between">
-                                <dt class="text-gray-500">File chez Voxnode</dt>
-                                <dd class="tabular-nums" :class="!lastRun?.voxnode_queue && 'text-gray-400'">
-                                    <template v-if="lastRun?.voxnode_queue">
-                                        {{ lastRun.voxnode_queue.calls }} appels · {{ lastRun.voxnode_queue.natural }} attendent un agent après l'attente forcée<template v-if="lastRun.voxnode_queue.waiting_long"> · dont {{ lastRun.voxnode_queue.waiting_long }} depuis plus de 30 s</template>
-                                    </template>
-                                    <template v-else>non mesurée</template>
-                                </dd>
-                            </div>
-                        </dl>
-                        <ul v-if="regulatorEvents.length" class="space-y-1">
-                            <li v-for="(e, i) in regulatorEvents" :key="i" class="flex gap-3">
-                                <span class="shrink-0 tabular-nums text-gray-400">{{ formatDateTime(e.at) }}</span>
-                                <span class="min-w-0 flex-1 text-gray-700">
-                                    {{ e.type === 'reset' ? 'Le régulateur repart de zéro. Notre serveur était désactivé ou en panne, ou Voxnode était désactivé.' : e.reason }}
-                                    <span v-if="e.to_selfhosted?.length" class="ml-1 text-gray-500">→ chez nous : {{ e.to_selfhosted.join(', ') }}</span>
-                                    <span v-if="e.to_voxnode?.length" class="ml-1 text-gray-500">→ Voxnode : {{ e.to_voxnode.join(', ') }}</span>
-                                </span>
-                            </li>
-                        </ul>
-                        <p v-else class="text-gray-400">Aucun déplacement récent</p>
-                    </div>
-                </details>
-
-                <!-- Mode des agents : forcer une plateforme (tous les agents) -->
-                <details v-if="telAgents" id="modes" :open="modesOpen" class="scroll-mt-6 rounded-lg border border-gray-100 bg-white text-sm" @toggle="modesOpen = $event.target.open">
-                    <summary class="flex cursor-pointer items-center gap-3 px-4 py-2.5">
-                        <span class="font-semibold text-gray-900">Mode des agents</span>
-                        <span class="text-gray-600">{{ pinnedCount ? `${pinnedCount} agent${pinnedCount > 1 ? 's' : ''} forcé${pinnedCount > 1 ? 's' : ''} sur une plateforme` : 'Tous les agents en automatique' }}</span>
-                    </summary>
-                    <div class="border-t border-gray-100">
-                        <p class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 text-xs text-gray-500">
-                            <input v-model="modeSearch" type="search" placeholder="Rechercher un agent, un nom ou un centre…" class="h-8 w-56 rounded-md border border-gray-200 px-2 text-sm text-gray-900" />
-                            Automatique : le régulateur envoie l'agent là où sont les clients, et le déplace en cas de panne ou de désactivation. Forcé : l'agent reste sur la même plateforme, même en cas de panne.
-                            <span v-if="pinMessage" :class="pinMessage.ok ? 'text-gray-900' : 'text-red-600'">{{ pinMessage.text }}</span>
-                        </p>
-                        <DataTable :columns="modeColumns" :rows="allAgents" :loading="loading" empty-message="Aucun agent">
-                            <template #name="{ row }">
-                                <span class="font-medium text-gray-900">{{ row.username }}</span>
-                                <span v-if="row.name" class="ml-2 text-xs text-gray-400">{{ row.name }}</span>
-                            </template>
-                            <template #callcenter="{ value }"><span class="text-gray-600">{{ value || '—' }}</span></template>
-                            <template #online="{ value }"><span :class="value ? 'text-gray-900' : 'text-gray-400'">{{ value ? 'En ligne' : 'Hors ligne' }}</span></template>
-                            <template #platform="{ row }">
-                                <span class="text-gray-600">{{ PLATFORMS[row.current_platform] ?? '—' }}</span>
-                                <span v-if="moving(row)" class="ml-1 text-amber-700">→ {{ PLATFORMS[row.wanted_platform] }}</span>
-                                <span v-if="row.switch_failed" class="ml-2 text-xs text-red-600">changement de plateforme raté le {{ formatDateTime(row.switch_failed_at) }}</span>
-                            </template>
-                            <template #pin="{ row }">
-                                <select :value="row.pin ?? ''" class="h-8 rounded-md border border-gray-200 bg-white px-2 text-sm" :disabled="pinBusy" @change="setPin(row, $event.target.value)">
-                                    <option v-for="o in PIN_OPTIONS" :key="o.value" :value="o.value">{{ o.label }}</option>
-                                </select>
-                            </template>
-                        </DataTable>
-                    </div>
-                </details>
-
-                <!-- Réseau des agents : historique par agent, replié -->
-                <details v-if="telAgents" class="rounded-lg border border-gray-100 bg-white text-sm" :open="networkOpen" @toggle="networkOpen = $event.target.open">
-                    <summary class="flex cursor-pointer items-center gap-3 px-4 py-2.5">
-                        <span class="font-semibold text-gray-900">Réseau des agents</span>
-                        <span class="text-gray-600">
-                            {{ network ? (flaggedCount ? `${flaggedCount} connexion${flaggedCount > 1 ? 's' : ''} à surveiller` : 'aucune connexion à surveiller') : 'qualité de la connexion de chaque agent' }}
-                        </span>
-                    </summary>
-                    <div class="border-t border-gray-100">
-                        <!-- data-ui-ok : l'explication passe sous les boutons de période -->
-                        <div data-ui-ok class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 text-xs text-gray-500">
-                            <div class="inline-flex rounded-md border border-gray-200 p-0.5">
-                                <button
-                                    v-for="(label, h) in { 24: '24 h', 168: '7 jours', 720: '30 jours' }"
-                                    :key="h"
-                                    type="button"
-                                    class="rounded px-2.5 py-1"
-                                    :class="networkHours === Number(h) ? 'bg-gray-900 text-white' : 'text-gray-600 hover:bg-gray-50'"
-                                    @click="networkHours = Number(h)"
-                                >
-                                    {{ label }}
-                                </button>
-                            </div>
-                            <span>Une connexion est à surveiller dans trois cas. Le serveur met plus de 600 ms à répondre en moyenne. Ou 3 messages ou plus restent sans réponse. Ou la connexion coupe 2 fois ou plus.</span>
+                    <section class="ui-block">
+                        <div class="ui-sec">
+                            <h2 class="ui-h2">Transferts depuis notre serveur</h2>
+                            <span v-if="modified(['selfhosted_transfers_internal'])" class="ui-sec-sub">{{ modified(['selfhosted_transfers_internal']) }}</span>
+                            <div class="ui-sec-tools"><button type="button" class="ui-btn" :disabled="sending" @click="askTransfers">{{ transfersInternal ? 'Rétablir vers les marques…' : 'Tout envoyer au service interne…' }}</button></div>
                         </div>
-                        <div class="overflow-x-auto" :class="networkLoading && 'opacity-60'">
-                            <table class="w-full text-sm">
-                                <thead>
-                                    <tr class="border-y border-gray-100 text-left text-xs uppercase tracking-wide text-gray-400">
-                                        <th class="px-4 py-2 font-medium">Agent</th>
-                                        <th class="px-3 py-2 font-medium">Plateforme</th>
-                                        <th class="px-3 py-2 font-medium" title="Dernière mesure envoyée par le téléphone de l'agent">En direct</th>
-                                        <th class="px-3 py-2 text-right font-medium" title="Temps que met le serveur à répondre au téléphone de l'agent, identification comprise">Réponse du serveur (moyenne)</th>
-                                        <th class="px-3 py-2 text-right font-medium">Réponse du serveur (max)</th>
-                                        <th class="px-3 py-2 text-right font-medium" title="Messages de contrôle envoyés au serveur et restés sans réponse">Messages sans réponse</th>
-                                        <th class="px-3 py-2 text-right font-medium" title="Nombre de fois où le téléphone de l'agent a perdu sa connexion au serveur">Coupures de connexion</th>
-                                        <th class="px-3 py-2 text-right font-medium" title="Temps de réponse du site, mesuré depuis l'ordinateur de l'agent">Délai vers le site</th>
-                                        <th class="px-4 py-2 font-medium">État</th>
-                                    </tr>
-                                </thead>
+                        <div class="ui-card pad">
+                            <dl class="ui-facts stack" :style="lw">
+                                <div><dt title="Ligne par laquelle notre serveur appelle les marques lors d'un transfert">Ligne vers les marques</dt><dd :class="!trunk && 'nil'"><span :class="trunk === 'Unavail' && 'ui-neg'">{{ trunk === 'Avail' ? 'Joignable' : trunk === 'Unavail' ? `Injoignable${tel?.trunk_health?.down_since ? ` depuis ${when(tel.trunk_health.down_since, true)}` : ''}` : '—' }}</span></dd></div>
+                                <div>
+                                    <dt :title="`Marque injoignable en ${I.transfer_ring_seconds} s, occupée ou qui refuse : service interne`">Envoyés vers</dt>
+                                    <dd>{{ transfersInternal ? 'Le service interne, tous' : 'La marque choisie par l\'agent' }}<span v-if="transfersInternal && trunk === 'Avail'" class="ui-muted"> · la ligne vers les marques est joignable</span><span v-if="!transfersInternal && trunk === 'Unavail'" class="ui-muted"> · ligne injoignable : les transferts partent au service interne</span></dd>
+                                </div>
+                            </dl>
+                        </div>
+                    </section>
+
+                    <section class="ui-block">
+                        <div class="ui-sec">
+                            <h2 class="ui-h2">Répartition</h2>
+                            <span v-if="modified(B.repartition.keys)" class="ui-sec-sub">{{ modified(B.repartition.keys) }}</span>
+                            <div class="ui-sec-tools">
+                                <span v-if="editBlocked('repartition')" class="sv-why">{{ editBlocked('repartition') }}</span>
+                                <button v-if="!editOn('repartition')" type="button" class="ui-btn" :disabled="!!edit.id" :title="editTip('repartition')" @click="startEdit('repartition')">Modifier</button>
+                            </div>
+                        </div>
+                        <div class="ui-card pad" :class="editOn('repartition') && sending && 'ui-dim'">
+                            <dl v-if="!editOn('repartition')" class="ui-facts stack" :style="lw">
+                                <div><dt title="Part des nouveaux numéros des fournisseurs routables chez nous attribués à notre serveur, si un agent y est libre">Part des nouveaux numéros chez nous</dt><dd>{{ st.selfhosted_percent }} %<template v-if="noRoutable"><span class="ui-muted"> · sans effet : aucun fournisseur n'est routable chez nous · </span><a href="/suppliers" class="ui-more">Fiches des fournisseurs</a></template><span v-else-if="shareNow" class="ui-muted"> · {{ shareNow }}</span></dd></div>
+                                <div><dt title="Minutes de bon fonctionnement de notre serveur avant de lui rendre des numéros">Retour après une panne de notre serveur</dt><dd>{{ st.pbx_recovery_minutes }} min de bon fonctionnement</dd></div>
+                                <div v-if="failover"><dt title="Non modifiable ici. Un SMS part à chaque bascule">{{ failover.label }}</dt><dd>{{ failover.text }}</dd></div>
+                                <div><dt title="Voxnode est en panne quand cc.voxnode.com ne répond plus. Un SMS d'alerte part à la panne et au retour">Désactivation automatique de Voxnode</dt><dd>{{ st.voxnode_auto_off ? `Oui · après ${st.voxnode_auto_off_minutes} min sans réponse` : 'Non' }}</dd></div>
+                                <div><dt title="Seulement après une désactivation automatique. Sinon, le SMS vous prévient et vous le réactivez ici">Réactivation automatique de Voxnode</dt><dd>{{ st.voxnode_auto_on ? `Oui · après ${st.voxnode_auto_on_minutes} min de bon fonctionnement` : 'Non' }}</dd></div>
+                            </dl>
+                            <template v-else>
+                                <Notice v-if="edit.conflict" tone="error" :text="`Modifié par quelqu'un d'autre pendant votre saisie : ${edit.conflict}`" action="Reprendre avec les nouvelles valeurs" :closable="false" @act="resumeWithNew" />
+                                <div class="sv-form">
+                                    <FormRow v-for="k in ['selfhosted_percent', 'pbx_recovery_minutes']" :key="k" :label="F[k].label" :hint="F[k].hint" :error="editErrors[k]" :for="`f-${k}`">
+                                        <TextField :id="`f-${k}`" v-model="edit.draft[k]" :suffix="F[k].sfx" inputmode="numeric" width="110px" :invalid="!!editErrors[k]" />
+                                    </FormRow>
+                                    <!-- Même rangée qu'en lecture, à la même place, non modifiable ici [N12] -->
+                                    <FormRow v-if="failover" :label="failover.label"><span class="sv-ro">{{ failover.text }}</span></FormRow>
+                                    <FormRow v-for="[b, k] in [['voxnode_auto_off', 'voxnode_auto_off_minutes'], ['voxnode_auto_on', 'voxnode_auto_on_minutes']]" :key="b" :label="F[b].label" :hint="F[k].hint" :error="editErrors[k]">
+                                        <div class="sv-inline"><Toggle v-model="edit.draft[b]">après</Toggle><TextField v-model="edit.draft[k]" suffix="min" inputmode="numeric" width="110px" :label="F[k].label" :disabled="!edit.draft[b]" :invalid="!!editErrors[k]" /></div>
+                                    </FormRow>
+                                </div>
+                                <div class="sv-foot">
+                                    <dl v-if="editChanges.length && !edit.conflict" class="ui-facts stack sv-review" :style="lw"><div v-for="[l, a, z] in editChanges" :key="l"><dt>{{ l }}</dt><dd><span class="ui-muted" :class="nw(a)">{{ a }}</span> <span :class="nw(z)">→ <strong>{{ z }}</strong></span></dd></div></dl>
+                                    <span v-else class="sv-why">{{ edit.conflict ? 'Reprenez avec les nouvelles valeurs pour enregistrer' : 'Aucun changement' }}</span>
+                                    <div class="sv-btns"><button type="button" class="ui-btn" :disabled="sending" @click="cancelEdit">Annuler</button><button type="button" class="ui-btn primary" :disabled="!canSave" @click="save">{{ sending ? 'Enregistrement…' : 'Enregistrer' }}</button></div>
+                                </div>
+                            </template>
+                        </div>
+                    </section>
+                </template>
+
+                <!-- ═══ Horaires ═══ -->
+                <template v-else-if="view === 'horaires' && st">
+                    <section class="ui-block">
+                        <div class="ui-sec">
+                            <h2 class="ui-h2" title="Heure de Paris, sur notre serveur seulement. Hors horaires, l'appel est refusé sans décrocher : il n'est pas facturé. Un appel en cours n'est jamais coupé">Horaires d'ouverture</h2>
+                            <span class="ui-sec-sub">{{ [headline, !hoursProblem && hoursApplied ? 'appliqués par notre serveur' : null, modified(['opening_hours'])].filter(Boolean).join(' · ') }}</span>
+                            <div class="ui-sec-tools">
+                                <span v-if="editBlocked('horaires')" class="sv-why">{{ editBlocked('horaires') }}</span>
+                                <button v-if="!editOn('horaires')" type="button" class="ui-btn" :disabled="!!edit.id || !hoursWanted" :title="editTip('horaires')" @click="startEdit('horaires')">Modifier</button>
+                            </div>
+                        </div>
+                        <p v-if="hoursProblem && !editOn('horaires')" :class="hoursProblem.level === 'error' ? 'ui-neg' : 'ui-muted'" class="sv-line">{{ hoursProblem.text }}</p>
+                        <div v-if="!editOn('horaires')" class="ui-card pad">
+                            <dl class="ui-facts sv-hours" :style="lw">
+                                <div v-for="[d, l] in DAYS" :key="d">
+                                    <dt>{{ l }}</dt>
+                                    <!-- Pastille après la valeur : la rangée reste d'une ligne au téléphone [N5] -->
+                                    <dd><span :class="!hoursWanted?.[d] && 'ui-muted'">{{ dayText(hoursWanted?.[d]) }}</span><span v-if="hoursProblem && hoursApplied?.days && appliedDiffers(d)" class="ui-neg"> · notre serveur applique {{ dayText(hoursApplied.days[d]) }}</span><span v-if="d === today" class="ui-now">aujourd'hui</span></dd>
+                                </div>
+                            </dl>
+                        </div>
+                        <div v-else class="ui-card pad" :class="sending && 'ui-dim'">
+                            <Notice v-if="edit.conflict" tone="error" :text="`Modifié par quelqu'un d'autre pendant votre saisie : ${edit.conflict}`" action="Reprendre avec les nouvelles valeurs" :closable="false" @act="resumeWithNew" />
+                            <div class="sv-form">
+                                <FormRow v-for="[d, l] in DAYS" :key="d" :label="l" :error="editErrors[d]">
+                                    <div class="sv-inline">
+                                        <Toggle v-model="edit.draft[d].on">{{ edit.draft[d].on ? 'Ouvert' : 'Fermé' }}</Toggle>
+                                        <template v-if="edit.draft[d].on">
+                                            <TextField v-model="edit.draft[d].open" type="time" width="110px" :label="`${l}, ouverture`" :invalid="!!editErrors[d]" />
+                                            <span class="ui-muted">à</span>
+                                            <TextField v-model="edit.draft[d].close" type="time" width="110px" :label="`${l}, fermeture`" :invalid="!!editErrors[d]" />
+                                        </template>
+                                    </div>
+                                </FormRow>
+                            </div>
+                            <div class="sv-foot">
+                                <dl v-if="editChanges.length && !edit.conflict" class="ui-facts stack sv-review" :style="lw"><div v-for="[l, a, z] in editChanges" :key="l"><dt>{{ l }}</dt><dd><span class="ui-muted" :class="nw(a)">{{ a }}</span> <span :class="nw(z)">→ <strong>{{ z }}</strong></span></dd></div></dl>
+                                <span v-else class="sv-why">{{ edit.conflict ? 'Reprenez avec les nouvelles valeurs pour enregistrer' : 'Aucun changement' }}</span>
+                                <div class="sv-btns"><button type="button" class="ui-btn" :disabled="sending" @click="cancelEdit">Annuler</button><button type="button" class="ui-btn primary" :disabled="!canSave" @click="save">{{ sending ? 'Enregistrement…' : 'Enregistrer' }}</button></div>
+                            </div>
+                        </div>
+                    </section>
+                </template>
+
+                <!-- ═══ Accueil : dans l'ordre de l'appel ═══ -->
+                <template v-else-if="view === 'accueil'">
+                    <Notice v-if="sip && !welcome" tone="error" :text="`Impossible de lire l'accueil de notre serveur. Erreur : ${src('welcome')?.error ?? '—'}`" :closable="false" />
+
+                    <template v-for="id in ['intro', 'attente', 'exceptions', 'hold', 'ia', 'transfer', 'internal']" :key="id">
+                        <!-- Listes de sons -->
+                        <section v-if="B[id].kind === 'list' && listOf(id) && (id !== 'transfer' || hasTransfer)" :id="`b-${id}`" class="ui-block">
+                            <div class="ui-sec">
+                                <h2 class="ui-h2" :title="LISTS[id].tip">{{ LISTS[id].title }}</h2>
+                                <span class="ui-sec-sub">{{ listSub(id, rowsOf(id)) }}</span>
+                                <div class="ui-sec-tools">
+                                    <a v-if="id === 'transfer' && !editOn(id) && listOf(id)?.length" href="/brands?transfer_announcement=1" class="ui-more">Marques avec le message<ChevronRight :size="14" :stroke-width="2" /></a>
+                                    <span v-if="editBlocked(id)" class="sv-why">{{ editBlocked(id) }}</span>
+                                    <button v-if="editOn(id)" type="button" class="ui-btn" data-shot="ajout-son" @click="openSound">Ajouter un son</button>
+                                    <button v-else type="button" class="ui-btn" :disabled="!!edit.id" :title="editTip(id)" @click="startEdit(id)">Modifier</button>
+                                </div>
+                            </div>
+                            <div class="ui-card" :class="editOn(id) && sending && 'ui-dim'">
+                                <Notice v-if="editOn(id) && edit.conflict" class="sv-in" tone="error" :text="`Modifié par quelqu'un d'autre pendant votre saisie : ${edit.conflict}`" action="Reprendre avec les nouvelles valeurs" :closable="false" @act="resumeWithNew" />
+                                <!-- Téléphone : # · Son (durée et date en .d) · écoute en icône ; plus de colonne hors de l'écran [D3, N2, O10] -->
+                                <ScrollBox>
+                                    <table class="ui-table sv-snd" :class="narrow && 'ph'">
+                                        <colgroup><col class="sv-c-n" /><col /><template v-if="!narrow"><col class="sv-c-dur" /><col class="sv-c-sent" /></template><col class="sv-c-a" :class="narrow && !editOn(id) && 'rd'" /></colgroup>
+                                        <thead v-if="rowsOf(id).length || editOn(id)"><tr><th class="l">#</th><th class="l">Son</th><template v-if="!narrow"><th>Durée</th><th>Envoyé le</th></template><th class="l">Action</th></tr></thead>
+                                        <tbody>
+                                            <tr v-if="!rowsOf(id).length" class="r-plain"><td :colspan="narrow ? 3 : 5" class="l ui-muted sv-empty">{{ LISTS[id].empty }}</td></tr>
+                                            <tr
+                                                v-for="(n, i) in rowsOf(id)"
+                                                :key="`${n}-${i}`"
+                                                class="r-plain"
+                                                :draggable="editOn(id) && !narrow"
+                                                :class="editOn(id) && !narrow && 'sv-drag'"
+                                                @dragstart="dragFrom = i"
+                                                @dragover.prevent
+                                                @drop="onDrop(i)"
+                                            >
+                                                <td class="l ui-muted">{{ i + 1 }}</td>
+                                                <td class="l sv-name" :title="n">
+                                                    <div class="v">{{ cut(n, editOn(id)) }}</div>
+                                                    <div v-if="narrow" class="d">{{ sndDur(n) }} · {{ sndSent(n) }}</div>
+                                                </td>
+                                                <template v-if="!narrow">
+                                                    <td v-bind="nilCell(sndDur(n))">{{ sndDur(n) }}</td>
+                                                    <td v-bind="nilCell(sndSent(n))">{{ sndSent(n) }}</td>
+                                                </template>
+                                                <td class="l sv-act">
+                                                    <template v-if="editOn(id)">
+                                                        <button type="button" class="ui-btn icon sm" :aria-label="`Monter ${n}`" title="Monter" :disabled="i === 0" @click="move(i, -1)"><ArrowUp :size="13" :stroke-width="2.4" /></button>
+                                                        <button type="button" class="ui-btn icon sm" :aria-label="`Descendre ${n}`" title="Descendre" :disabled="i === edit.draft.list.length - 1" @click="move(i, 1)"><ArrowDown :size="13" :stroke-width="2.4" /></button>
+                                                        <button type="button" class="ui-btn icon sm" :aria-label="`Retirer ${n} de la liste`" title="Retirer de la liste" @click="edit.draft.list.splice(i, 1)"><X :size="13" :stroke-width="2.4" /></button>
+                                                    </template>
+                                                    <button v-else type="button" class="ui-btn icon sm" :class="isOn(n) && 'on'" :aria-label="isOn(n) ? `Pause ${n}` : `Écouter ${n}`" :title="isOn(n) ? 'Pause' : 'Écouter'" @click="playSound(n)"><Pause v-if="isOn(n)" :size="13" :stroke-width="2.4" /><Play v-else :size="13" :stroke-width="2.4" /></button>
+                                                </td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </ScrollBox>
+                                <div v-if="editOn(id)" class="sv-foot sv-foot-t">
+                                    <dl v-if="editChanges.length && !edit.conflict" class="ui-facts stack sv-review" :style="lw"><div><dt>Avant</dt><dd class="ui-muted">{{ editChanges[0][1] }}</dd></div><div><dt>Après</dt><dd><strong>{{ editChanges[0][2] }}</strong></dd></div></dl>
+                                    <span v-else class="sv-why">{{ edit.conflict ? 'Reprenez avec les nouvelles valeurs pour enregistrer' : 'Aucun changement' }}</span>
+                                    <div class="sv-btns"><button type="button" class="ui-btn" :disabled="sending" @click="cancelEdit">Annuler</button><button type="button" class="ui-btn primary" :disabled="!canSave" @click="save">{{ sending ? 'Enregistrement…' : 'Enregistrer' }}</button></div>
+                                </div>
+                            </div>
+                        </section>
+
+                        <!-- Attente forcée (serveur SIP : wait_min, wait_max) -->
+                        <section v-else-if="id === 'attente' && welcome" class="ui-block">
+                            <div class="ui-sec">
+                                <h2 class="ui-h2" title="Avant d'entrer dans la file d'attente d'un agent. Ne s'applique pas chez Voxnode">Attente forcée</h2>
+                                <span class="ui-sec-sub">sur notre serveur, {{ listOf('intro')?.length ? 'après l\'introduction' : 'dès le décroché' }}</span>
+                                <div class="ui-sec-tools">
+                                    <a v-if="!editOn(id)" href="/service" class="ui-more">Perdus pendant l'attente, dans Service<ChevronRight :size="14" :stroke-width="2" /></a>
+                                    <span v-if="editBlocked(id)" class="sv-why">{{ editBlocked(id) }}</span>
+                                    <button v-if="!editOn(id)" type="button" class="ui-btn" :disabled="!!edit.id" :title="editTip(id)" @click="startEdit(id)">Modifier</button>
+                                </div>
+                            </div>
+                            <div class="ui-card pad" :class="editOn(id) && sending && 'ui-dim'">
+                                <dl v-if="!editOn(id)" class="ui-facts stack" :style="lw">
+                                    <div><dt title="Durée tirée au hasard entre les deux, à chaque appel ; sauf les exceptions ci-dessous">Attente de base</dt><dd>{{ welcome.wait_min === welcome.wait_max ? wait(welcome.wait_min) : `Entre ${wait(welcome.wait_min)} et ${wait(welcome.wait_max)}` }}</dd></div>
+                                    <div v-if="avant"><dt title="Introduction puis attente forcée, avant d'entrer dans la file">Avant la file</dt><dd>{{ avant }}</dd></div>
+                                </dl>
+                                <template v-else>
+                                    <Notice v-if="edit.conflict" tone="error" :text="`Modifié par quelqu'un d'autre pendant votre saisie : ${edit.conflict}`" action="Reprendre avec les nouvelles valeurs" :closable="false" @act="resumeWithNew" />
+                                    <div class="sv-form">
+                                        <FormRow v-for="k in ['wait_min', 'wait_max']" :key="k" :label="F[k].label" :hint="F[k].hint" :error="editErrors[k]" :for="`f-${k}`">
+                                            <div class="sv-inline"><TextField :id="`f-${k}`" v-model="edit.draft[k]" suffix="s" inputmode="numeric" width="110px" :invalid="!!editErrors[k]" /><span v-if="!Number.isNaN(int(edit.draft[k]))" class="ui-muted">{{ wait(int(edit.draft[k])) }}</span></div>
+                                        </FormRow>
+                                    </div>
+                                    <div class="sv-foot">
+                                        <dl v-if="editChanges.length && !edit.conflict" class="ui-facts stack sv-review" :style="lw"><div v-for="[l, a, z] in editChanges" :key="l"><dt>{{ l }}</dt><dd><span class="ui-muted" :class="nw(a)">{{ a }}</span> <span :class="nw(z)">→ <strong>{{ z }}</strong></span></dd></div></dl>
+                                        <span v-else class="sv-why">{{ edit.conflict ? 'Reprenez avec les nouvelles valeurs pour enregistrer' : 'Aucun changement' }}</span>
+                                        <div class="sv-btns"><button type="button" class="ui-btn" :disabled="sending" @click="cancelEdit">Annuler</button><button type="button" class="ui-btn primary" :disabled="!canSave" @click="save">{{ sending ? 'Enregistrement…' : 'Enregistrer' }}</button></div>
+                                    </div>
+                                </template>
+                            </div>
+                        </section>
+
+                        <!-- Exceptions (voxnode118 : prioritaires, opérateurs) -->
+                        <section v-else-if="id === 'exceptions' && st" class="ui-block">
+                            <div class="ui-sec">
+                                <h2 class="ui-h2">Exceptions à l'attente forcée</h2>
+                                <span v-if="modified(['priority_min_duration', 'priority_window_hours', 'forced_wait_by_carrier'])" class="ui-sec-sub">{{ modified(['priority_min_duration', 'priority_window_hours', 'forced_wait_by_carrier']) }}</span>
+                                <div class="ui-sec-tools">
+                                    <span v-if="editBlocked(id)" class="sv-why">{{ editBlocked(id) }}</span>
+                                    <button v-if="!editOn(id)" type="button" class="ui-btn" :disabled="!!edit.id" :title="editTip(id)" @click="startEdit(id)">Modifier</button>
+                                </div>
+                            </div>
+                            <div class="ui-card pad" :class="editOn(id) && sending && 'ui-dim'">
+                                <template v-if="!editOn(id)">
+                                    <dl class="ui-facts stack" :style="lw">
+                                        <div><dt title="Ils n'ont pas d'attente forcée et passent en tête de file">Sans attente forcée</dt><dd>Appelants en liste noire · clients ayant eu un appel d'au moins {{ nf(st.priority_min_duration) }} s, attente comprise, dans les {{ nf(st.priority_window_hours) }} dernières heures</dd></div>
+                                        <div><dt title="Opérateur trouvé au moment de l'appel, sinon celui de ses appels précédents ; inconnu : attente de base">Selon l'opérateur du client</dt><dd><span :class="!carrierRowsRead.length && 'ui-muted'">{{ carrierRowsRead.length ? plural(carrierRowsRead.length, 'opérateur réglé à part', 'opérateurs réglés à part') : 'Aucun opérateur réglé : tous les clients ont l\'attente de base' }}</span></dd></div>
+                                    </dl>
+                                    <table v-if="carrierRowsRead.length" class="ui-table sv-sub">
+                                        <thead><tr><th class="l">Opérateur</th><th>Attente</th><th title="Appels des 30 derniers jours avec ce code opérateur, tests exclus">Appels 30 j</th></tr></thead>
+                                        <tbody><tr v-for="r in carrierRowsRead" :key="r.code" class="r-plain"><td class="l">{{ carrierName(r.code) }}</td><td>{{ waitRange(r.w) }}</td><td :class="!r.calls && 'zero'">{{ r.calls ? nf(r.calls) : '—' }}</td></tr></tbody>
+                                    </table>
+                                </template>
+                                <template v-else>
+                                    <Notice v-if="edit.conflict" tone="error" :text="`Modifié par quelqu'un d'autre pendant votre saisie : ${edit.conflict}`" action="Reprendre avec les nouvelles valeurs" :closable="false" @act="resumeWithNew" />
+                                    <div class="sv-form">
+                                        <FormRow label="Sans attente forcée" hint="appelants en liste noire, et clients ayant eu un appel d'au moins … s (attente comprise) dans les … dernières heures" :error="editErrors.priority_min_duration || editErrors.priority_window_hours">
+                                            <div class="sv-inline"><TextField v-model="edit.draft.priority_min_duration" suffix="s" inputmode="numeric" width="110px" label="Durée d'un appel précédent" :invalid="!!editErrors.priority_min_duration" /><span class="ui-muted">dans les</span><TextField v-model="edit.draft.priority_window_hours" suffix="h" inputmode="numeric" width="96px" label="Dans les dernières heures" :invalid="!!editErrors.priority_window_hours" /></div>
+                                        </FormRow>
+                                        <FormRow v-for="(r, i) in edit.draft.rows" :key="i" :label="i === 0 ? 'Selon l\'opérateur' : ''" :error="editErrors[`row${i}`]">
+                                            <div class="sv-inline">
+                                                <TextField v-if="r.custom" v-model="r.code" mono width="200px" placeholder="Code (ex. SFR0)" label="Code opérateur" :invalid="!!editErrors[`row${i}`]" />
+                                                <SelectField v-else :model-value="r.code || null" :options="carrierOptions" placeholder="Choisir un opérateur" width="300px" label="Opérateur" :invalid="!!editErrors[`row${i}`]" @update:model-value="(v) => pickCarrier(r, v)" />
+                                                <TextField v-model="r.min" suffix="s" inputmode="numeric" width="90px" label="Attente minimale" />
+                                                <span class="ui-muted">à</span>
+                                                <TextField v-model="r.max" suffix="s" inputmode="numeric" width="90px" label="Attente maximale" />
+                                                <button type="button" class="ui-btn" @click="edit.draft.rows.splice(i, 1)">Retirer</button>
+                                            </div>
+                                        </FormRow>
+                                        <FormRow :label="edit.draft.rows.length ? '' : 'Selon l\'opérateur'" :error="editErrors.rows" :hint="edit.draft.rows.length ? '' : 'aucun : tous les clients ont l\'attente de base'">
+                                            <button type="button" class="ui-btn" :disabled="edit.draft.rows.length >= 50" @click="addCarrier">Ajouter un opérateur</button>
+                                        </FormRow>
+                                    </div>
+                                    <div class="sv-foot">
+                                        <dl v-if="editChanges.length && !edit.conflict" class="ui-facts stack sv-review" :style="lw"><div v-for="[l, a, z] in editChanges" :key="l"><dt>{{ l }}</dt><dd><span class="ui-muted" :class="nw(a)">{{ a }}</span> <span :class="nw(z)">→ <strong>{{ z }}</strong></span></dd></div></dl>
+                                        <span v-else class="sv-why">{{ edit.conflict ? 'Reprenez avec les nouvelles valeurs pour enregistrer' : 'Aucun changement' }}</span>
+                                        <div class="sv-btns"><button type="button" class="ui-btn" :disabled="sending" @click="cancelEdit">Annuler</button><button type="button" class="ui-btn primary" :disabled="!canSave" @click="save">{{ sending ? 'Enregistrement…' : 'Enregistrer' }}</button></div>
+                                    </div>
+                                </template>
+                            </div>
+                        </section>
+
+                        <!-- Agent IA -->
+                        <section v-else-if="id === 'ia' && st" class="ui-block">
+                            <div class="ui-sec">
+                                <h2 class="ui-h2">Agent IA</h2>
+                                <span class="ui-sec-sub">{{ ['décroche à la place d\'un agent', modified(['ai_daily_calls'])].filter(Boolean).join(' · ') }}</span>
+                                <div class="ui-sec-tools">
+                                    <span v-if="editBlocked(id)" class="sv-why">{{ editBlocked(id) }}</span>
+                                    <button v-if="!editOn(id)" type="button" class="ui-btn" :disabled="!!edit.id" :title="editTip(id)" @click="startEdit(id)">Modifier</button>
+                                </div>
+                            </div>
+                            <div class="ui-card pad" :class="editOn(id) && sending && 'ui-dim'">
+                                <dl v-if="!editOn(id)" class="ui-facts stack" :style="lw">
+                                    <div><dt title="Appels de notre serveur envoyés à l'agent IA, jour de Paris, jamais ceux sans attente forcée (liste noire, clients récents). Le plafond compte les appels envoyés, y compris ceux qu'un agent reprend faute de réponse en 5 s ; le chiffre d'aujourd'hui ne compte que ceux que l'IA a pris">Test de l'agent IA</dt><dd>{{ st.ai_daily_calls ? `Au plus ${nf(st.ai_daily_calls)} appels envoyés par jour` : 'Arrêté' }}<span v-if="st.ai_daily_calls || D.ai_today" class="ui-muted"> · {{ plural(D.ai_today, 'appel pris', 'appels pris') }} par l'IA aujourd'hui</span></dd></div>
+                                </dl>
+                                <template v-else>
+                                    <Notice v-if="edit.conflict" tone="error" :text="`Modifié par quelqu'un d'autre pendant votre saisie : ${edit.conflict}`" action="Reprendre avec les nouvelles valeurs" :closable="false" @act="resumeWithNew" />
+                                    <div class="sv-form">
+                                        <FormRow :label="F.ai_daily_calls.label" :hint="F.ai_daily_calls.hint" :error="editErrors.ai_daily_calls" for="f-ai">
+                                            <TextField id="f-ai" v-model="edit.draft.ai_daily_calls" suffix="appels / jour" inputmode="numeric" width="190px" :invalid="!!editErrors.ai_daily_calls" />
+                                        </FormRow>
+                                    </div>
+                                    <div class="sv-foot">
+                                        <dl v-if="editChanges.length && !edit.conflict" class="ui-facts stack sv-review" :style="lw"><div v-for="[l, a, z] in editChanges" :key="l"><dt>{{ l }}</dt><dd><span class="ui-muted" :class="nw(a)">{{ a }}</span> <span :class="nw(z)">→ <strong>{{ z }}</strong></span></dd></div></dl>
+                                        <span v-else class="sv-why">{{ edit.conflict ? 'Reprenez avec les nouvelles valeurs pour enregistrer' : 'Aucun changement' }}</span>
+                                        <div class="sv-btns"><button type="button" class="ui-btn" :disabled="sending" @click="cancelEdit">Annuler</button><button type="button" class="ui-btn primary" :disabled="!canSave" @click="save">{{ sending ? 'Enregistrement…' : 'Enregistrer' }}</button></div>
+                                    </div>
+                                </template>
+                            </div>
+                        </section>
+                    </template>
+
+                    <!-- Sons inutilisés -->
+                    <section v-if="unused.length" class="ui-block">
+                        <div class="ui-sec"><h2 class="ui-h2">Sons inutilisés</h2><span class="ui-sec-sub">dans aucune liste · {{ plural(unused.length, 'son') }}</span></div>
+                        <div class="ui-card">
+                            <ScrollBox>
+                                <table class="ui-table sv-snd" :class="narrow && 'ph'">
+                                    <colgroup><col class="sv-c-n" /><col /><template v-if="!narrow"><col class="sv-c-dur" /><col class="sv-c-sent" /></template><col class="sv-c-a" :class="narrow && 'rd'" /></colgroup>
+                                    <thead><tr><th class="l">#</th><th class="l">Son</th><template v-if="!narrow"><th>Durée</th><th>Envoyé le</th></template><th class="l">Action</th></tr></thead>
+                                    <tbody>
+                                        <tr v-for="(s, i) in unused" :key="s.name" class="r-plain">
+                                            <td class="l ui-muted">{{ i + 1 }}</td>
+                                            <td class="l sv-name" :title="s.name"><div class="v">{{ cut(s.name) }}</div><div v-if="narrow" class="d">{{ sndDur(s.name) }} · {{ sndSent(s.name) }}</div></td>
+                                            <template v-if="!narrow">
+                                                <td>{{ sndDur(s.name) }}</td>
+                                                <td>{{ sndSent(s.name) }}</td>
+                                            </template>
+                                            <td class="l sv-act">
+                                                <button type="button" class="ui-btn icon sm" :class="isOn(s.name) && 'on'" :aria-label="isOn(s.name) ? `Pause ${s.name}` : `Écouter ${s.name}`" :title="isOn(s.name) ? 'Pause' : 'Écouter'" @click="playSound(s.name)"><Pause v-if="isOn(s.name)" :size="13" :stroke-width="2.4" /><Play v-else :size="13" :stroke-width="2.4" /></button>
+                                                <button type="button" class="ui-btn icon sm" :aria-label="`Supprimer ${s.name}…`" :title="`Supprimer ${s.name}…`" :disabled="sending" @click="askDeleteSound(s.name)"><Trash2 :size="13" :stroke-width="2.4" /></button>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </ScrollBox>
+                        </div>
+                    </section>
+                </template>
+
+                <!-- ═══ Agents ═══ -->
+                <template v-else-if="view === 'agents' && st">
+                    <section class="ui-block">
+                        <div class="ui-sec">
+                            <h2 class="ui-h2" title="Déplace les agents entre notre serveur et Voxnode, selon où sont les numéros et les clients">Régulateur</h2>
+                            <span class="ui-sec-sub">{{ ['toutes les 30 s', modified(B.regulateur.keys)].filter(Boolean).join(' · ') }}</span>
+                            <div class="ui-sec-tools">
+                                <a v-if="!editOn('regulateur')" href="/live" class="ui-more">Journal du régulateur, dans Live<ChevronRight :size="14" :stroke-width="2" /></a>
+                                <span v-if="editBlocked('regulateur')" class="sv-why">{{ editBlocked('regulateur') }}</span>
+                                <button v-if="!editOn('regulateur')" type="button" class="ui-btn" :disabled="!!edit.id" :title="editTip('regulateur')" @click="startEdit('regulateur')">Modifier</button>
+                            </div>
+                        </div>
+                        <div class="ui-card pad" :class="editOn('regulateur') && sending && 'ui-dim'">
+                            <dl v-if="!editOn('regulateur')" class="ui-facts stack" :style="lw">
+                                <div v-if="tel.regulator_present"><dt>Dernière décision</dt><dd v-if="regStopped"><span class="ui-neg">Arrêté · {{ lastRun?.at ? `dernière décision ${when(lastRun.at, true)}` : 'aucune décision connue' }}</span></dd><dd v-else :title="lastRun.reason || undefined">{{ cap(ago(lastRun.at, now)) }}<span v-if="lastRunText" class="ui-muted"> · {{ lastRunText }}</span></dd></div>
+                                <div v-for="k in B.regulateur.keys" :key="k"><dt :title="F[k].hint">{{ F[k].label }}</dt><dd>{{ F[k].fmt(st[k]) }}<span v-if="F[k].hint" class="ui-muted"> · {{ F[k].hint }}</span></dd></div>
+                            </dl>
+                            <template v-else>
+                                <Notice v-if="edit.conflict" tone="error" :text="`Modifié par quelqu'un d'autre pendant votre saisie : ${edit.conflict}`" action="Reprendre avec les nouvelles valeurs" :closable="false" @act="resumeWithNew" />
+                                <div class="sv-form">
+                                    <FormRow v-for="k in B.regulateur.keys" :key="k" :label="F[k].label" :hint="F[k].hint" :error="editErrors[k]" :for="`f-${k}`">
+                                        <TextField :id="`f-${k}`" v-model="edit.draft[k]" :suffix="F[k].sfx" inputmode="numeric" width="130px" :invalid="!!editErrors[k]" />
+                                    </FormRow>
+                                </div>
+                                <div class="sv-foot">
+                                    <dl v-if="editChanges.length && !edit.conflict" class="ui-facts stack sv-review" :style="lw"><div v-for="[l, a, z] in editChanges" :key="l"><dt>{{ l }}</dt><dd><span class="ui-muted" :class="nw(a)">{{ a }}</span> <span :class="nw(z)">→ <strong>{{ z }}</strong></span></dd></div></dl>
+                                    <span v-else class="sv-why">{{ edit.conflict ? 'Reprenez avec les nouvelles valeurs pour enregistrer' : 'Aucun changement' }}</span>
+                                    <div class="sv-btns"><button type="button" class="ui-btn" :disabled="sending" @click="cancelEdit">Annuler</button><button type="button" class="ui-btn primary" :disabled="!canSave" @click="save">{{ sending ? 'Enregistrement…' : 'Enregistrer' }}</button></div>
+                                </div>
+                            </template>
+                        </div>
+                    </section>
+
+                    <section class="ui-block">
+                        <div class="ui-sec">
+                            <h2 class="ui-h2">Pauses et modes</h2>
+                            <span v-if="modified(['break_advice_ok_margin'])" class="ui-sec-sub">{{ modified(['break_advice_ok_margin']) }}</span>
+                            <div class="ui-sec-tools">
+                                <template v-if="!editOn('pauses')">
+                                    <a href="/live" class="ui-more">Pauses, dans Live<ChevronRight :size="14" :stroke-width="2" /></a>
+                                    <a href="/live#modes" class="ui-more">Modes, dans Live<ChevronRight :size="14" :stroke-width="2" /></a>
+                                </template>
+                                <span v-if="editBlocked('pauses')" class="sv-why">{{ editBlocked('pauses') }}</span>
+                                <button v-if="!editOn('pauses')" type="button" class="ui-btn" :disabled="!!edit.id" :title="editTip('pauses')" @click="startEdit('pauses')">Modifier</button>
+                            </div>
+                        </div>
+                        <div class="ui-card pad" :class="editOn('pauses') && sending && 'ui-dim'">
+                            <dl v-if="!editOn('pauses')" class="ui-facts stack" :style="lw">
+                                <div><dt title="Affiché dans le bloc Pauses de Live">Marge pour « bon moment pour une pause »</dt><dd>{{ plural(st.break_advice_ok_margin, 'agent libre', 'agents libres') }} de plus que d'appelants en attente</dd></div>
+                                <div><dt title="Agent forcé : toujours sur notre serveur ou toujours chez Voxnode, sans le régulateur ; même compte que Live">Mode des agents</dt><dd>{{ pinned.length ? `${plural(pinned.length, 'agent forcé', 'agents forcés')}, les autres automatiques` : 'Tous automatiques' }}</dd></div>
+                                <div v-for="g in pinGroups" :key="g.pin"><dt>{{ g.label }}</dt><dd :title="g.names.length > PIN_LIST ? g.all : undefined">{{ g.text }}</dd></div>
+                            </dl>
+                            <template v-else>
+                                <Notice v-if="edit.conflict" tone="error" :text="`Modifié par quelqu'un d'autre pendant votre saisie : ${edit.conflict}`" action="Reprendre avec les nouvelles valeurs" :closable="false" @act="resumeWithNew" />
+                                <div class="sv-form">
+                                    <FormRow :label="F.break_advice_ok_margin.label" :hint="F.break_advice_ok_margin.hint" :error="editErrors.break_advice_ok_margin" for="f-margin">
+                                        <TextField id="f-margin" v-model="edit.draft.break_advice_ok_margin" suffix="agents" inputmode="numeric" width="130px" :invalid="!!editErrors.break_advice_ok_margin" />
+                                    </FormRow>
+                                </div>
+                                <div class="sv-foot">
+                                    <dl v-if="editChanges.length && !edit.conflict" class="ui-facts stack sv-review" :style="lw"><div v-for="[l, a, z] in editChanges" :key="l"><dt>{{ l }}</dt><dd><span class="ui-muted" :class="nw(a)">{{ a }}</span> <span :class="nw(z)">→ <strong>{{ z }}</strong></span></dd></div></dl>
+                                    <span v-else class="sv-why">{{ edit.conflict ? 'Reprenez avec les nouvelles valeurs pour enregistrer' : 'Aucun changement' }}</span>
+                                    <div class="sv-btns"><button type="button" class="ui-btn" :disabled="sending" @click="cancelEdit">Annuler</button><button type="button" class="ui-btn primary" :disabled="!canSave" @click="save">{{ sending ? 'Enregistrement…' : 'Enregistrer' }}</button></div>
+                                </div>
+                            </template>
+                        </div>
+                    </section>
+                </template>
+
+                <!-- ═══ Fournisseurs ═══ -->
+                <template v-else-if="view === 'fournisseurs'">
+                    <section class="ui-block">
+                        <div class="ui-sec"><h2 class="ui-h2">Pour un nouveau fournisseur</h2></div>
+                        <div class="ui-card pad">
+                            <dl class="ui-facts stack" :style="lw">
+                                <div><dt title="Adresse de notre serveur, à laquelle le fournisseur envoie ses appels">IP à lui donner</dt><dd><span class="ui-mono sv-mono">{{ I.selfhosted_ip }}</span><span class="sv-cp"><CopyButton :text="I.selfhosted_ip" label="Copier l'IP" /></span></dd></div>
+                                <div><dt title="Seuls les numéros de ces fournisseurs peuvent arriver sur notre serveur (fiche de chaque fournisseur)">Fournisseurs routables chez nous</dt><dd>{{ D.providers?.length ? D.providers.map((p) => p.name).join(', ') : 'Aucun' }} · <a href="/suppliers" class="ui-more">Fiches des fournisseurs</a></dd></div>
+                            </dl>
+                        </div>
+                    </section>
+                    <section class="ui-block">
+                        <div class="ui-sec">
+                            <h2 class="ui-h2" title="Seuls les appels venant de ces adresses arrivent sur notre serveur. Voxnode n'en fait pas partie : il ne nous envoie jamais d'appels">IP autorisées</h2>
+                            <span v-if="ipsR?.ok" class="ui-sec-sub">{{ plural(ips.length, 'adresse') }}</span>
+                            <div class="ui-sec-tools"><button type="button" class="ui-btn" data-shot="ajout-ip" :disabled="!sip" @click="openIp">Autoriser une IP</button></div>
+                        </div>
+                        <Notice v-if="ipsR && !ipsR.ok" tone="error" :text="`Impossible de lire la liste. Erreur : ${ipsR.error}`" :closable="false" />
+                        <div v-else-if="ipsR" class="ui-card">
+                            <table class="ui-table">
+                                <colgroup><col class="sv-c-ip" /><col /></colgroup>
+                                <thead v-if="ips.length"><tr><th class="l">IP</th><th class="l">Action</th></tr></thead>
                                 <tbody>
-                                    <tr v-for="r in networkRows" :key="`${r.agent_id}-${r.platform}`" class="border-b border-gray-50 last:border-b-0">
-                                        <td class="whitespace-nowrap px-4 py-1.5">
-                                            <span class="font-medium text-gray-900">{{ r.username || `#${r.agent_id}` }}</span>
-                                            <span v-if="r.name" class="ml-2 text-xs text-gray-400">{{ r.name }}</span>
-                                        </td>
-                                        <td class="whitespace-nowrap px-3 py-1.5 text-gray-600">{{ PLATFORMS[r.platform] }}</td>
-                                        <td class="whitespace-nowrap px-3 py-1.5 tabular-nums" :class="liveText(r.live).old ? 'text-gray-400' : (r.live?.net_sip_ms > 600 ? 'text-red-600' : 'text-gray-700')" :title="liveText(r.live).at ? `Mesuré le ${formatDateTime(new Date(liveText(r.live).at).toISOString())}` : ''">
-                                            {{ liveText(r.live).text }}
-                                        </td>
-                                        <td class="px-3 py-1.5 text-right tabular-nums" :class="r.sip_avg > 600 ? 'font-medium text-red-600' : 'text-gray-900'">{{ ms(r.sip_avg) }}</td>
-                                        <td class="px-3 py-1.5 text-right tabular-nums text-gray-600">{{ ms(r.sip_max) }}</td>
-                                        <td class="px-3 py-1.5 text-right tabular-nums" :class="r.sip_lost >= 3 ? 'font-medium text-red-600' : r.sip_lost ? 'text-gray-900' : 'text-gray-300'">{{ r.sip_lost }}</td>
-                                        <td class="px-3 py-1.5 text-right tabular-nums" :class="r.disconnects >= 2 ? 'font-medium text-red-600' : r.disconnects ? 'text-gray-900' : 'text-gray-300'">{{ r.disconnects }}</td>
-                                        <td class="px-3 py-1.5 text-right tabular-nums text-gray-600">{{ ms(r.http_avg) }}</td>
-                                        <td class="whitespace-nowrap px-4 py-1.5" :class="r.flagged ? 'font-medium text-red-600' : 'text-gray-500'">{{ r.flagged ? 'À surveiller' : 'Bon' }}</td>
-                                    </tr>
-                                    <tr v-if="!networkLoading && network && !networkRows.length">
-                                        <td colspan="9" class="px-4 py-6 text-center text-gray-400">Aucune mesure sur la période</td>
+                                    <tr v-if="!ips.length" class="r-plain"><td colspan="2" class="l ui-neg">Aucune IP autorisée : notre serveur ne reçoit aucun appel de fournisseur.</td></tr>
+                                    <tr v-for="ip in ips" :key="ip" class="r-plain">
+                                        <td class="l ui-mono">{{ ip }}</td>
+                                        <td class="l sv-act"><button type="button" class="ui-btn icon sm" :aria-label="`Retirer ${ip}…`" :title="`Retirer ${ip}…`" :disabled="sending" @click="askRemoveIp(ip)"><Trash2 :size="13" :stroke-width="2.4" /></button></td>
                                     </tr>
                                 </tbody>
                             </table>
                         </div>
-                    </div>
-                </details>
+                    </section>
+                </template>
 
-                <!-- Dernières pannes : historique, replié -->
-                <details v-if="healthEvents.length" class="rounded-lg border border-gray-100 bg-white text-sm">
-                    <summary class="flex cursor-pointer items-center gap-3 px-4 py-2.5">
-                        <span class="font-semibold text-gray-900">Pannes et redémarrages de notre serveur</span>
-                        <span class="text-gray-600">{{ healthEvents.length }} événement{{ healthEvents.length > 1 ? 's' : '' }} · dernier le {{ formatDateTime(healthEvents[0].at) }}</span>
-                    </summary>
-                    <ul class="space-y-1 border-t border-gray-100 px-4 py-3">
-                        <li v-for="(e, i) in healthEvents" :key="i" class="flex gap-3">
-                            <span class="shrink-0 tabular-nums text-gray-400">{{ formatDateTime(e.at) }}</span>
-                            <span :class="HEALTH_EVENTS[e.state]?.class ?? 'text-gray-700'">{{ HEALTH_EVENTS[e.state]?.label ?? e.state }}</span>
-                            <span class="min-w-0 truncate text-gray-500" :title="e.reason">{{ e.reason }}</span>
-                        </li>
-                    </ul>
-                </details>
+                <!-- ═══ Serveur ═══ -->
+                <template v-else-if="view === 'serveur'">
+                    <Notice v-if="sip && !health" tone="error" :text="`Impossible de lire l'état de notre serveur. Erreur : ${src('health')?.error ?? '—'}`" :closable="false" />
+                    <template v-if="health">
+                        <section class="ui-block">
+                            <div class="ui-sec"><h2 class="ui-h2">Stockage</h2><span v-if="narrow && storageNotes.length" class="ui-sec-sub"><template v-for="(n, i) in storageNotes" :key="i">{{ i ? ' · ' : '' }}<span :class="n.bad && 'ui-neg'">{{ n.t }}</span></template></span></div>
+                            <!-- Une ligne par rangée (38 px) : nombre de fichiers dans sa colonne, précisions à la suite du libellé [D10, N8] ;
+                                 « Utilisé % » à côté d'« Utilisé » [D13] -->
+                            <!-- Téléphone : les précisions passent dans le sous-titre (rangées d'une ligne, libellés courts), fondu de défilement (ScrollBox) -->
+                            <div class="ui-card">
+                                <ScrollBox>
+                                <table class="ui-table sv-st">
+                                    <thead><tr><th class="l">Emplacement</th><th>Utilisé</th><th title="Part de l'espace total utilisée">Utilisé %</th><th>Libre</th><th>Total</th><th>Fichiers</th></tr></thead>
+                                    <tbody>
+                                        <template v-for="d in disks" :key="d.p">
+                                            <tr class="r-plain">
+                                                <td class="l"><span :class="d.p === 'disk_data' && usage && 'lbl'">{{ d.label }}</span><span v-if="!narrow && d.p === 'disk_data' && usage?.computed_at" class="ui-muted"> · détail calculé {{ at(usage.computed_at) }}</span></td>
+                                                <td>{{ size(d.used) }}</td>
+                                                <td :class="(d.pct == null || d.pct === 0) && 'zero'">{{ d.pct == null ? '—' : d.pct > 0 && d.pct < 0.05 ? '< 0,1 %' : pc1(d.pct) }}</td>
+                                                <td :class="d.low && 'ui-neg'">{{ size(d.free) }}</td>
+                                                <td :title="d.reserved > 0.05e9 ? `Dont ${size(d.reserved)} réservés au système : Libre + Utilisé = ${size(d.free + d.used)}` : undefined">{{ size(d.total) }}</td>
+                                                <td class="zero">—</td>
+                                            </tr>
+                                            <template v-if="d.p === 'disk_data' && usage">
+                                                <tr v-for="r in usageRows" :key="r.k" class="r-plain">
+                                                    <td class="l in" :title="r.tip">{{ r.label }}<span v-if="r.sub && !narrow" class="ui-muted"> · {{ r.sub }}</span></td>
+                                                    <td :class="!r.bytes && 'zero'">{{ r.bytes == null ? '—' : size(r.bytes) }}</td>
+                                                    <td class="zero">—</td>
+                                                    <td class="zero">—</td>
+                                                    <td class="zero">—</td>
+                                                    <td :class="!r.files && 'zero'">{{ r.files == null ? '—' : nf(r.files) }}</td>
+                                                </tr>
+                                            </template>
+                                        </template>
+                                        <tr v-if="cloud" class="r-plain">
+                                            <td class="l" title="Enregistrements convertis en mp3, envoyés sur le stockage OVH puis effacés du disque ; écoute par un lien à jeton. Taille recalculée chaque jour à 05:17"><span>Cloud des enregistrements</span><span v-if="!narrow" :class="cloud.stale ? 'ui-neg' : 'ui-muted'"> · {{ cloud.age == null ? 'jamais calculé' : `calculé ${at(cloud.computed_at)}` }}</span></td>
+                                            <td>{{ size(cloud.bytes) }}</td>
+                                            <td class="zero">—</td>
+                                            <td class="zero">—</td>
+                                            <td class="zero">—</td>
+                                            <td :class="!cloud.objects && 'zero'">{{ nf(cloud.objects ?? 0) }}</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                                </ScrollBox>
+                            </div>
+                        </section>
+
+                        <section class="ui-block">
+                            <div class="ui-sec"><h2 class="ui-h2">Machine et adresses</h2><div class="ui-sec-tools"><a href="/live" class="ui-more">Pannes et redémarrages, dans Live<ChevronRight :size="14" :stroke-width="2" /></a></div></div>
+                            <div class="ui-card pad">
+                                <dl class="ui-facts stack" :style="lw">
+                                    <div><dt>Adresse IP</dt><dd><span class="ui-mono sv-mono">{{ I.selfhosted_ip }}</span><span class="sv-cp"><CopyButton :text="I.selfhosted_ip" label="Copier l'IP" /></span></dd></div>
+                                    <div><dt title="Adresse à laquelle les téléphones des agents se connectent">Adresse des téléphones</dt><dd><span class="ui-mono sv-mono">{{ I.wss }}</span><span class="sv-cp"><CopyButton :text="I.wss" label="Copier l'adresse" /></span></dd></div>
+                                    <div><dt>Machine</dt><dd>{{ I.machine }}</dd></div>
+                                    <div><dt>Système</dt><dd>{{ I.system }} · <span :class="!asterisk && 'nil'">{{ asterisk ? `Asterisk ${asterisk}` : 'Asterisk —' }}</span></dd></div>
+                                    <div><dt title="Depuis le dernier démarrage d'Asterisk">En service depuis</dt><dd :class="health.uptime_seconds == null && 'nil'">{{ health.uptime_seconds == null ? '—' : `${span(health.uptime_seconds)} · démarré ${at(Math.round(D.fetched_at - health.uptime_seconds))}` }}</dd></div>
+                                </dl>
+                            </div>
+                        </section>
+                    </template>
+                    <section class="ui-block">
+                        <div class="ui-sec"><h2 class="ui-h2" title="Durées fixées par le programme de téléphonie : ce ne sont pas des réglages">Conservation</h2><span class="ui-sec-sub">non modifiable ici · purge chaque jour à {{ I.retention.purge_at }}</span></div>
+                        <div class="ui-card pad">
+                            <dl class="ui-facts stack" :style="lw">
+                                <div><dt>Enregistrements avec un agent</dt><dd>{{ I.retention.agent_days }} jours</dd></div>
+                                <div><dt>Enregistrements des transferts</dt><dd>{{ I.retention.transfer_days }} jours</dd></div>
+                                <div><dt>Appelants en liste noire</dt><dd>Enregistrements gardés, jamais purgés</dd></div>
+                                <div><dt title="Historique du bloc Réseau des agents, dans Live">Mesures du réseau des agents</dt><dd>{{ I.retention.network_days }} jours</dd></div>
+                            </dl>
+                        </div>
+                    </section>
+                </template>
             </template>
         </div>
+
+        <!-- Confirmation : avant → après, puis la conséquence -->
+        <ConfirmDialog v-model:open="cf.open" :title="cf.title" :text="cf.text" :action="cf.action" :danger="cf.danger" :busy="cf.busy" @confirm="runConfirm">
+            <dl v-if="cf.rows.length" class="ui-facts boxed stack sv-cfrows" style="--facts-lw: 150px"><div v-for="[l, a, z] in cf.rows" :key="l"><dt>{{ l }}</dt><dd><span class="ui-muted" :class="nw(a)">{{ a }}</span> <span :class="nw(z)">→ <strong>{{ z }}</strong></span></dd></div></dl>
+        </ConfirmDialog>
+
+        <!-- Autoriser une IP : la confirmation est dans la fenêtre -->
+        <DetailDialog v-model:open="ipDlg.open" title="Autoriser une IP" fit>
+            <!-- Largeur fixe : une erreur ou la confirmation passent à la ligne sans élargir la fenêtre [N5] -->
+            <div class="sv-dlg sv-dlg-w">
+                <FormRow label="IP ou plage" :error="ipCheck || ipDlg.error" for="f-ip">
+                    <TextField id="f-ip" v-model="ipDlg.value" mono placeholder="1.2.3.4 ou 1.2.3.0/24" width="100%" :invalid="!!(ipCheck || ipDlg.error)" />
+                </FormRow>
+            </div>
+            <template #foot>
+                <span class="sv-why sv-grow sv-grow-0">{{ ipDlg.value.trim() && !ipCheck ? `Le fournisseur pourra envoyer des appels depuis ${ipDlg.value.trim()}${ipDlg.value.includes('/') ? `, soit ${plural(rangeSize(ipDlg.value.trim()), 'adresse')}` : ''}, environ 1 s après l'ajout.` : '' }}</span>
+                <button type="button" class="ui-btn" @click="ipDlg.open = false">Annuler</button>
+                <button type="button" class="ui-btn primary" :disabled="!ipDlg.value.trim() || !!ipCheck || ipDlg.busy" @click="addIp">{{ ipDlg.busy ? 'Ajout…' : ipDlg.value.trim() && !ipCheck ? `Autoriser ${ipDlg.value.trim()}` : 'Autoriser' }}</button>
+            </template>
+        </DetailDialog>
+
+        <!-- Ajouter un son (depuis la saisie d'une liste) -->
+        <DetailDialog v-model:open="snd.open" :title="`Ajouter un son à ${edit.id && LISTS[edit.id] ? LISTS[edit.id].label : 'la liste'}`" fit :guard="sndGuard">
+            <!-- Même largeur que « Autoriser une IP » ; choix à la largeur de son contenu [N4] -->
+            <div class="sv-dlg sv-dlg-w">
+                <div class="ui-seg sv-seg" role="group" aria-label="Origine du son">
+                    <button type="button" :class="snd.mode === 'upload' && 'on'" :disabled="snd.busy" @click="snd.mode = 'upload'">Nouveau fichier</button>
+                    <button type="button" :class="snd.mode === 'existing' && 'on'" :disabled="snd.busy || !addable.length" @click="snd.mode = 'existing'">Déjà envoyé</button>
+                </div>
+                <template v-if="snd.mode === 'upload'">
+                    <FormRow label="Fichier" hint="audio, 50 Mo au plus ; converti au format téléphone" for="f-file">
+                        <label class="ui-btn" for="f-file">{{ snd.file ? snd.file.name : 'Choisir un fichier' }}</label>
+                        <input id="f-file" type="file" accept="audio/*" class="sv-file" :disabled="snd.busy" @change="(e) => (snd.file = e.target.files[0] ?? null)" />
+                    </FormRow>
+                    <FormRow label="Nom" hint="facultatif ; nettoyé, un code unique est ajouté" for="f-sname">
+                        <TextField id="f-sname" v-model="snd.name" width="260px" placeholder="annonce-noel" :disabled="snd.busy" />
+                    </FormRow>
+                </template>
+                <FormRow v-else label="Son" for="f-existing">
+                    <SelectField id="f-existing" v-model="snd.existing" :options="addable.map((s) => ({ value: s.name, label: `${s.name} · ${wait(s.duration)}` }))" width="100%" />
+                </FormRow>
+                <p v-if="snd.error" class="ui-neg sv-p">{{ snd.error }}</p>
+                <p v-if="snd.abandon" class="ui-neg sv-p">Abandonner l'envoi ? Le fichier ne sera pas ajouté.</p>
+            </div>
+            <template #foot>
+                <span class="sv-why sv-grow sv-grow-0">{{ snd.busy ? (snd.converting ? 'Conversion sur notre serveur…' : `Envoi : ${Math.round((snd.progress ?? 0) * 100)} %`) : snd.mode === 'upload' ? "Le fichier est envoyé à notre serveur maintenant. Il ne sera joué qu'après l'enregistrement de la liste." : "Il ne sera joué qu'après l'enregistrement de la liste." }}</span>
+                <template v-if="snd.abandon"><button type="button" class="ui-btn" @click="snd.abandon = false">Continuer l'envoi</button><button type="button" class="ui-btn danger" @click="abandonUpload">Abandonner</button></template>
+                <template v-else>
+                    <button type="button" class="ui-btn" :disabled="snd.busy" @click="snd.open = false">Annuler</button>
+                    <button type="button" class="ui-btn primary" :disabled="snd.busy || (snd.mode === 'upload' ? !snd.file : !snd.existing)" @click="addSound">{{ snd.busy ? 'Envoi…' : snd.mode === 'upload' ? 'Envoyer et ajouter' : 'Ajouter à la liste' }}</button>
+                </template>
+            </template>
+        </DetailDialog>
+
+        <UndoBar :text="msg.text" :tone="msg.tone" :lifted="!!player.item" @close="msg.text = ''" />
+        <AudioBar />
     </AppLayout>
 </template>
+
+<style scoped>
+/* Page de réglages : colonne de lecture limitée (faits et formulaires), comme une fiche */
+.sv-page { max-width: 1120px; --sv-lw: 280px; }
+/* Un seul retrait gauche dans la page : tableaux au retrait des cartes de faits (16 px), toutes largeurs [N6 ; demande 5 pour le thème] */
+.sv-page .ui-table { --edge-x: 16px; }
+/* Saisie : colonne des libellés de FormRow à la largeur des faits (--sv-lw), les champs commencent sous les valeurs lues [D1 ;
+   demande 3 : prop du kit qui remplacera cette largeur] ; au téléphone, libellé au-dessus (règle de FormRow) */
+.sv-form > .kit-fr { grid-template-columns: var(--sv-lw) minmax(0, 1fr); }
+/* En-tête de bloc : titre et outils (liens, boutons) ne se coupent jamais, seul le sous-titre se resserre [D1, N4, O5] */
+.sv-page .ui-sec > .ui-h2, .sv-page .ui-sec-tools { flex-shrink: 0; }
+.sv-top { display: flex; flex-direction: column; gap: 8px; }
+.sv-fresh { font-size: 12.5px; color: var(--tx-3); font-variant-numeric: tabular-nums; }
+.sv-why { font-size: 12.5px; color: var(--tx-3); }
+.sv-line { margin: 0; font-size: 13px; }
+/* Identifiant (classe du thème .ui-mono) dans un fait : la police à chasse fixe a d'autres hauteurs ; sans line-height propre, elle grandissait la ligne de 1 px [D6, N7] */
+.sv-mono { line-height: 1; }
+.sv-form { display: flex; flex-direction: column; gap: 14px; }
+.sv-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.sv-foot { display: flex; align-items: flex-end; gap: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.sv-foot-t { padding: 14px 16px; } /* retrait des faits (.ui-card.pad) : la relecture tombe sur la colonne des valeurs de la page [D9] */
+.sv-review { flex: 1; min-width: 0; }
+.sv-foot > .sv-why { flex: 1; }
+.sv-btns { display: flex; gap: 8px; margin-left: auto; }
+.sv-in { margin: 12px 16px 0; }
+.sv-sub { margin-top: 4px; }
+/* Boutons d'icône du kit (.ui-btn.icon.sm, 26 px) dans une rangée : placés sur la ligne (19 px) sans la grandir [D2, N12] */
+.sv-act .ui-btn.icon.sm { margin: -3px 0 -4px; vertical-align: top; }
+.sv-act .ui-btn.icon.sm + .ui-btn.icon.sm { margin-left: 6px; }
+/* Colonnes posées en largeurs fixes, la dernière prend le reste : rien ne bouge d'un état à l'autre [D6, O13].
+   1re colonne de Plateformes et d'IP autorisées : la 2e tombe sur la colonne des valeurs des faits (16 + --sv-lw + 16 px) [D5, N6] */
+.sv-pf { table-layout: fixed; }
+.sv-c-name, .sv-c-ip { width: calc(var(--sv-lw) + 32px - var(--cell-x)); }
+.sv-c-state { width: 380px; }
+/* Sons : un gabarit pour les cinq tableaux, mêmes colonnes au même endroit [D7, T10] ; téléphone (.ph) : # · Son · Action */
+.sv-snd { table-layout: fixed; }
+.sv-snd:not(.ph) { min-width: 840px; }
+.sv-c-n { width: 52px; }
+.sv-c-dur { width: 104px; }
+.sv-c-sent { width: 150px; }
+.sv-snd.ph .sv-c-n { width: 40px; }
+/* Action : la place de trois boutons de 26 px (saisie), à toutes les largeurs ; Son prend le reste, nom coupé par « … » à la
+   largeur réelle (nom entier en infobulle) [N1] */
+.sv-c-a { width: 136px; }
+.sv-name .v { white-space: nowrap; }
+/* Saisie : la rangée se glisse (souris) ; ↑ ↓ restent ; plus de poignée qui décalait le nom [N8] */
+.sv-drag { cursor: grab; }
+/* Message de liste vide : passe à la ligne au téléphone [N1, O4] ; même hauteur qu'une carte d'un fait (.ui-card.pad) [N7] */
+.sv-snd td.sv-empty { white-space: normal; padding-top: 16px; padding-bottom: 16px; }
+/* Bouton de copie dans un fait : boîte de hauteur nulle centrée sur le texte, le bouton (24 px) déborde sans grandir la ligne ;
+   la rangée garde le pas de .ui-facts (26 px) [D6, N7] */
+.sv-cp { display: inline-flex; align-items: center; height: 0; margin-left: 4px; vertical-align: middle; }
+/* Valeur figée d'un réglage non modifiable, dans une saisie : sur la ligne d'un champ (30 px) [N12] */
+.sv-ro { display: block; padding: 6px 0; line-height: 18px; }
+.sv-nw { white-space: nowrap; }
+.sv-dlg { display: flex; flex-direction: column; gap: 14px; padding: 18px 20px; }
+.sv-grow { flex: 1; min-width: 0; }
+.sv-grow-0 { flex-basis: 0; width: 0; }
+.sv-dlg-w { width: 560px; max-width: 100%; box-sizing: border-box; }
+.sv-seg { align-self: flex-start; }
+.sv-file { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.sv-p { margin: 0; font-size: 13px; }
+.sv-cfrows { margin: 4px 0 8px; }
+.sv-hours { font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) {
+    .sv-form > .kit-fr { grid-template-columns: minmax(0, 1fr); }
+    /* Lecture : deux boutons au plus ; saisie : trois (136 px) [N1] */
+    .sv-c-a.rd { width: 96px; }
+    .sv-c-name { width: 132px; }
+    .sv-c-ip { width: 200px; }
+    .sv-c-state { width: auto; }
+    .sv-pf col:last-child { width: 96px; }
+    /* État : la précision passe à la ligne plutôt que de déborder sur Depuis */
+    .sv-pf td .d { white-space: normal; }
+    .sv-foot { flex-direction: column; align-items: stretch; }
+    .sv-btns { margin-left: 0; justify-content: flex-end; }
+}
+</style>

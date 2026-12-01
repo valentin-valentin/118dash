@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Call;
+use App\Support\BrandName;
+use App\Support\BrandPhone;
 
 use Illuminate\Http\Client\Pool;
 use Illuminate\Http\JsonResponse;
@@ -19,23 +21,26 @@ use Throwable;
  *
  * Une seule mesure : la médiane de la durée réelle des transferts de la marque sur 7 ou 30 jours (au moins N mesurés, 3 par défaut).
  * Seules les marques sous le seuil choisi (60 s par défaut) sont affichées, la plus basse en premier.
- * Une marque vérifiée est rangée en bas, grisée ; elle revient dans la liste si ses transferts postérieurs à la
- * vérification sont encore sous le seuil.
+ * Une marque vérifiée (brands.transfer_checked_at) est dans « Vérifiées » quels que soient ses chiffres ; elle revient
+ * « À vérifier » si ses transferts postérieurs à la vérification (au moins N mesurés) ont encore une médiane sous le seuil.
+ * Fiche d'un transfert : même règle que la page Marques (BrandTransfers : clé de nom, fiches jumelles par numéro) ; sans
+ * nom de marque, la fiche dont c'est le seul numéro.
  *
  * Durée réelle d'un transfert (calls.transfer_real_duration) :
  *   - Voxnode : duration_transfer comprend une attente avant la mise en relation ; la vraie durée est celle de
  *     l'enregistrement record_transfer, un mp3 à débit constant de 32 kbit/s : durée = Content-Length × 8 / 32000.
  *     Mesurée par une requête HEAD, à l'ouverture de la page, pour les transferts de la période pas encore mesurés.
- *     Pas d'enregistrement (adresse vide, ou fichier absent : 403/404) = aucun son de mise en relation = 0 s.
+ *     Pas d'enregistrement (adresse vide, ou fichier absent : 403/404, écrit 0) = durée inconnue : ni mesuré ni dans la
+ *     médiane, compté à part (« sans enregistrement ») ; sur 90 jours, aucun enregistrement Voxnode lu ne dure de 1 à 5 s
+ *     et la durée brute de ces transferts va jusqu'à 3 min : un 0 s ne prouve pas un numéro mort (questions V1, V2).
  *     65535 = fichier présent mais taille inconnue (ignoré, pas remesuré).
  *   - Notre serveur : duration_transfer, qui part du décroché de la marque.
- * Le service interne (+33184131572) n'est pas une marque : exclu. Jours en heure de Paris.
+ * Un transfert vers le numéro du Backup (service interne, BrandPhone::BACKUP_TAIL) n'est pas arrivé à la marque : exclu.
+ * Jours en heure de Paris. Page : TransferCheck.vue (plan docs/refonte/verifier-transferts/plan.md).
  */
 class BrandCheckController extends Controller
 {
     private const TZ = 'Europe/Paris';
-
-    private const INTERNAL_SERVICE = '184131572';
 
     private const UNREADABLE = 65535;
 
@@ -53,7 +58,7 @@ class BrandCheckController extends Controller
 
     public function index(): Response
     {
-        return Inertia::render('BrandChecks');
+        return Inertia::render('TransferCheck');
     }
 
     /**
@@ -66,7 +71,7 @@ class BrandCheckController extends Controller
             ->where('called_at', '<=', $to->copy()->utc())
             ->where('duration_transfer', '>', 0)
             ->where('brand_phonenumber', '!=', '')
-            ->whereRaw('RIGHT(brand_phonenumber, 9) <> ?', [self::INTERNAL_SERVICE]);
+            ->whereRaw('RIGHT(brand_phonenumber, 9) <> ?', [BrandPhone::BACKUP_TAIL]);
     }
 
     private function period(Request $request): array
@@ -96,8 +101,8 @@ class BrandCheckController extends Controller
         }
 
         $batch = $pending()->limit(self::MEASURE_BATCH)->pluck('record_transfer', 'id');
+        $sizes = [];
         if ($batch->isNotEmpty()) {
-            $sizes = [];
             foreach ($batch->chunk(150, true) as $chunk) {
                 $responses = Http::pool(fn (Pool $pool) => $chunk->map(fn ($url, $id) => $pool->as((string) $id)->timeout(10)->head($url))->all());
                 foreach ($responses as $id => $response) {
@@ -118,7 +123,8 @@ class BrandCheckController extends Controller
             }
         }
 
-        return response()->json(['measured' => $batch->count(), 'remaining' => $pending()->count()]);
+        // Nombre réellement écrit : 0 quand tout le lot a échoué (stockage en panne), la page s'arrête alors
+        return response()->json(['measured' => count($sizes), 'remaining' => $pending()->count()]);
     }
 
     /**
@@ -135,12 +141,25 @@ class BrandCheckController extends Controller
         $threshold = (int) ($params['threshold'] ?? 60);
         $minMeasured = (int) ($params['min'] ?? self::MIN_MEASURED);
 
-        // Fiche de la marque d'un transfert : l'appel ne garde que le nom et le numéro composé. On cherche d'abord
-        // le nom + ce numéro, sinon le nom seul s'il n'appartient qu'à une marque (numéro corrigé depuis l'appel).
+        // Fiche de la marque d'un transfert, règle de la page Marques (BrandTransfers) : clé de nom (« FNAC » → « Fnac ») ;
+        // plusieurs fiches sous la même clé (jumelles) : celle du numéro composé. Sans nom : la seule fiche de ce numéro.
         $known = DB::table('brands')->get(['id', 'name', 'phonenumber', 'transfer_checked_at'])->keyBy('id');
-        $byNameNumber = $known->filter(fn ($b) => $b->phonenumber)->keyBy(fn ($b) => $b->name . '|' . $this->lastDigits($b->phonenumber));
-        $byUniqueName = $known->groupBy('name')->filter(fn ($g) => $g->count() === 1)->map->first();
-        $brandOf = fn ($r) => $byNameNumber[$r->brand_name . '|' . $this->lastDigits($r->brand_phonenumber)] ?? $byUniqueName[$r->brand_name] ?? null;
+        $byKey = $known->groupBy(fn ($b) => BrandName::key($b->name));
+        $byNumber = $known->filter(fn ($b) => BrandPhone::normalize($b->phonenumber))->groupBy(fn ($b) => BrandPhone::normalize($b->phonenumber))
+            ->filter(fn ($g) => $g->count() === 1)->map->first();
+        $brandOf = function ($r) use ($byKey, $byNumber) {
+            $norm = BrandPhone::normalize($r->brand_phonenumber);
+            $key = BrandName::key($r->brand_name);
+            if ($key === '') {
+                return $norm ? ($byNumber[$norm] ?? null) : null;
+            }
+            $same = $byKey[$key] ?? collect();
+            if ($same->count() > 1) {
+                $same = $norm ? $same->filter(fn ($b) => BrandPhone::normalize($b->phonenumber) === $norm) : collect();
+            }
+
+            return $same->count() === 1 ? $same->first() : null;
+        };
 
         $rows = $this->transfers($from, $to)
             ->when($params['hangup'] ?? null, fn ($q, $hangup) => $q->where('who_hangup', $hangup))
@@ -151,8 +170,9 @@ class BrandCheckController extends Controller
         $brands = [];
         foreach ($rows as $r) {
             $real = $this->realDuration($r);
-            if ($real === null) {
-                continue;
+            $noRecord = $real === null && $this->noRecord($r);
+            if ($real === null && !$noRecord) {
+                continue; // pas encore mesuré, ou illisible
             }
             // Une ligne par fiche de marque (tous ses numéros), sinon par nom + numéro composé
             $brand = $brandOf($r);
@@ -165,19 +185,24 @@ class BrandCheckController extends Controller
                 'checked_at' => $checkedAt,
                 'durations' => [],
                 'durations_after_check' => [],
+                'no_record' => 0,
                 'last' => [],
                 'longest' => [],
+                'last_at' => $this->iso($r->called_at),
             ];
-            $brands[$key]['durations'][] = $real;
-            if ($checkedAt && $r->ts > strtotime($checkedAt . ' UTC')) {
-                $brands[$key]['durations_after_check'][] = $real;
+            if ($noRecord) {
+                $brands[$key]['no_record']++;
+            } else {
+                $brands[$key]['durations'][] = $real;
+                if ($checkedAt && $r->ts > strtotime($checkedAt . ' UTC')) {
+                    $brands[$key]['durations_after_check'][] = $real;
+                }
             }
             $transfer = fn () => [
                 'id' => $r->id,
-                'called_at' => $r->called_at,
-                'seconds' => $real,
-                // Fichier Voxnode absent (mesuré 0 s) : rien à écouter
-                'record_transfer' => $r->record_transfer && !($real === 0 && $r->platform !== 'selfhosted') ? $r->record_transfer : null,
+                'called_at' => $this->iso($r->called_at),
+                'seconds' => $real, // null : pas d'enregistrement (Voxnode), rien à écouter
+                'record_transfer' => $noRecord ? null : ($r->record_transfer ?: null),
                 'caller' => $r->caller,
                 'agent_name' => $r->agent_name,
                 'duration_agent' => (int) $r->duration_agent,
@@ -187,7 +212,7 @@ class BrandCheckController extends Controller
             ];
             if (count($brands[$key]['last']) < self::LAST_TRANSFERS) {
                 $brands[$key]['last'][] = $transfer();
-            } elseif ($real > 0 && (count($brands[$key]['longest']) < self::LONGEST_TRANSFERS || $real > end($brands[$key]['longest'])['seconds'])) {
+            } elseif ($real && (count($brands[$key]['longest']) < self::LONGEST_TRANSFERS || $real > end($brands[$key]['longest'])['seconds'])) {
                 // Les plus longs hors des derniers (déjà affichés), du plus long au plus court
                 $brands[$key]['longest'][] = $transfer();
                 usort($brands[$key]['longest'], fn ($x, $y) => $y['seconds'] <=> $x['seconds']);
@@ -195,32 +220,54 @@ class BrandCheckController extends Controller
             }
         }
 
-        // Marque vérifiée : elle repasse en liste normale seulement si ses transferts postérieurs à la
-        // vérification sont encore sous le seuil ; sinon elle est rangée à part (en bas de la page, grisée)
+        // Fiches vérifiées sans transfert sur la période : dans « Vérifiées » quand même (chiffres « — »)
+        foreach ($known as $b) {
+            if ($b->transfer_checked_at && !isset($brands["id:{$b->id}"])) {
+                $brands["id:{$b->id}"] = ['name' => $b->name, 'phonenumber' => $b->phonenumber, 'brand_id' => $b->id, 'checked_at' => $b->transfer_checked_at,
+                    'durations' => [], 'durations_after_check' => [], 'no_record' => 0, 'last' => [], 'longest' => [], 'last_at' => null];
+            }
+        }
+
+        // Vérifiée : dans « Vérifiées » quels que soient ses chiffres. Elle revient « À vérifier » seulement si ses transferts
+        // postérieurs à la vérification (au moins N mesurés) ont encore une médiane sous le seuil.
         $result = [];
         foreach ($brands as $key => $b) {
             $median = $this->median($b['durations']);
-            if (count($b['durations']) < $minMeasured || $median >= $threshold) {
+            $after = $b['durations_after_check'];
+            $afterMedian = $this->median($after);
+            $stillShort = count($after) >= $minMeasured && $afterMedian < $threshold;
+            $verified = $b['checked_at'] !== null && !$stillShort;
+            if (!$verified && (count($b['durations']) < $minMeasured || $median >= $threshold)) {
                 continue;
             }
-            $after = $b['durations_after_check'];
-            $stillShort = count($after) >= $minMeasured && $this->median($after) < $threshold;
             $result[] = [
                 'key' => $key,
                 'name' => $b['name'],
                 'phonenumber' => $b['phonenumber'],
                 'median' => $median,
                 'measured' => count($b['durations']),
+                'no_record' => $b['no_record'],
+                // Plus longue durée de la période (le numéro marche-t-il parfois ?) et date du transfert le plus récent
+                'max' => $b['durations'] ? max($b['durations']) : null,
+                'last_at' => $b['last_at'],
+                // Revenue « À vérifier » : ce qui l'a fait revenir (transferts mesurés depuis la vérification)
+                'after_check' => $b['checked_at'] !== null ? ['median' => $afterMedian, 'measured' => count($after)] : null,
                 'last' => $b['last'],
                 'longest' => $b['longest'],
                 'brand_id' => $b['brand_id'],
-                'checked_at' => $b['checked_at'],
-                'verified' => $b['checked_at'] !== null && !$stillShort,
+                'checked_at' => $this->iso($b['checked_at']),
+                'verified' => $verified,
             ];
         }
-        usort($result, fn ($a, $b) => $a['median'] <=> $b['median']);
+        usort($result, fn ($a, $b) => ($a['median'] ?? PHP_INT_MAX) <=> ($b['median'] ?? PHP_INT_MAX));
 
         return response()->json(['days' => $days, 'threshold' => $threshold, 'min' => $minMeasured, 'brands' => $result]);
+    }
+
+    /** Date de la base (UTC) en ISO 8601, lue par le navigateur à l'heure de Paris. */
+    private function iso(?string $utc): ?string
+    {
+        return $utc ? \Carbon\Carbon::parse($utc, 'UTC')->toIso8601ZuluString() : null;
     }
 
     private function lastDigits(?string $number): string
@@ -245,13 +292,18 @@ class BrandCheckController extends Controller
         if ($r->platform === 'selfhosted') {
             return (int) $r->duration_transfer;
         }
-        // Transfert Voxnode sans enregistrement : aucun son de mise en relation, compté 0 s
-        if (($r->record_transfer ?? '') === '') {
-            return 0;
+        if ($this->noRecord($r)) {
+            return null;
         }
         $real = $r->transfer_real_duration;
 
         return $real === null || (int) $real === self::UNREADABLE ? null : (int) $real;
+    }
+
+    /** Transfert Voxnode sans enregistrement : adresse vide, ou fichier absent (403/404, écrit 0 par measure). */
+    private function noRecord(object $r): bool
+    {
+        return $r->platform !== 'selfhosted' && (($r->record_transfer ?? '') === '' || ($r->transfer_real_duration !== null && (int) $r->transfer_real_duration === 0));
     }
 
     private function median(array $values): ?int

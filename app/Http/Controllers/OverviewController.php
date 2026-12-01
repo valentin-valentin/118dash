@@ -8,8 +8,6 @@ use Carbon\CarbonInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Inertia\Inertia;
-use Inertia\Response;
 
 /**
  * Dashboard mini : appels de 10 s et plus seulement, sans les montants payout / reverse.
@@ -18,8 +16,8 @@ use Inertia\Response;
  *   Affichages des numéros (demandes des sites servies par un numéro, tables number_displays / number_display_stats de la
  *   téléphonie) : par jour dans le tableau.
  *   Répartition par marque : nombre d'appels.
- * Dashboard mini (/dashboard-mini), gardé sous le coude ; le dashboard complet est sur /dashboard (DashboardController).
- * Le tableau des affichages par source (sources, sourceDaily) est affiché sur le dashboard complet.
+ * La page du dashboard mini a été retirée (refonte) ; ses données (daily, brands) restent disponibles.
+ * Les affichages par source (sources, sourceDaily) et par jour (displaysDaily) sont affichés sur le Dashboard.
  */
 class OverviewController extends Controller
 {
@@ -34,11 +32,6 @@ class OverviewController extends Controller
     private const MIN_DURATION = 10;
 
     private const TZ = 'Europe/Paris';
-
-    public function index(): Response
-    {
-        return Inertia::render('Overview');
-    }
 
     public function daily(Request $request): JsonResponse
     {
@@ -265,8 +258,8 @@ class OverviewController extends Controller
     /** Affichages de [$from, $to] et appels pour 100 affichages service ouvert (null : pas mesuré ou filtre non applicable). */
     private function displayFigures(Request $request, CarbonInterface $from, CarbonInterface $to): array
     {
-        $none = ['displays' => null, 'calls_per_100' => null];
-        foreach (['provider_id', 'company_id', 'brand_name', 'carrier', 'callcenter_id', 'agent_name', 'platform'] as $key) {
+        $none = ['displays' => null, 'calls_per_100' => null, 'calls_10s' => null, 'displays_open' => null];
+        foreach (['provider_id', 'company_id', 'brand_name', 'carrier', 'center', 'agent_name', 'platform'] as $key) {
             if ($request->filled($key)) {
                 return $none;
             }
@@ -285,7 +278,8 @@ class OverviewController extends Controller
             ->whereBetween('called_at', [$ratioFrom->copy()->utc(), Carbon::instance($to)->utc()])
             ->when($only, fn ($q) => $q->whereIn('source_id', $only))->count();
 
-        return ['displays' => (int) $by->sum('displays'), 'calls_per_100' => $open > 0 ? round($calls / $open * 100, 1) : null];
+        // calls_10s et displays_open : pour qu'une semaine fasse le rapport des sommes (pas la moyenne des rapports)
+        return ['displays' => (int) $by->sum('displays'), 'calls_per_100' => $open > 0 ? round($calls / $open * 100, 1) : null, 'calls_10s' => $calls, 'displays_open' => (int) $open];
     }
 
     // ─── Calculs ──────────────────────────────────────────────────────────────
@@ -347,7 +341,7 @@ class OverviewController extends Controller
      */
     private function displays(Request $request, CarbonInterface $from, CarbonInterface $to, bool $whole = false): ?int
     {
-        foreach (['provider_id', 'company_id', 'brand_name', 'carrier', 'callcenter_id', 'agent_name', 'platform'] as $key) {
+        foreach (['provider_id', 'company_id', 'brand_name', 'carrier', 'center', 'agent_name', 'platform'] as $key) {
             if ($request->filled($key)) {
                 return null;
             }
@@ -488,8 +482,9 @@ class OverviewController extends Controller
         if ($request->filled('agent_name')) {
             $query->whereIn('agent_name', $list('agent_name'));
         }
-        if ($request->filled('callcenter_id')) {
-            $query->whereIn('callcenter_id', array_map('intval', $list('callcenter_id')));
+        // Centre : d'après le nom de l'agent (config/callcenters.php), comme le dashboard
+        if ($request->filled('center')) {
+            DashboardController::applyCenters($query, $list('center'), 'agent_name');
         }
         if ($request->filled('carrier')) {
             $query->whereIn('carrier', $list('carrier'));

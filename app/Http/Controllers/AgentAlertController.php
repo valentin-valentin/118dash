@@ -42,126 +42,350 @@ class AgentAlertController extends Controller
         // page_left_in_call en technique : la page tenait un appel et le navigateur a planté (detail.crashed)
         'page' => ['js_error', 'stalled', 'frozen', 'ring_lost_page_crashed', 'page_reloaded_after_crash', 'page_left_in_call'],
         'mic' => ['microphone_unavailable', 'ringtone_blocked', 'answer_failed'],
-        'unpause' => ['unpause_failed'],
-        'unverified' => ['ring_unverifiable', 'missed_ring_not_seen', 'break_end_without_break'],
+        // Échec de pause sur le serveur : pause pas levée, fin pas enregistrée, ou fin d'une pause dont le serveur n'avait pas reçu le début
+        'unpause' => ['unpause_failed', 'break_end_without_break'],
+        'unverified' => ['ring_unverifiable', 'missed_ring_not_seen'],
     ];
+
+    // Types que l'ancienne source (agent_logs) relève : les autres n'y existent pas (« — », pas « 0 »)
+    private const LEGACY_KINDS = ['missed', 'reload', 'page', 'unpause', 'unverified'];
 
     private const COLLECTIVE = ['collective_silence', 'collective_ring_failure'];
 
     // Durée à partir de laquelle un téléphone laissé éteint ou un écran PIN non retapé devient une alerte
     private const LONG_STATE = 120;
 
-    private const PER_PAGE = 50;
+    private const PER_PAGES = [50, 100, 250, 500, 1000];
 
     public function index(): Response
     {
         return Inertia::render('AgentAlerts', [
+            'today' => now('Europe/Paris')->format('Y-m-d'),
+            // Début du journal de présence : le squelette de la page prévoit avec lui les colonnes et la comparaison de la
+            // période (revue D2 de la finition 3)
+            'presenceFrom' => $this->presenceStart()?->copy()->setTimezone('Europe/Paris')->toDateString(),
             'centers' => collect(config('callcenters'))->reject(fn ($c) => $c['optional'] ?? false)
-                ->map(fn ($c, $key) => ['key' => $key, 'label' => $c['label']])->values()
-                ->push(['key' => 'test', 'label' => 'Test']),
+                ->map(fn ($c, $key) => ['value' => $key, 'label' => $c['label']])->values()
+                ->push(['value' => 'test', 'label' => 'Test']),
+            // Pastille Agent : identifiant et prénom
+            'agents' => DB::table('agents')->whereNotNull('voxnode_username')->where('voxnode_username', '!=', '')
+                ->orderBy('voxnode_username')->get(['voxnode_username', 'name'])
+                ->map(fn ($a) => ['value' => $a->voxnode_username, 'label' => trim($a->voxnode_username.' · '.$a->name, ' ·')])->values(),
         ]);
     }
 
     /**
-     * La page : nombre de chaque sorte, classement et liste de la famille choisie (all = les deux), incidents collectifs.
-     * Sur all, le classement compte par famille (une colonne par sorte ne tiendrait pas) ; sur une famille, par sorte.
+     * La page, pour la période et les filtres de l'adresse :
+     *   kinds    chaque type des deux familles : nombre, nombre de la période comparée, agents touchés (filtres Centre et
+     *            Agent, jamais le filtre Alerte) ; workers : agents ayant travaillé (au moins une période de travail)
+     *   ranking  agents ayant au moins une alerte de la famille (ou des types filtrés) : chaque type, total de chaque
+     *            famille, total comparé de la famille, décrochés, travail, pauses
+     *   items    liste de la famille (et des types filtrés), 50 par page ; incidents : collectifs, tous centres
+     * Sans choix de centre, les comptes de test sont exclus (« Test » se choisit).
      */
     public function data(Request $request): JsonResponse
     {
-        [$from, $to] = $this->period($request->input('period', 'today'));
-        $center = $request->input('center') ?: null;
-        $family = in_array($request->input('family'), ['behaviour', 'technical'], true) ? $request->input('family') : 'all';
-        $allowed = $family === 'all' ? [...self::KINDS['behaviour'], ...self::KINDS['technical']] : self::KINDS[$family];
-        $kinds = array_values(array_intersect($allowed, explode(',', (string) $request->input('kinds', implode(',', $allowed)))));
-        $columns = $family === 'all' ? ['behaviour', 'technical'] : self::KINDS[$family];
+        // 4 semaines d'avant presence_events : l'ancienne lecture d'agent_logs (période et période comparée) dépasse 30 s
+        set_time_limit(120);
+        $p = $this->range($request);
+        $family = $request->input('family') === 'technical' ? 'technical' : 'behaviour';
+        $kinds = array_values(array_intersect(self::KINDS[$family], $this->list($request, 'kinds')));
+        $keep = $this->keeper($request);
 
-        $all = $this->alerts($from, $to);
-        $alerts = $all['alerts']->filter(fn ($a) => !$center || $a['center'] === $center);
-        $counts = collect(self::KINDS)->flatten()->mapWithKeys(fn ($k) => [$k => $alerts->where('kind', $k)->count()]);
-        $shown = $alerts->whereIn('kind', $kinds);
+        $all = $this->alerts($p['from'], $p['to']);
+        $alerts = $all['alerts']->filter($keep)->values();
+        // Période comparée coupée à la même heure ; un téléphone éteint ou un écran PIN n'y compte que s'il atteignait
+        // déjà 2 min à cette heure (comme aujourd'hui, où un état plus court n'est pas encore une alerte ; revue A7)
+        $cut = $p['cmpCut']->getTimestamp();
+        $cmp = $p['comparable'] ? $this->alerts($p['cmpFrom'], $p['cmpTo'])['alerts']
+            ->filter(fn ($a) => strtotime($a['at']) < $cut)
+            ->filter(fn ($a) => !in_array($a['kind'], ['phone', 'pin'], true) || min((int) ($a['detail']['seconds'] ?? 0), $cut - strtotime($a['at'])) >= self::LONG_STATE)
+            ->filter($keep)->values() : null;
 
-        // Classement : une ligne par agent, du plus grand nombre d'alertes au plus petit, puis sorte par sorte dans l'ordre
+        $workerNames = $this->workers($p['from'], $p['to'], $keep, $alerts->pluck('agent')->unique()->values()->all());
+        $workers = $workerNames->count();
+        $kindStats = collect(self::KINDS)->flatten()->mapWithKeys(fn ($k) => [$k => [
+            'n' => $alerts->where('kind', $k)->count(),
+            'cmp' => $cmp?->where('kind', $k)->count(),
+            'agents' => $alerts->where('kind', $k)->pluck('agentId')->unique()->count(),
+        ]]);
+        $famStats = collect(self::KINDS)->map(fn ($list, $f) => [
+            'n' => $alerts->where('family', $f)->count(),
+            'cmp' => $cmp?->where('family', $f)->count(),
+            'agents' => $alerts->where('family', $f)->pluck('agentId')->unique()->count(),
+        ]);
+
+        // Classement : agents ayant au moins une alerte de la famille (ou des types filtrés)
+        $shown = $alerts->where('family', $family)->when($kinds, fn ($c) => $c->whereIn('kind', $kinds))->values();
         $ids = $shown->pluck('agentId')->unique()->values()->all();
-        $answered = $family !== 'technical' ? $this->answered($ids, $from, $to) : [];
-        $breaks = $family !== 'technical' ? $this->breakSeconds($ids, $from, $to) : [];
-        $ranking = $shown->groupBy('agent')->map(function (Collection $list, $name) use ($family, $columns, $answered, $breaks) {
+        $byAgent = $alerts->groupBy('agentId');
+        $cmpBy = $cmp?->where('family', $family)->groupBy('agentId');
+        $answered = $this->answered($ids, $p['from'], $p['to']);
+        [$work, $breaks] = $this->workAndBreaks($ids, $p['from'], $p['to']);
+        // Période comparée : un agent qui n'y a ni travaillé ni eu d'alerte n'a pas de valeur comparée (« — », pas 0 ; revue A6)
+        $cmpWork = $cmpBy === null ? [] : $this->workAndBreaks($ids, $p['cmpFrom'], $p['cmpCut'], false)[0];
+        $names = $ids ? DB::table('agents')->whereIn('id', $ids)->pluck('name', 'id') : collect();
+        $ranking = collect($ids)->map(function ($id) use ($byAgent, $cmpBy, $cmpWork, $family, $answered, $work, $breaks, $names) {
+            $list = $byAgent[$id];
             $first = $list->first();
 
             return [
-                'agent' => $name,
+                'agent' => $first['agent'],
+                'name' => $names[$id] ?? null,
                 'center' => $first['center'],
-                'counts' => collect($columns)->mapWithKeys(fn ($k) => [$k => $list->where($family === 'all' ? 'family' : 'kind', $k)->count()]),
-                'answered' => $answered[$first['agentId']] ?? 0,
-                'breakSec' => $breaks[$first['agentId']] ?? 0,
-                'last' => $list->max('at'),
+                'counts' => collect(self::KINDS[$family])->mapWithKeys(fn ($k) => [$k => $list->where('kind', $k)->count()]),
+                'behaviour' => $list->where('family', 'behaviour')->count(),
+                'technical' => $list->where('family', 'technical')->count(),
+                'cmp' => $cmpBy === null || (!isset($cmpBy[$id]) && !($cmpWork[$id] ?? 0)) ? null : ($cmpBy[$id] ?? collect())->count(),
+                'answered' => $answered[$id] ?? 0,
+                'workSec' => $work[$id] ?? 0,
+                'breakSec' => $breaks[$id] ?? 0,
             ];
-        })->sortBy(fn ($r) => [-array_sum($r['counts']->all()), ...array_map(fn ($k) => -$r['counts'][$k], $columns), $r['agent']])->values();
+        })->values();
 
+        // Par centre (rangées sous la ligne Total du classement, revue O2 de la finition 3) : agents ayant travaillé et
+        // alertes de la famille sur la période comparée (tous les agents du centre, comme Par type d'alerte filtré)
+        $byCenter = $workerNames->groupBy(fn ($name) => $this->centerOf((string) $name) ?? '')
+            ->map(fn ($names, $c) => ['center' => $c ?: null, 'workers' => $names->count(), 'cmp' => $cmp?->where('family', $family)->where('center', $c ?: null)->count()])
+            ->sortBy('center')->values();
+
+        // Liste : la plus récente d'abord (revue N3 du tour 3, finition 1 : D1) ; nombre par page au choix (ListPager)
+        $per = in_array((int) $request->input('per_page'), self::PER_PAGES, true) ? (int) $request->input('per_page') : self::PER_PAGES[0];
         $page = max(1, (int) $request->input('page', 1));
-        $list = $shown->sortBy(fn ($a) => [$a['at'], (string) $a['id']])->reverse()->values();
+        $list = $shown->sortByDesc(fn ($a) => [$a['at'], (string) $a['id']])->values();
+        $names = $names->union(DB::table('agents')->whereIn('id', $list->slice(($page - 1) * $per, $per)->pluck('agentId')->unique()->values())->pluck('name', 'id'));
 
         return response()->json([
-            'counts' => $counts,
+            'meta' => [
+                'from' => $p['from']->copy()->setTimezone('Europe/Paris')->toDateString(),
+                'to' => $p['to']->copy()->setTimezone('Europe/Paris')->subDay()->toDateString(),
+                'cmpFrom' => $p['cmpFrom']->copy()->setTimezone('Europe/Paris')->toDateString(),
+                'cmpTo' => $p['cmpTo']->copy()->setTimezone('Europe/Paris')->subSecond()->toDateString(),
+                'until' => $p['cut'] ? $p['cut']->copy()->setTimezone('Europe/Paris')->format('H:i') : null,
+                'comparable' => $p['comparable'],
+                'today' => $p['today'],
+                // Types relevés sur la période (ancienne source : une partie seulement) ; début du journal de présence
+                'measured' => $p['source'] === 'legacy' ? self::LEGACY_KINDS : collect(self::KINDS)->flatten()->all(),
+                // Période qui contient le jour de bascule : types que l'ancien journal ne relevait pas (comptés à partir de presenceFrom)
+                'partial' => $p['source'] === 'mixed' ? array_values(array_diff(collect(self::KINDS)->flatten()->all(), self::LEGACY_KINDS)) : [],
+                'presenceFrom' => $this->presenceStart()?->copy()->setTimezone('Europe/Paris')->toDateString(),
+            ],
+            'workers' => $workers,
+            'centers' => $byCenter,
+            'kinds' => $kindStats,
+            'families' => $famStats,
             'ranking' => $ranking,
-            // Incidents collectifs : avec la famille Technique (ou toutes), tous centres (ils touchent toute la plateforme)
-            'incidents' => $family !== 'behaviour' ? $all['incidents'] : [],
-            'items' => $list->slice(($page - 1) * self::PER_PAGE, self::PER_PAGE)->values(),
+            'incidents' => $all['incidents'],
+            'items' => $list->slice(($page - 1) * $per, $per)->map(fn ($a) => $a + ['name' => $names[$a['agentId']] ?? null])->values(),
             'page' => $page,
-            'lastPage' => max(1, (int) ceil($list->count() / self::PER_PAGE)),
+            'perPage' => $per,
+            'lastPage' => max(1, (int) ceil($list->count() / $per)),
             'total' => $list->count(),
         ]);
     }
 
     /**
-     * Fenêtre d'un agent : la période en chiffres (travail, dont en appel, pauses par type, décrochés, alertes par famille)
-     * et le fil : ses alertes des deux familles, ses pauses et ses débuts de journée, le plus récent d'abord.
+     * Fenêtre d'un agent : la période en chiffres (travail, dont en appel, pauses par type, décrochés, manqués, alertes
+     * par famille), jour par jour (sur plusieurs jours), et le fil d'un jour (alertes des deux familles, pauses, début
+     * de journée), le plus récent d'abord, au plus 200 lignes.
      */
     public function agent(Request $request): JsonResponse
     {
         $name = (string) $request->input('agent');
         abort_unless(preg_match('/^[A-Za-z0-9_-]{1,40}$/', $name), 422);
-        [$from, $to] = $this->period($request->input('period', 'today'));
-        $agentId = (int) DB::table('agents')->where('voxnode_username', $name)->value('id');
-        abort_unless($agentId, 404);
+        $p = $this->range($request);
+        $agent = DB::table('agents')->where('voxnode_username', $name)->first(['id', 'name']);
+        abort_unless($agent, 404);
+        $agentId = (int) $agent->id;
+        [$from, $to] = [$p['from'], $p['to']];
 
         $alerts = $this->read($from, $to, $agentId)['alerts'];
-        $attendances = DB::table('agent_attendances')->where('agent_id', $agentId)->whereNull('deleted_at')
-            ->where('created_at', '>=', $from)->where('created_at', '<', $to)->orderBy('created_at')
-            ->get(['action', 'type', 'created_at', 'ended_at']);
         $seconds = fn ($a) => $this->periodSeconds($a, $to);
-        $breaks = $attendances->where('action', 'break')->values();
-        $works = $attendances->where('action', 'work')->values();
+        $breaks = $this->attendanceRows([$agentId], $from, $to, 'break');
+        $works = $this->attendanceRows([$agentId], $from, $to, 'work');
+        // Travail et pauses : périodes coupées à minuit et fusionnées (voir spans) ; une pause ne compte pas pendant le travail
+        $workSpans = $this->spans($works, $from, $to);
+        $breakSpans = $this->minus($this->spans($breaks, $from, $to), $workSpans);
+        $calls = $this->callsQuery([$agentId], $from, $to)->get(['phone_answered_at', 'phone_duration_agent', 'duration_agent']);
+        $dayOf = fn ($utc) => Date::parse($utc, 'UTC')->setTimezone('Europe/Paris')->toDateString();
 
-        // Pauses et débuts de journée (première période de travail de chaque jour de Paris), en gris dans le fil
-        $info = collect();
+        // Jour par jour (plusieurs jours) : chaque jour de la période jusqu'à aujourd'hui, même vide
         $days = [];
-        foreach ($works as $w) {
-            $day = Date::parse($w->created_at, 'UTC')->setTimezone('Europe/Paris')->toDateString();
-            if (!isset($days[$day])) {
-                $days[$day] = true;
-                $info->push(['id' => 'start-'.$day, 'family' => 'info', 'kind' => 'start', 'at' => $this->iso($w->created_at), 'detail' => []]);
+        if ($p['kind'] !== 'day') {
+            $byDay = $alerts->groupBy(fn ($a) => $dayOf($a['at']));
+            $last = min($to->getTimestamp(), time());
+            for ($d = $from->copy()->setTimezone('Europe/Paris'); $d->getTimestamp() < $last; $d = $d->addDay()) {
+                $key = $d->toDateString();
+                $list = $byDay[$key] ?? collect();
+                [$a, $b] = [$d->getTimestamp(), $d->copy()->addDay()->getTimestamp()];
+                $days[] = [
+                    'date' => $key,
+                    'counts' => collect(self::KINDS)->flatten()->mapWithKeys(fn ($k) => [$k => $list->where('kind', $k)->count()]),
+                    'answered' => $calls->filter(fn ($c) => $dayOf($c->phone_answered_at) === $key)->count(),
+                    'workSec' => $this->spanSeconds($workSpans, $a, $b),
+                    'breakSec' => $this->spanSeconds($breakSpans, $a, $b),
+                ];
             }
         }
-        foreach ($breaks as $i => $b) {
-            $info->push(['id' => 'break-'.$i, 'family' => 'info', 'kind' => 'break', 'at' => $this->iso($b->created_at), 'detail' => [
-                'type' => $b->type, 'until' => $b->ended_at ? $this->iso($b->ended_at) : null, 'seconds' => $seconds($b),
-            ]]);
-        }
 
-        // En appel : somme des durées de ses appels décrochés sur la période
-        $inCall = (int) $this->callsQuery([$agentId], $from, $to)->sum(DB::raw('COALESCE(phone_duration_agent, duration_agent, 0)'));
+        // Déroulé d'un jour : le jour demandé (plusieurs jours) ou la période (un jour), dans l'ordre chronologique (revue N3, tour 3)
+        $day = $p['kind'] === 'day' ? $dayOf($from->toDateTimeString()) : (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $request->input('day')) ? $request->input('day') : null);
+        $items = collect();
+        $count = 0;
+        if ($day) {
+            $info = collect();
+            // Période de travail ou pause commencée la veille et finie après minuit : sa partie de ce jour, comptée dans
+            // Travail ou Pauses, en tête du déroulé (« Suite de la veille », jusqu'à 00:05 ; revue O1, finition 2)
+            $d0 = Date::parse($day, 'Europe/Paris')->startOfDay();
+            $d1 = $d0->copy()->addDay();
+            $carry = function ($rows, string $kind) use ($info, $dayOf, $day, $d0, $d1) {
+                foreach ($rows as $i => $r) {
+                    if ($dayOf($r->created_at) >= $day) {
+                        continue;
+                    }
+                    $end = $r->ended_at ? Date::parse($r->ended_at, 'UTC') : null;
+                    if ($end !== null && $end->lessThanOrEqualTo($d0)) {
+                        continue;
+                    }
+                    $until = $end === null ? null : ($end->greaterThan($d1) ? $d1 : $end);
+                    $info->push(['id' => "carry-{$kind}-{$i}", 'family' => 'info', 'kind' => $kind, 'at' => $d0->copy()->utc()->toIso8601String(), 'detail' => [
+                        'carry' => true, 'type' => $r->type, 'until' => $until?->copy()->utc()->toIso8601String(),
+                        'seconds' => $until ? $until->getTimestamp() - $d0->getTimestamp() : null,
+                    ]]);
+                }
+            };
+            $carry($works, 'carry');
+            $carry($breaks, 'break');
+            $first = $works->first(fn ($w) => $dayOf($w->created_at) === $day);
+            if ($first) {
+                $info->push(['id' => 'start-'.$day, 'family' => 'info', 'kind' => 'start', 'at' => $this->iso($first->created_at), 'detail' => []]);
+            }
+            // Fin de journée : fin de la dernière période de travail commencée ce jour-là, si elle est fermée (nextDay : après minuit)
+            $lastWork = $works->filter(fn ($w) => $dayOf($w->created_at) === $day)->last();
+            if ($lastWork?->ended_at) {
+                $info->push(['id' => 'end-'.$day, 'family' => 'info', 'kind' => 'end', 'at' => $this->iso($lastWork->ended_at), 'detail' => ['nextDay' => $dayOf($lastWork->ended_at) !== $day]]);
+            }
+            foreach ($breaks as $i => $b) {
+                if ($dayOf($b->created_at) === $day) {
+                    $info->push(['id' => 'break-'.$i, 'family' => 'info', 'kind' => 'break', 'at' => $this->iso($b->created_at), 'detail' => [
+                        'type' => $b->type, 'until' => $b->ended_at ? $this->iso($b->ended_at) : null, 'seconds' => $seconds($b),
+                    ]]);
+                }
+            }
+            $all = $alerts->filter(fn ($a) => $dayOf($a['at']) === $day)->concat($info)->sortBy(fn ($a) => [$a['at'], (string) $a['id']])->values();
+            $count = $all->where('family', '!=', 'info')->count();
+            $items = $all->take(200)->values();
+        }
 
         return response()->json([
             'agent' => $name,
+            'name' => $agent->name,
             'center' => $this->centerOf($name),
-            'workSec' => (int) $works->sum($seconds),
-            'inCallSec' => $inCall,
-            'breakSec' => collect(['pause', 'lunch', 'manager'])->mapWithKeys(fn ($t) => [$t => (int) $breaks->where('type', $t)->sum($seconds)])
-                ->put('other', (int) $breaks->whereNotIn('type', ['pause', 'lunch', 'manager'])->sum($seconds)),
-            'answered' => $this->answered([$agentId], $from, $to)[$agentId] ?? 0,
+            'workSec' => $this->spanSeconds($workSpans),
+            'inCallSec' => (int) $calls->sum(fn ($c) => (int) ($c->phone_duration_agent ?? $c->duration_agent ?? 0)),
+            'breakSec' => $this->breakTypes($breaks, $workSpans, $from, $to),
+            'answered' => $calls->count(),
             'counts' => collect(self::KINDS)->flatten()->mapWithKeys(fn ($k) => [$k => $alerts->where('kind', $k)->count()]),
-            'items' => $alerts->concat($info)->sortBy(fn ($a) => [$a['at'], (string) $a['id']])->reverse()->values(),
+            'days' => $days,
+            'day' => $day,
+            'items' => $items,
+            'itemsTotal' => $count,
         ]);
+    }
+
+    // ─── Période et filtres ───────────────────────────────────────────────────────
+
+    /**
+     * Période de l'adresse, en jours de Paris (bornes UTC) : day (date), week (semaine ISO), weeks (4 semaines finissant
+     * par end). Période comparée : J-7, S-1 ou les 4 semaines d'avant, coupée à la même heure quand la période contient
+     * maintenant (cut, à la minute). comparable : les deux périodes ont la même source (agent_logs ou presence_events).
+     */
+    private function range(Request $request): array
+    {
+        $tz = 'Europe/Paris';
+        $now = now($tz);
+        $kind = in_array($request->input('period'), ['week', 'weeks'], true) ? $request->input('period') : 'day';
+        $isoMonday = function (?string $w) use ($now, $tz) {
+            if (preg_match('/^(\d{4})-W(\d{2})$/', (string) $w, $m)) {
+                return Date::now($tz)->setISODate((int) $m[1], (int) $m[2])->startOfDay();
+            }
+
+            return $now->copy()->startOfWeek()->startOfDay();
+        };
+        if ($kind === 'week') {
+            $from = $isoMonday($request->input('week'));
+            $to = $from->copy()->addDays(7);
+            $shift = 7;
+        } elseif ($kind === 'weeks') {
+            $end = $isoMonday($request->input('end'));
+            $from = $end->copy()->subDays(21);
+            $to = $end->copy()->addDays(7);
+            $shift = 28;
+        } else {
+            $date = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $request->input('date')) ? $request->input('date') : $now->toDateString();
+            $from = Date::parse($date, $tz)->startOfDay();
+            $to = $from->copy()->addDay();
+            $shift = 7;
+        }
+        $cut = $to->greaterThan($now) ? $now->copy()->startOfMinute() : null;
+        $cmpFrom = $from->copy()->subDays($shift);
+        $cmpTo = $to->copy()->subDays($shift);
+        $cmpCut = $cut ? $cut->copy()->subDays($shift) : $cmpTo;
+
+        return [
+            'kind' => $kind,
+            'from' => $from->utc(), 'to' => $to->utc(), 'cut' => $cut?->utc(),
+            'cmpFrom' => $cmpFrom->utc(), 'cmpTo' => $cmpTo->utc(), 'cmpCut' => $cmpCut->utc(),
+            'today' => $cut !== null,
+            'source' => $this->source($from, $to),
+            'comparable' => $this->source($from, $to) === $this->source($cmpFrom, $cmpTo) && $this->source($from, $to) !== 'mixed',
+        ];
+    }
+
+    /** Source des alertes d'une période : presence_events, agent_logs, ou les deux (jour de bascule dedans). */
+    private function source(Carbon $from, Carbon $to): string
+    {
+        $start = $this->presenceStart();
+        if ($start === null || !$start->lessThan($to)) {
+            return 'legacy';
+        }
+
+        return $start->lessThanOrEqualTo($from) ? 'presence' : 'mixed';
+    }
+
+    /** Liste « a,b,c » de l'adresse. */
+    private function list(Request $request, string $key): array
+    {
+        return array_values(array_filter(explode(',', (string) $request->input($key, ''))));
+    }
+
+    /** Filtres Centre (sans choix : tous sauf Test) et Agent, appliqués à une alerte. */
+    private function keeper(Request $request): \Closure
+    {
+        $centers = $this->list($request, 'centers');
+        $agents = $this->list($request, 'agents');
+
+        return fn ($a) => ($centers ? in_array($a['center'], $centers, true) : $a['center'] !== 'test')
+            && (!$agents || in_array($a['agent'], $agents, true));
+    }
+
+    /**
+     * Agents ayant travaillé sur la période, avec les filtres Centre et Agent : une période de travail qui chevauche la
+     * période (commencée la veille au soir comprise), plus les agents qui ont eu une alerte (la part ne dépasse jamais 100 %).
+     * Rend leurs identifiants (comptés en tout et par centre).
+     */
+    private function workers(Carbon $from, Carbon $to, \Closure $keep, array $alerted): Collection
+    {
+        return DB::table('agent_attendances as t')->join('agents as a', 'a.id', '=', 't.agent_id')
+            ->where('t.action', 'work')->whereNull('t.deleted_at')
+            ->where('t.created_at', '<', $to)->where('t.created_at', '>=', $from->copy()->subDay())
+            ->where(fn ($q) => $q->whereNull('t.ended_at')->orWhere('t.ended_at', '>', $from))
+            ->get(['a.voxnode_username', 't.created_at', 't.ended_at'])
+            // Au moins 1 min de travail dans la période : la fin, après minuit, d'une période de la veille ne compte pas (revue A9)
+            ->filter(fn ($r) => $this->spanSeconds($this->spans(collect([$r]), $from, $to)) >= 60)
+            ->pluck('voxnode_username')
+            ->filter(fn ($name) => $keep(['agent' => $name, 'center' => $this->centerOf((string) $name)]))
+            ->concat($alerted)->unique()->values();
     }
 
     // ─── Lecture ──────────────────────────────────────────────────────────────────
@@ -169,7 +393,7 @@ class AgentAlertController extends Controller
     /** Alertes de [$from, $to), tous agents : relues au plus une fois par minute et par période. */
     private function alerts(Carbon $from, Carbon $to): array
     {
-        $read = Cache::remember("agent_alerts:v3:{$from->timestamp}:{$to->timestamp}", 60, function () use ($from, $to) {
+        $read = Cache::remember("agent_alerts:v4:{$from->timestamp}:{$to->timestamp}", 60, function () use ($from, $to) {
             $r = $this->read($from, $to);
 
             return ['alerts' => $r['alerts']->all(), 'incidents' => $r['incidents']];
@@ -218,6 +442,18 @@ class AgentAlertController extends Controller
             ->orderBy('e.at')
             ->get(['e.id', 'e.agent_id', 'e.at', 'e.event', 'e.family', 'e.detail', 'a.voxnode_username']);
 
+        // Une même sonnerie écrite deux fois (voxnode118, réponse L1) : un ring_late qui porte l'identifiant d'appel d'un
+        // answer_failed du même agent n'est pas compté ; l'answer_failed reste (Micro ou sonnerie)
+        $refs = fn (array $d) => array_values(array_filter(array_map(fn ($k) => isset($d[$k]) && is_scalar($d[$k]) && $d[$k] !== '' ? (string) $d[$k] : null, ['call_id', 'uid', 'call'])));
+        $failed = [];
+        foreach ($events as $e) {
+            if ($e->event === 'answer_failed') {
+                foreach ($refs(json_decode((string) $e->detail, true) ?: []) as $r) {
+                    $failed[$e->agent_id.'|'.$r] = true;
+                }
+            }
+        }
+
         $alerts = collect();
         $collective = collect();
         foreach ($events as $e) {
@@ -227,7 +463,10 @@ class AgentAlertController extends Controller
 
                 continue;
             }
-            $alerts->push($this->alert($e->id, $e->agent_id, $e->voxnode_username, $this->presenceKind($e->event, $e->family), $e->at,
+            if ($e->event === 'ring_late' && collect($refs($detail))->contains(fn ($r) => isset($failed[$e->agent_id.'|'.$r]))) {
+                continue;
+            }
+            $alerts->push($this->alert($e->id, $e->agent_id, $e->voxnode_username, $this->presenceKind($e->event, $e->family, $detail), $e->at,
                 ['event' => $e->event] + array_intersect_key($detail, array_flip([
                     'ring_s', 'from', 'how', 'value', 'state', 'reason', 'after_s', 'brand', 'number', 'page_ring_s', 'ring_ms', 'misses', 'hold_s', 'by', 'crashed', 'key', 'during',
                 ]))));
@@ -293,12 +532,20 @@ class AgentAlertController extends Controller
         });
     }
 
-    private function presenceKind(string $event, string $family): string
+    /**
+     * Type d'une ligne de presence_events. Manqués = définition de Live (réponse L3) : missed_call et
+     * missed_reload_during_ring (écrit à la place de missed_call). page_left_in_call quand l'onglet a été mis en veille par
+     * le navigateur ou que le navigateur a planté : technique (« Page bloquée ou plantée »), quelle que soit la famille écrite.
+     */
+    private function presenceKind(string $event, string $family, array $detail = []): string
     {
+        if ($event === 'page_left_in_call' && (in_array($detail['how'] ?? null, ['discarded', 'crash'], true) || !empty($detail['crashed']))) {
+            return 'page';
+        }
         if ($family === 'behaviour') {
             return match ($event) {
-                'missed_call' => 'missed',
-                'missed_reload_during_ring', 'reload_blocked', 'page_left_in_call' => 'reload',
+                'missed_call', 'missed_reload_during_ring' => 'missed',
+                'reload_blocked', 'page_left_in_call' => 'reload',
                 'page_closed_while_working', 'page_closed_on_pin', 'logout_on_pin', 'page_taken_over', 'old_page_still_open' => 'closed',
                 'agent_hangup' => 'hangup',
                 'transfer_within_10s' => 'transfer',
@@ -440,7 +687,7 @@ class AgentAlertController extends Controller
      * (pings), sans index sur created_at : plage d'id trouvée par recherche dichotomique sur la clé primaire.
      *   reload_during_ring : clavier ou départ de la page → reload, sinon plantage → page (technique)
      *   call_timeout : null → missed, 'server' → unverified ; 'reload' = l'écran PIN du rechargement, pas compté
-     *   end_work_failed / end_break_failed → page (technique)
+     *   end_work_failed → page, end_break_failed → unpause (technique)
      */
     private function readLogs(Carbon $from, Carbon $to, ?int $agentId): Collection
     {
@@ -450,7 +697,8 @@ class AgentAlertController extends Controller
             return collect();
         }
 
-        $rows = DB::table('agent_logs as l')
+        // Lecture par plage d'id : sans l'index forcé, MySQL part d'agents et relit agent_logs agent par agent (6 s sur 7 jours)
+        $rows = DB::table('agent_logs as l')->forceIndex('primary')
             ->join('agents as a', 'a.id', '=', 'l.agent_id')
             ->where('l.id', '>=', $first)
             ->when($last !== null, fn ($q) => $q->where('l.id', '<=', $last + 2000))
@@ -458,7 +706,9 @@ class AgentAlertController extends Controller
             ->where('l.created_at', '>=', $from)->where('l.created_at', '<', $to)
             ->where(fn ($q) => $q->where('l.type', 'danger')->whereIn('l.action', ['call_timeout', 'reload_during_ring'])
                 ->orWhere(fn ($q) => $q->where('l.type', 'warning')->whereIn('l.action', ['end_work_failed', 'end_break_failed'])))
-            ->get(['l.id', 'l.agent_id', 'l.action', 'l.value', 'l.created_at', 'a.voxnode_username']);
+            ->get(['l.id', 'l.agent_id', 'l.action', 'l.value', 'l.created_at', 'a.voxnode_username'])
+            // Ordre agent puis id, comme avant l'index forcé : le classement en dépend
+            ->sortBy([['agent_id', 'asc'], ['id', 'asc']])->values();
 
         // L'écran PIN qui suit un rechargement (call_timeout 'reload', même agent, à 2 min près) : « PIN demandé »
         $pins = $rows->filter(fn ($r) => $r->action === 'call_timeout' && $r->value === 'reload')
@@ -479,7 +729,8 @@ class AgentAlertController extends Controller
                     $r->value === 'server' ? 'unverified' : 'missed', $r->created_at, ['event' => $r->value === 'server' ? 'legacy_missed_server' : 'legacy_missed']);
             }
 
-            return $this->alert($r->id, $r->agent_id, $r->voxnode_username, 'page', $r->created_at,
+            // Fin de pause pas enregistrée : « Échec de pause sur le serveur » ; fin de journée pas enregistrée : erreur de la page
+            return $this->alert($r->id, $r->agent_id, $r->voxnode_username, $r->action === 'end_break_failed' ? 'unpause' : 'page', $r->created_at,
                 ['event' => $r->action === 'end_break_failed' ? 'legacy_end_break_failed' : 'legacy_end_work_failed']);
         })->filter()->values();
     }
@@ -525,17 +776,113 @@ class AgentAlertController extends Controller
             ->where('phone_answered_at', '>=', $from)->where('phone_answered_at', '<', $to);
     }
 
-    /** Durée totale des pauses (toutes sortes) de ces agents sur la période, en secondes. */
-    private function breakSeconds(array $agentIds, Carbon $from, Carbon $to): array
+    /**
+     * Travail et pauses (toutes sortes) de ces agents, en secondes : [travail par agent, pauses par agent] (voir spans).
+     * Une pause ne compte que hors des périodes de travail : une pause dont la fin n'a été écrite qu'à la pause suivante
+     * couvrirait sinon des heures d'appels (dedi009 le 16/10 : 7 h 05 de « pause » avec 37 décrochés dedans ; revue A1).
+     */
+    private function workAndBreaks(array $agentIds, Carbon $from, Carbon $to, bool $withBreaks = true): array
     {
         if (!$agentIds) {
-            return [];
+            return [[], []];
+        }
+        $works = $this->attendanceRows($agentIds, $from, $to, 'work')->groupBy('agent_id');
+        $breaks = $withBreaks ? $this->attendanceRows($agentIds, $from, $to, 'break')->groupBy('agent_id') : collect();
+        $workSpans = $works->map(fn ($list) => $this->spans($list, $from, $to));
+
+        return [
+            $workSpans->map(fn ($s) => $this->spanSeconds($s))->all(),
+            $breaks->map(fn ($list, $id) => $this->spanSeconds($this->minus($this->spans($list, $from, $to), $workSpans[$id] ?? [])))->all(),
+        ];
+    }
+
+    /** Périodes de $a privées des parties couvertes par $b (deux listes fusionnées et triées, en timestamps). */
+    private function minus(array $a, array $b): array
+    {
+        $out = [];
+        foreach ($a as [$s, $e]) {
+            foreach ($b as [$bs, $be]) {
+                if ($be <= $s || $bs >= $e) {
+                    continue;
+                }
+                if ($bs > $s) {
+                    $out[] = [$s, $bs];
+                }
+                $s = max($s, $be);
+                if ($s >= $e) {
+                    break;
+                }
+            }
+            if ($s < $e) {
+                $out[] = [$s, $e];
+            }
         }
 
-        return DB::table('agent_attendances')->where('action', 'break')->whereNull('deleted_at')->whereIn('agent_id', $agentIds)
-            ->where('created_at', '>=', $from)->where('created_at', '<', $to)
-            ->get(['agent_id', 'created_at', 'ended_at'])
-            ->groupBy('agent_id')->map(fn ($list) => (int) $list->sum(fn ($a) => $this->periodSeconds($a, $to)))->all();
+        return $out;
+    }
+
+    /**
+     * Pauses par sorte (pause, lunch, manager, other), en secondes, hors travail : chaque seconde va à une seule sorte,
+     * celle de la pause commencée le plus récemment parmi celles qui la couvrent ; la somme égale le total fusionné (revue A2).
+     */
+    private function breakTypes(Collection $breaks, array $workSpans, Carbon $from, Carbon $to): array
+    {
+        $out = ['pause' => 0, 'lunch' => 0, 'manager' => 0, 'other' => 0];
+        $rows = $breaks->map(fn ($b) => [$this->spans(collect([$b]), $from, $to)[0] ?? null, in_array($b->type, ['pause', 'lunch', 'manager'], true) ? $b->type : 'other'])
+            ->filter(fn ($r) => $r[0] !== null)->values();
+        $cuts = $rows->flatMap(fn ($r) => $r[0])->unique()->sort()->values();
+        for ($i = 0; $i + 1 < $cuts->count(); $i++) {
+            [$a, $b] = [$cuts[$i], $cuts[$i + 1]];
+            $top = $rows->filter(fn ($r) => $r[0][0] <= $a && $r[0][1] >= $b)->sortByDesc(fn ($r) => $r[0][0])->first();
+            if ($top) {
+                $out[$top[1]] += ($b - $a) - $this->spanSeconds($workSpans, $a, $b);
+            }
+        }
+
+        return $out;
+    }
+
+    /** Périodes (work ou break) de ces agents qui chevauchent [$from, $to), commencées au plus tôt la veille. */
+    private function attendanceRows(array $agentIds, Carbon $from, Carbon $to, string $action): Collection
+    {
+        return DB::table('agent_attendances')->where('action', $action)->whereNull('deleted_at')->whereIn('agent_id', $agentIds)
+            ->where('created_at', '<', $to)->where('created_at', '>=', $from->copy()->subDay())
+            ->where(fn ($q) => $q->whereNull('ended_at')->orWhere('ended_at', '>', $from))
+            ->orderBy('created_at')->get(['agent_id', 'type', 'created_at', 'ended_at']);
+    }
+
+    /**
+     * Périodes ramenées à [$from, $to) et fusionnées quand elles se chevauchent, comme Production dans Live (réponse L5) :
+     * une période qui passe minuit compte pour chaque jour sa partie ; une période pas encore fermée court jusqu'à
+     * maintenant, sans dépasser la fin de son jour (heure de Paris). Liste de [début, fin] en timestamps.
+     */
+    private function spans(Collection $rows, Carbon $from, Carbon $to): array
+    {
+        $list = $rows->map(function ($a) use ($from, $to) {
+            $start = strtotime($a->created_at.' UTC');
+            $end = $a->ended_at ? strtotime($a->ended_at.' UTC')
+                : min(time(), Date::createFromTimestamp($start, 'UTC')->setTimezone('Europe/Paris')->endOfDay()->getTimestamp());
+
+            return [max($start, $from->getTimestamp()), min($end, $to->getTimestamp(), time())];
+        })->filter(fn ($s) => $s[1] > $s[0])->sortBy(fn ($s) => $s[0])->values();
+
+        $out = [];
+        foreach ($list as [$a, $b]) {
+            $last = array_key_last($out);
+            if ($last !== null && $a <= $out[$last][1]) {
+                $out[$last][1] = max($out[$last][1], $b);
+            } else {
+                $out[] = [$a, $b];
+            }
+        }
+
+        return $out;
+    }
+
+    /** Secondes des périodes comprises dans [$a, $b) (toute la liste sans bornes). */
+    private function spanSeconds(array $spans, ?int $a = null, ?int $b = null): int
+    {
+        return (int) array_sum(array_map(fn ($s) => max(0, min($s[1], $b ?? $s[1]) - max($s[0], $a ?? $s[0])), $spans));
     }
 
     /**
@@ -560,7 +907,10 @@ class AgentAlertController extends Controller
      */
     private function centerOf(string $name): ?string
     {
-        if (preg_match('/^test\d+$/', $name)) {
+        // Comptes de test : test + chiffres, et les comptes dont le prénom est « Test » (dedi002, prepose998)
+        static $named = null;
+        $named ??= DB::table('agents')->whereRaw('LOWER(TRIM(name)) = ?', ['test'])->pluck('voxnode_username')->filter()->flip()->all();
+        if (preg_match('/^test\d+$/', $name) || isset($named[$name])) {
             return 'test';
         }
         static $centers = null;
@@ -586,20 +936,6 @@ class AgentAlertController extends Controller
     private function iso(string $utc): string
     {
         return Date::parse($utc, 'UTC')->toIso8601String();
-    }
-
-    /** Période en jours de Paris, bornes en UTC. */
-    private function period(string $key): array
-    {
-        $today = now('Europe/Paris')->startOfDay();
-        [$from, $to] = match ($key) {
-            'yesterday' => [$today->copy()->subDay(), $today],
-            'week' => [$today->copy()->subDays(6), $today->copy()->addDay()],
-            'month' => [$today->copy()->subDays(29), $today->copy()->addDay()],
-            default => [$today, $today->copy()->addDay()],
-        };
-
-        return [$from->utc(), $to->utc()];
     }
 
     /**

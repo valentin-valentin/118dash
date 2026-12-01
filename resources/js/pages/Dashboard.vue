@@ -1,1419 +1,721 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { Head } from '@inertiajs/vue3'
+import { ChevronDown, ChevronRight, Columns3 } from 'lucide-vue-next'
+import { palette, pushRecent } from '@/lib/search'
 import AppLayout from '@/layouts/AppLayout.vue'
-import BrandRequestsNotice from '@/components/BrandRequestsNotice.vue'
-import DataTable from '@/components/DataTable.vue'
-import FilterBar from '@/components/FilterBar.vue'
-import FilterSelect from '@/components/FilterSelect.vue'
-import BrandTreemap from '@/components/BrandTreemap.vue'
-import AudioQualityPanel from '@/components/AudioQualityPanel.vue'
-import SourceDisplays from '@/components/SourceDisplays.vue'
-import { SidebarTrigger } from '@/components/ui/sidebar'
-import {
-    Dialog,
-    DialogContent,
-    DialogHeader,
-    DialogTitle,
-} from '@/components/ui/dialog'
-import { useApi } from '@/composables/useApi'
+import DetailDialog from '@/components/kit/DetailDialog.vue'
+import FilterPills from '@/components/kit/FilterPills.vue'
+import MonthStepper from '@/components/kit/MonthStepper.vue'
+import Notice from '@/components/kit/Notice.vue'
+import ScrollBox from '@/components/kit/ScrollBox.vue'
+import Treemap from '@/components/kit/Treemap.vue'
+import { isNil } from '@/components/kit/table'
 import { useFilters } from '@/composables/useFilters'
-import { useFilterOptions } from '@/composables/useFilterOptions'
-import { QUALITY_SCALE, formatQuality, qualityClass } from '@/lib/quality'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { hm, hourRange, loadError, money, plural } from '@/lib/format'
 
-// ─── Période pour les KPIs et graphiques ──────────────────────────────────────
-const period = ref('today')
+/**
+ * Dashboard : le mois jour par jour (avec chaque semaine), les marques (volume et rentabilité), les affichages par source,
+ * les companies. Clic sur un jour : heure par heure ; clic sur une source : jour par jour.
+ */
 
-// ─── Stats ────────────────────────────────────────────────────────────────────
-const stats = useApi('/data/stats')
+// ─── Formats ──────────────────────────────────────────────────────────────────
+const nf = (n, dec = 0) => (n == null || Number.isNaN(n) ? '—' : Number(n).toLocaleString('fr-FR', { minimumFractionDigits: dec, maximumFractionDigits: dec }))
+// Montant d'une synthèse : à l'euro, au centime sous 1 € (« 0,40 € », plus « 0 € » au-dessus d'un écart de −50 %) ; même
+// fonction que Live (lib/format, O8)
+const eur = money
+const eur2 = (n) => (n == null ? '—' : `${nf(n, 2)} €`)
+// Durée nulle : « 0 h 00 » (hm, lib/format, commun aux trois pages) / « 0:00 » (grisée, avec son écart) ; « — » seulement
+// sans valeur (moyenne sur 0 appel)
+const ms = (s) => (s == null ? '—' : `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`)
+// Moyenne d'une période : rien à moyenner sans appel
+const avgOf = (avg, n) => (n ? avg : null)
+const pc = (v, d = 1) => (v == null ? '—' : `${nf(v, d)} %`)
+const share = (n, of) => (n != null && of ? pc((n / of) * 100) : '')
+const WD = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam']
+const WDL = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi']
+const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']
+const MS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.']
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1)
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const parse = (s) => new Date(`${s}T12:00:00`)
+const back7 = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - 7, 12)
+const TODAY = ymd(new Date())
 
-// ─── Filter Options ───────────────────────────────────────────────────────────
-const {
-    options: filterOptions,
-    isLoading: isLoadingOptions,
-    load: loadFilterOptions,
-} = useFilterOptions('/data/dashboard/filter-options', {
-    brands: [],
-    agents: [],
-    callcenters: [],
-    carriers: [],
-    providers: [],
-    companies: [],
-    sources: [],
-})
-
-// ─── Month Selection ──────────────────────────────────────────────────────────
-// Generate months from current month back to 12 months
-const monthOptions = computed(() => {
-    const months = []
-    const now = new Date()
-    for (let i = 0; i < 12; i++) {
-        const date = new Date(now.getFullYear(), now.getMonth() - i, 1)
-        const year = date.getFullYear()
-        const month = date.getMonth() + 1
-        const monthName = date.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })
-        months.push({
-            value: `${year}-${month.toString().padStart(2, '0')}`,
-            label: monthName.charAt(0).toUpperCase() + monthName.slice(1)
-        })
-    }
-    return months
-})
-
-// ─── Daily Breakdown + Treemap + Filtres ─────────────────────────────────────
-const daily = useApi('/data/daily-breakdown')
-const audioQuality = useApi('/data/audio-quality')
-const brandDistribution = useApi('/data/brand-distribution')
-const companyBreakdown = useApi('/data/company-breakdown')
-// Affichages des numéros par source (mois et sources seulement)
-const sources = useApi('/data/overview/sources')
-// Affichages et appels pour 100 affichages, par jour (colonnes du tableau jour par jour)
-const displaysDaily = useApi('/data/overview/displays-daily')
-
-// ─── Hourly Breakdown (détail d'un jour) ─────────────────────────────────────
-const showHourlyModal = ref(false)
-const selectedDate = ref(null)
-const hourly = useApi('/data/hourly-breakdown')
-
-const { filters, reset } = useFilters(
-    {
-        month: monthOptions.value[0].value, // Current month by default
-        source_id: [],
-        provider_id: [],
-        company_id: [],
-        brand_name: [],
-        carrier: [],
-        callcenter_id: [],
-        agent_name: [],
-        // Plateforme : '' = toutes, voxnode, selfhosted (notre serveur)
-        platform: '',
-        min_duration: false,
-        with_rejected: false,
-        // Colonne « Qualité audio » du tableau jour par jour, seulement sur demande
-        with_quality: false,
-        // Colonne « Perdus » (appels raccrochés avant qu'un agent décroche)
-        with_loss: false,
-        // Colonnes « Affichée totale » et « Affichée moy. » (durées montrées aux marques partenaires par l'API stats)
-        with_displayed: false,
-    },
-    (f) => {
-        daily.load(f)
-        audioQuality.load(f)
-        brandDistribution.load(f)
-        companyBreakdown.load(f)
-        sources.load(f)
-        displaysDaily.load(f)
-    },
-)
-
-const hasFilters = computed(() =>
-    (filters.month !== monthOptions.value[0].value) ||
-    (Array.isArray(filters.source_id) && filters.source_id.length > 0) ||
-    (Array.isArray(filters.provider_id) && filters.provider_id.length > 0) ||
-    (Array.isArray(filters.company_id) && filters.company_id.length > 0) ||
-    (Array.isArray(filters.brand_name) && filters.brand_name.length > 0) ||
-    (Array.isArray(filters.carrier) && filters.carrier.length > 0) ||
-    (Array.isArray(filters.callcenter_id) && filters.callcenter_id.length > 0) ||
-    (Array.isArray(filters.agent_name) && filters.agent_name.length > 0) ||
-    !!filters.platform ||
-    filters.min_duration ||
-    filters.with_rejected ||
-    filters.with_quality ||
-    filters.with_loss ||
-    filters.with_displayed
-)
-
-// % 30mn : « 2,4 % » (« - » sans appel, comme les autres colonnes) ; écart en points : « +0,4 pt »
-const pctText = (v) => (v == null ? '-' : `${Number(v).toFixed(1).replace('.', ',')} %`)
-const ptsText = (v) => `${v >= 0 ? '+' : ''}${Number(v).toFixed(1).replace('.', ',')} pt`
-
-// Appels pour 100 affichages : « 1,9 » ; « - » sans affichages mesurés
-const rateText = (v) => (v == null ? '-' : String(v).replace('.', ','))
-
-// ─── Colonnes tableau avec comparaisons ───────────────────────────────────────
-const columns = computed(() => [
-    { key: 'date', label: 'Date', sortable: true },
-    { key: 'calls', label: 'Appels', sortable: true, headerClass: 'text-right' },
-    { key: 'displays', label: 'Affichages', sortable: true, headerClass: 'text-right' },
-    { key: 'calls_per_100', label: 'Appels / 100 aff.', sortable: true, headerClass: 'text-right' },
-    ...(filters.with_rejected ? [{ key: 'rejected_calls', label: 'Rejetés', sortable: true, headerClass: 'text-right' }] : []),
-    { key: 'total_duration', label: 'Durée totale', sortable: true, headerClass: 'text-right' },
-    { key: 'avg_duration', label: 'Durée moy.', sortable: true, headerClass: 'text-right' },
-    // Part des appels d'au moins 29 min 45 s de durée totale
-    { key: 'long_pct', label: '% 30mn', sortable: true, headerClass: 'text-right' },
-    ...(filters.with_displayed
-        ? [
-              { key: 'displayed_total', label: 'Affichée totale', sortable: true, headerClass: 'text-right' },
-              { key: 'displayed_avg', label: 'Affichée moy.', sortable: true, headerClass: 'text-right' },
-          ]
-        : []),
-    { key: 'ca', label: 'CA (€)', sortable: true, headerClass: 'text-right' },
-    { key: 'reverse', label: 'Reverse (€)', sortable: true, headerClass: 'text-right' },
-    { key: 'benefice', label: 'Bénéfice (€)', sortable: true, headerClass: 'text-right' },
-    ...(filters.with_loss ? [{ key: 'lost_calls', label: 'Perdus', sortable: true, headerClass: 'text-right' }] : []),
-    ...(filters.with_quality ? [{ key: 'quality_mos', label: 'Qualité audio', sortable: true, headerClass: 'text-right', scale: true }] : []),
-])
-
-const sortKey = ref('date')
-const sortDir = ref('desc')
-
-function toggleSort(key) {
-    if (sortKey.value === key) {
-        sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc'
-    } else {
-        sortKey.value = key
-        sortDir.value = 'asc'
+function variation(cur, prev, kind = 'pct') {
+    // Pas d'écart pour 0 contre 0 (T16), ni sans valeur comparée
+    if (cur == null || prev == null || (kind === 'pct' && !prev) || (!cur && !prev)) return null
+    const diff = kind === 'pt' ? cur - prev : ((cur - prev) / prev) * 100
+    const flat = Math.abs(diff) < 0.05
+    return { diff, text: `${flat ? '' : diff > 0 ? '+' : '−'}${nf(Math.abs(diff), 1)}${kind === 'pt' ? ' pt' : ' %'}`, dir: flat ? 'flat' : diff > 0 ? 'up' : 'down' }
+}
+// Une valeur et sa comparaison, écrite dessous. L'écart n'est en couleur qu'à partir de ±10 % (ou ±2 points).
+const cmpMode = ref('delta')
+function cell(fmt, v, p, kind) {
+    const vr = kind ? variation(v, p, kind) : null
+    return {
+        v: fmt(v),
+        c: vr ? (cmpMode.value === 'delta' ? vr.text : fmt(p)) : '',
+        dir: vr && cmpMode.value === 'delta' && Math.abs(vr.diff) >= (kind === 'pt' ? 2 : 10) ? vr.dir : '',
+        tip: vr ? `Comparé : ${fmt(p)} (${vr.text})` : undefined,
     }
 }
 
-const sortedRows = computed(() => {
-    if (!daily.data?.items) return []
-
-    // Affichages du jour ajoutés à chaque ligne (requête à part)
-    const rows = daily.data.items.map((r) => ({ ...r, ...(displaysDaily.data?.items?.[r.date] ?? {}) }))
-    rows.sort((a, b) => {
-        let aVal = a[sortKey.value]
-        let bVal = b[sortKey.value]
-
-        if (sortKey.value === 'date') {
-            aVal = new Date(aVal).getTime()
-            bVal = new Date(bVal).getTime()
-        }
-
-        // Jours sans valeur (ex. qualité non mesurée) toujours en bas
-        if (aVal === null || aVal === undefined) return 1
-        if (bVal === null || bVal === undefined) return -1
-
-        if (sortDir.value === 'asc') {
-            return aVal > bVal ? 1 : -1
-        } else {
-            return aVal < bVal ? 1 : -1
-        }
-    })
-
-    return rows
-})
-
-// ─── Tableau companies ────────────────────────────────────────────────────────
-const companyColumns = [
-    { key: 'company_name', label: 'Company', sortable: true },
-    { key: 'calls', label: 'Appels', sortable: true, headerClass: 'text-right' },
-    { key: 'total_duration', label: 'Durée totale', sortable: true, headerClass: 'text-right' },
-    { key: 'avg_duration', label: 'Durée moy.', sortable: true, headerClass: 'text-right' },
-    { key: 'ca', label: 'CA (€)', sortable: true, headerClass: 'text-right' },
-    { key: 'reverse', label: 'Reverse (€)', sortable: true, headerClass: 'text-right' },
-    { key: 'benefice', label: 'Bénéfice (€)', sortable: true, headerClass: 'text-right' },
+// ─── Filtres (dans l'adresse de la page) ─────────────────────────────────────
+const FIELDS = [
+    { k: 'source_id', label: 'Source', opt: 'sources', groups: true },
+    { k: 'provider_id', label: 'Provider', opt: 'providers' },
+    { k: 'company_id', label: 'Company', opt: 'companies' },
+    { k: 'brand_name', label: 'Marque', opt: 'brands', search: true },
+    { k: 'carrier', label: 'Opérateur', opt: 'carriers' },
+    // Centre d'après le nom de l'agent (config/callcenters.php), comme les centres affichés partout
+    { k: 'center', label: 'Centre', opt: 'centers' },
+    { k: 'agent_name', label: 'Agent', opt: 'agents', search: true },
+    { k: 'platform', label: 'Plateforme', fixed: [{ value: 'selfhosted', label: 'Notre serveur' }, { value: 'voxnode', label: 'Voxnode' }], single: true },
 ]
+const EXTRA = [
+    { k: 'with_rejected', label: 'Rejetés' },
+    { k: 'with_loss', label: 'Non décrochés' },
+    { k: 'with_displayed', label: 'Durées affichées aux marques' },
+    { k: 'with_quality', label: 'Qualité audio' },
+]
+const { filters: f } = useFilters(
+    {
+        month: TODAY.slice(0, 7),
+        source_id: [], provider_id: [], company_id: [], brand_name: [], carrier: [], center: [], agent_name: [], platform: [],
+        min_duration: false,
+        with_rejected: false, with_loss: false, with_displayed: false, with_quality: false,
+    },
+    () => load(),
+)
+const options = reactive({ sources: [], providers: [], companies: [], brands: [], carriers: [], centers: [], agents: [] })
+// Un texte vide ne parle de filtres que s'il y en a un
+const hasFilters = computed(() => FIELDS.some((fd) => f[fd.k].length) || f.min_duration)
+const emptyCalls = (when) => (hasFilters.value ? `Aucun appel ${when ? `${when} ` : ''}avec ces filtres.` : `Aucun appel ${when || 'sur cette période'}.`)
+const extraCount = computed(() => EXTRA.filter((x) => f[x.k]).length)
+const colsOpen = ref(false)
+const onDoc = (e) => !e.target.closest('.cols') && (colsOpen.value = false)
 
-const companySortKey = ref('benefice')
-const companySortDir = ref('desc')
+// ─── Période ──────────────────────────────────────────────────────────────────
+const cur = computed(() => ({ y: Number(f.month.slice(0, 4)), m: Number(f.month.slice(5)) - 1 }))
+const prevMonthName = computed(() => MONTHS[(cur.value.m + 11) % 12])
+const periodLabel = computed(() => `${cap(MONTHS[cur.value.m])} ${cur.value.y}`)
+// Mois en cours : chiffres jusqu'à maintenant − 45 min (le CA d'un appel est calculé 45 min après lui), comparés à jour et heure égaux
+const cutoff = computed(() => D.daily?.cutoff ?? null)
+const vsPrev = computed(() => `vs ${prevMonthName.value}, ${cutoff.value ? 'à jour et heure égaux' : 'à jour égal'}`)
 
-function toggleCompanySort(key) {
-    if (companySortKey.value === key) {
-        companySortDir.value = companySortDir.value === 'asc' ? 'desc' : 'asc'
-    } else {
-        companySortKey.value = key
-        companySortDir.value = key === 'company_name' ? 'asc' : 'desc'
+// ─── Données ─────────────────────────────────────────────────────────────────
+const D = reactive({ daily: null, disp: null, brands: null, sources: null, companies: null })
+const loading = ref(false)
+const error = ref(null)
+// Heure du dernier chargement réussi : dite dans le message d'échec d'une mise à jour (« Ceux affichés datent de 10:42 »)
+const loadedAt = ref(null)
+function qs(more = {}) {
+    const p = new URLSearchParams()
+    FIELDS.forEach((fd) => f[fd.k].length && p.set(fd.k, fd.single ? f[fd.k][0] : f[fd.k].join(',')))
+    if (f.min_duration) p.set('min_duration', 'true')
+    Object.entries(more).forEach(([k, v]) => v != null && v !== false && p.set(k, v))
+    return p.toString()
+}
+const get = (url) => fetch(url, { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } }).then((r) => {
+    if (!r.ok) throw new Error(`HTTP ${r.status}`)
+    return r.json()
+})
+let seq = 0
+// En cas d'échec, les derniers chiffres reçus restent affichés, avec le message et « Réessayer »
+async function load() {
+    const n = ++seq
+    loading.value = true
+    const m = f.month
+    try {
+        const r = await Promise.all([
+            get(`/data/daily-breakdown?${qs({ month: m, with_rejected: f.with_rejected ? 'true' : null })}`),
+            get(`/data/overview/displays-daily?${qs({ month: m })}`),
+            get(`/data/brand-distribution?${qs({ month: m })}`),
+            get(`/data/overview/sources?${qs({ month: m })}`),
+            get(`/data/company-breakdown?${qs({ month: m })}`),
+        ])
+        if (n !== seq) return
+        ;[D.daily, D.disp, D.brands, D.sources, D.companies] = r
+        loadedAt.value = Date.now()
+        error.value = null
+    } catch (e) {
+        if (n !== seq) return
+        error.value = e.message
+    }
+    loading.value = false
+}
+onMounted(async () => {
+    document.addEventListener('mousedown', onDoc)
+    load()
+    Object.assign(options, await get('/data/dashboard/filter-options').catch(() => ({})))
+})
+
+// ─── Jour par jour : le mois, chaque semaine (vs S-1), chaque jour (vs J-7) ────
+// Aucun affichage enregistré sur la période : les colonnes d'affichages ne montreraient que des « — » (P5) ; elles sont
+// retirées d'Affichages par source et de la fenêtre d'une source (6 colonnes sur 8), et le sous-titre le dit. Jour par jour
+// les garde : ses autres colonnes ont des chiffres, et ses colonnes restent ainsi au même endroit que Par company (T10)
+const noDisp = computed(() => !!D.disp && !(D.disp.totals?.displays > 0) && !(D.sources?.total?.displays > 0))
+const DISP_KEYS = ['displays', 'per100', 'visitors', 'robots', 'closed', 'noNumber']
+const COLS = computed(() => [
+    { k: 'calls', label: 'Appels', f: (v) => nf(v), cmp: 'pct' },
+    ...(f.with_rejected ? [{ k: 'rejected', label: 'Rejetés', f: (v) => nf(v) }] : []),
+    ...(f.with_loss ? [{ k: 'lost', label: 'Non décrochés', f: (v) => nf(v), tip: 'Appels raccrochés avant qu’un agent décroche' }] : []),
+    { k: 'displays', label: 'Affichages', f: (v) => nf(v), cmp: 'pct', tip: 'Numéros affichés, robots exclus en mode Navigateur, service fermé inclus' },
+    { k: 'per100', label: 'App. / 100 aff.', f: (v) => nf(v, 1), tip: 'Appels de 10 s et plus pour 100 affichages service ouvert' },
+    { k: 'total', label: 'Durée totale', f: hm, cmp: 'pct', gs: true },
+    { k: 'avg', label: 'Durée moy.', f: ms, cmp: 'pct' },
+    { k: 'p30', label: '≥ 30 min', f: (v) => pc(v), cmp: 'pt', tip: 'Part des appels d’au moins 29 min 45 s de durée totale' },
+    ...(f.with_displayed ? [
+        { k: 'dispTot', label: 'Affichée tot.', f: hm, cmp: 'pct', tip: 'Durée totale montrée aux marques partenaires (API stats)' },
+        { k: 'dispAvg', label: 'Affichée moy.', f: ms, cmp: 'pct', tip: 'Durée moyenne montrée aux marques partenaires' },
+    ] : []),
+    ...(f.with_quality ? [{ k: 'quality', label: 'Qualité', f: (v) => (v ? nf(v, 2) : '—'), tip: 'Score audio moyen, sur 4,4' }] : []),
+    { k: 'ca', label: 'CA', f: eur, cmp: 'pct', gs: true },
+    { k: 'rev', label: 'Reverse', f: eur, cmp: 'pct' },
+    { k: 'ben', label: 'Bénéfice', f: eur, cmp: 'pct', strong: true },
+])
+// Squelette : une valeur type par colonne (largeur d'un mois chargé), pour que les colonnes ne bougent pas à l'arrivée des chiffres
+const PH = { calls: '00 000', rejected: '0 000', lost: '0 000', displays: '000 000', per100: '00,0', total: '0 000 h 00', avg: '0:00', p30: '00,0 %', dispTot: '0 000 h 00', dispAvg: '0:00', quality: '0,00', ca: '000 000 €', rev: '000 000 €', ben: '000 000 €', total_duration: '0 000 h 00', avg_duration: '0:00', reverse: '000 000 €', benefice: '000 000 €' }
+const rowCells = (c, p) => COLS.value.map((col) => ({ ...cell(col.f, c?.[col.k], p?.[col.k], col.cmp), gs: col.gs, strong: col.strong }))
+function dayVals(it, ds) {
+    return [
+        // long, dn, c10, dopen : les nombres sous les parts et les moyennes, pour qu'une semaine fasse le rapport des sommes
+        { calls: it.calls, rejected: it.rejected_calls, lost: it.lost_calls, displays: ds?.displays ?? null, per100: ds?.calls_per_100 ?? null, total: it.total_duration, avg: avgOf(it.avg_duration, it.calls), p30: it.long_pct, dispTot: it.displayed_total, dispAvg: avgOf(it.displayed_avg, it.displayed_calls), quality: it.quality_calls ? it.quality_mos : null, ca: it.ca, rev: it.reverse, ben: it.benefice, long: it.long_calls ?? 0, dn: it.displayed_calls ?? 0, qn: it.quality_calls ?? 0, c10: ds?.calls_10s ?? null, dopen: ds?.displays_open ?? null },
+        { calls: it.prev_calls, displays: ds?.prev_displays ?? null, total: it.prev_total_duration, avg: avgOf(it.prev_avg_duration, it.prev_calls), p30: it.prev_long_pct, dispTot: it.prev_displayed_total, dispAvg: avgOf(it.prev_displayed_avg, it.prev_displayed_calls), ca: it.prev_ca, rev: it.prev_reverse, ben: it.prev_benefice, long: it.prev_long_calls ?? 0, dn: it.prev_displayed_calls ?? 0 },
+    ]
+}
+function sum(list) {
+    const s = (k) => list.reduce((a, x) => a + (x[k] ?? 0), 0)
+    const calls = s('calls')
+    const disp = list.every((x) => x.displays == null) ? null : s('displays')
+    const qn = s('qn')
+    const dn = s('dn')
+    // App. / 100 aff. : appels de 10 s et plus sur les affichages service ouvert de la semaine (rapport des sommes)
+    const open = list.every((x) => x.dopen == null) ? null : s('dopen')
+    return {
+        calls, rejected: s('rejected'), lost: s('lost'), displays: disp,
+        per100: open ? (s('c10') / open) * 100 : null,
+        total: s('total'), avg: calls ? s('total') / calls : null, p30: calls ? (s('long') / calls) * 100 : null,
+        // Affichée moy. : sur les seuls appels qui ont une durée affichée, comme pour un jour et le mois
+        dispTot: s('dispTot'), dispAvg: dn ? s('dispTot') / dn : null,
+        quality: qn ? list.reduce((a, x) => a + (x.quality ?? 0) * (x.qn ?? 0), 0) / qn : null,
+        ca: s('ca'), rev: s('rev'), ben: s('ben'),
     }
 }
+function isoWeek(date) {
+    const t = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()))
+    t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7))
+    return Math.ceil(((t - new Date(Date.UTC(t.getUTCFullYear(), 0, 1))) / 86400000 + 1) / 7)
+}
+const table = computed(() => {
+    if (!D.daily?.items) return null
+    const disp = D.disp?.items ?? {}
+    const t = D.daily.totals
+    const dt = D.disp?.totals ?? {}
+    const weeks = new Map()
+    // Les jours à venir du mois en cours n'ont pas encore de chiffres
+    D.daily.items.filter((it) => it.date <= TODAY).sort((a, b) => a.date.localeCompare(b.date)).forEach((it) => {
+        const date = parse(it.date)
+        const w = isoWeek(date)
+        if (!weeks.has(w)) weeks.set(w, [])
+        weeks.get(w).push({ it, date })
+    })
+    const curT = { calls: t.calls, rejected: t.rejected_calls, lost: t.lost_calls, displays: dt.displays, per100: dt.calls_per_100, total: t.total_duration, avg: avgOf(t.avg_duration, t.calls), p30: t.long_pct, dispTot: t.displayed_total, dispAvg: avgOf(t.displayed_avg, t.displayed_calls), quality: t.quality_calls ? t.quality_mos : null, ca: t.ca, rev: t.reverse, ben: t.benefice }
+    const prevT = { calls: t.prev_calls, displays: dt.prev_displays, total: t.prev_total_duration, avg: avgOf(t.prev_avg_duration, t.prev_calls), p30: t.prev_long_pct, dispTot: t.prev_displayed_total, dispAvg: avgOf(t.prev_displayed_avg, t.prev_displayed_calls), ca: t.prev_ca, rev: t.prev_reverse, ben: t.prev_benefice }
+    return {
+        // Aucun appel sur la période (mois vide, ou filtres sans résultat) : le texte vide, jamais un tableau de zéros (P5)
+        empty: !t.calls,
+        month: { label: periodLabel.value, sub: vsPrev.value, cells: rowCells(curT, prevT) },
+        weeks: [...weeks.entries()].reverse().map(([w, list]) => {
+            const v = list.map(({ it }) => dayVals(it, disp[it.date]))
+            const a = list[0].date
+            const b = list[list.length - 1].date
+            return {
+                key: w,
+                label: `Semaine ${w}`,
+                range: `${a.getDate() === b.getDate() ? '' : `${a.getDate()}–`}${b.getDate()} ${MS[b.getMonth()]}${list.length < 7 && list.length > 1 ? ` · ${list.length} j` : ''}`,
+                cells: rowCells(sum(v.map((x) => x[0])), sum(v.map((x) => x[1]))),
+                days: [...list].reverse().map(({ it, date }) => {
+                    const [x, y] = dayVals(it, disp[it.date])
+                    return { key: it.date, date, today: it.date === TODAY, sun: date.getDay() === 0, has: it.calls > 0, wd: WD[date.getDay()], d: date.getDate(), cells: rowCells(x, y) }
+                }),
+            }
+        }),
+    }
+})
 
-const sortedCompanyRows = computed(() => {
-    if (!companyBreakdown.data?.items) return []
+// ─── Fenêtre : un jour heure par heure, une source jour par jour ─────────────
+const modal = reactive({ open: false, kind: '', title: '', sub: '', rows: null, total: null, cols: [], error: null, retry: null })
+// Sous-titre de comparaison seulement quand il y a des rangées à comparer
+const modalSub = computed(() => (modal.rows && !modal.rows.length ? '' : modal.sub))
+const HOUR_COLS = [
+    { k: 'calls', label: 'Appels', f: (v) => nf(v) },
+    { k: 'total_duration', label: 'Durée totale', f: hm, gs: true },
+    { k: 'avg_duration', label: 'Durée moy.', f: ms },
+    { k: 'ca', label: 'CA', f: eur, gs: true },
+    { k: 'reverse', label: 'Reverse', f: eur },
+    { k: 'benefice', label: 'Bénéfice', f: eur, strong: true },
+]
+async function openDay(d) {
+    const p = back7(d.date)
+    // Même formule que la page (« jour vs J-7 »), la date comparée dite
+    const vs = `Chaque heure vs J-7 (${WDL[p.getDay()]} ${p.getDate()} ${MONTHS[p.getMonth()]})`
+    Object.assign(modal, { open: true, kind: 'hour', key: d.key, title: `${cap(WDL[d.date.getDay()])} ${d.d} ${MONTHS[d.date.getMonth()]} · heure par heure`, sub: vs, rows: null, total: null, error: null, retry: () => openDay(d) })
+    const r = await get(`/data/hourly-breakdown?${qs({ date: d.key })}`).catch((e) => ({ error: e.message }))
+    if (modal.key !== d.key) return
+    if (r.error) return (modal.error = r.error)
+    // Aujourd'hui : chiffres jusqu'à maintenant − 45 min, J-7 au même moment
+    if (r.cutoff) modal.sub = `${vs}, jusqu'à ${r.cutoff}`
+    const hc = (x, pre = '') => HOUR_COLS.map((c) => ({ ...cell(c.f, c.k === 'avg_duration' ? avgOf(x[`${pre}avg_duration`], x[`${pre}calls`]) : x[`${pre}${c.k}`], c.k === 'avg_duration' ? avgOf(x.prev_avg_duration, x.prev_calls) : x[`prev_${c.k}`], 'pct'), gs: c.gs, strong: c.strong }))
+    // Heure écrite en plage (« 10–11 »), comme Live (hourRange, lib/format)
+    modal.rows = (r.items ?? []).filter((h) => h.calls || h.prev_calls).map((h) => ({ key: h.hour, label: hourRange(h.hour), cells: hc(h) }))
+    modal.total = hc(r.totals ?? {})
+}
+// Définitions dans l'infobulle des en-têtes (P4), plus de note sous le tableau
+const SOURCE_COLS = [
+    { k: 'displays', label: 'Affichages', tip: 'Numéros affichés ; robots exclus seulement en mode Navigateur ; dessous, l’écart' },
+    { k: 'visitors', label: 'Visiteurs', tip: 'Visiteurs différents (adresse IP du visiteur) ; dessous, affichages par visiteur' },
+    { k: 'robots', label: 'Robots', tip: 'Demandes reconnues comme venant d’un robot ; dessous, leur part' },
+    { k: 'calls', label: 'Appels', gs: true, tip: 'Appels de 10 s et plus de la source (seul le filtre Source s’applique) ; dessous, l’écart' },
+    { k: 'per100', label: 'App. / 100 aff.', tip: 'Appels de 10 s et plus pour 100 affichages service ouvert' },
+    { k: 'closed', label: 'Service fermé', gs: true, tip: 'Affichages hors des heures d’ouverture ; dessous, leur part' },
+    { k: 'noNumber', label: 'Sans numéro', tip: 'Demandes restées sans numéro libre ; dessous, leur part des demandes' },
+]
+const srcCols = computed(() => (noDisp.value ? SOURCE_COLS.filter((c) => !DISP_KEYS.includes(c.k)) : SOURCE_COLS))
+function sourceCells(r) {
+    return {
+        displays: cell((v) => nf(v), r.displays, r.prev_displays, 'pct'),
+        visitors: { v: nf(r.visitors), c: r.visitors && r.visitor_displays ? `${nf(r.visitor_displays / r.visitors, 1)} aff. / visiteur` : '' },
+        robots: { v: nf(r.robots), c: r.robots ? share(r.robots, r.robots + r.displays) : '' },
+        calls: { ...cell((v) => nf(v), r.calls, r.prev_calls, 'pct'), gs: true },
+        per100: { v: nf(r.calls_per_100, 1), c: '' },
+        closed: { v: nf(r.displays_closed), c: share(r.displays_closed, r.displays), gs: true },
+        noNumber: { v: nf(r.no_number), c: share(r.no_number, r.requests) },
+    }
+}
+// Même forme que Jour par jour : rangée du mois en tête (la rangée de la source sur la page), jour gris et numéro foncé
+async function openSource(s) {
+    Object.assign(modal, { open: true, kind: 'source', key: `s${s.id}`, title: `${s.name} · jour par jour`, sub: 'Chaque jour vs J-7', rows: null, total: { label: periodLabel.value, sub: `vs ${prevMonthName.value}, à jour égal`, c: s.c }, cols: srcCols.value, error: null, retry: () => openSource(s) })
+    const r = await get(`/data/overview/sources/${s.id}/daily?${qs({ month: f.month })}`).catch((e) => ({ error: e.message }))
+    if (modal.key !== `s${s.id}`) return
+    if (r.error) return (modal.error = r.error)
+    const items = (r.items ?? []).filter((it) => it.date <= TODAY)
+    // Aucun affichage enregistré pour cette source sur le mois : seulement les appels (P5)
+    if (!items.some((it) => it.displays > 0)) modal.cols = SOURCE_COLS.filter((c) => !DISP_KEYS.includes(c.k))
+    // Du plus récent au plus ancien, comme Jour par jour
+    modal.rows = [...items].sort((x, y) => y.date.localeCompare(x.date)).map((it) => {
+        const d = parse(it.date)
+        return { key: it.date, wd: WD[d.getDay()], d: d.getDate(), sun: d.getDay() === 0, c: sourceCells(it) }
+    })
+}
 
-    const rows = [...companyBreakdown.data.items]
-    rows.sort((a, b) => {
-        let aVal = a[companySortKey.value]
-        let bVal = b[companySortKey.value]
-
-        if (companySortKey.value === 'company_name') {
-            aVal = (aVal ?? '').toString().toLowerCase()
-            bVal = (bVal ?? '').toString().toLowerCase()
-        }
-
-        if (companySortDir.value === 'asc') {
-            return aVal > bVal ? 1 : -1
-        } else {
-            return aVal < bVal ? 1 : -1
+// ─── Marques : taille = appels, couleur = bénéfice par appel ─────────────────
+// 5 niveaux de rentabilité de même effectif parmi les 100 premières marques, une seule teinte du clair au foncé
+const brandSort = ref('calls')
+const BRAND_COLS = [
+    { k: 'calls', label: 'Appels', f: (v) => nf(v) },
+    { k: 'avg_duration', label: 'Durée moy.', f: ms },
+    { k: 'ca', label: 'CA', f: eur, gs: true },
+    { k: 'reverse', label: 'Reverse', f: eur },
+    { k: 'benefice', label: 'Bénéfice', f: eur, strong: true },
+    { k: 'per_call', label: 'Bénéfice / appel', f: eur2, gs: true, tip: 'Bénéfice divisé par le nombre d’appels' },
+]
+const brandView = computed(() => {
+    const list = D.brands?.brands
+    if (!list) return null
+    const rows = list.filter((b) => b.calls > 0).map((b) => ({ ...b, per_call: b.benefice / b.calls }))
+    const top = [...rows].sort((a, b) => b.calls - a.calls).slice(0, 100)
+    // Marques avec au moins un appel (le serveur ne renvoie que celles de 5 appels et plus) ; part sur tous les appels du mois
+    const count = D.brands.total_count ?? rows.length
+    const allCalls = D.brands.calls_total ?? 0
+    if (!top.length) return { items: [], legend: [], table: [], count, allCalls, topShare: 0 }
+    const totalCalls = allCalls || rows.reduce((a, b) => a + b.calls, 0)
+    const sortedPc = top.map((b) => b.per_call).sort((a, b) => a - b)
+    const q = [0.2, 0.4, 0.6, 0.8].map((p) => sortedPc[Math.floor(p * (sortedPc.length - 1))])
+    const level = (v) => q.filter((x) => v > x).length
+    const legend = [0, 1, 2, 3, 4].map((i) => ({ i, label: i === 0 ? `≤ ${eur2(q[0])}` : i === 4 ? `> ${eur2(q[3])}` : `${eur2(q[i - 1])} – ${eur2(q[i])}` }))
+    const items = top.map((b) => {
+        const l = level(b.per_call)
+        return {
+            key: b.name,
+            label: b.name,
+            value: b.calls,
+            bg: `var(--rk-${l})`,
+            ink: `var(--rk-${l}-ink)`,
+            // plural : espace insécable ordinaire (l'espace fine de fr-FR n'a presque pas de chasse hors des chiffres tabulaires)
+            lines: [`${eur2(b.per_call)} / appel`, plural(b.calls, 'appel')],
+            tip: [['Appels', nf(b.calls)], ['Bénéfice', eur(b.benefice)], ['Bénéfice / appel', eur2(b.per_call)], ['CA', eur(b.ca)], ['Durée moyenne', ms(b.avg_duration)]],
         }
     })
-
-    return rows
+    const k = brandSort.value
+    const table = [...rows].sort((a, b) => (b[k] ?? 0) - (a[k] ?? 0)).slice(0, 15)
+    return { items, legend, table, count, allCalls, topCount: top.length, topShare: totalCalls ? (top.reduce((a, b) => a + b.calls, 0) / totalCalls) * 100 : 0 }
 })
 
-// ─── No processed data needed - ApexCharts handles this ──────────────────────
+// ─── Sources ──────────────────────────────────────────────────────────────────
+const MODES = { browser: 'Navigateur', server_ip: 'Serveur + IP', server: 'Serveur' }
+const sourceRows = computed(() => {
+    const s = D.sources
+    if (!s?.rows) return null
+    return { total: sourceCells(s.total), rows: s.rows.map((r) => ({ id: r.source_id, name: r.name, mode: MODES[r.mode] ?? '', c: sourceCells(r) })) }
+})
 
-// ─── Helpers stats ────────────────────────────────────────────────────────────
-const compLabels = computed(() => {
-    if (period.value === 'today') {
-        return { comp1: 'Hier', comp1Key: 'yesterday', comp2: 'S-1', comp2Key: 'last_week' }
-    } else if (period.value === 'this_week') {
-        return { comp1: 'Sem. dern.', comp1Key: 'last_week', comp2: 'S-2', comp2Key: 'two_weeks_ago' }
-    } else {
-        return { comp1: 'Mois dern.', comp1Key: 'last_month', comp2: 'M-2', comp2Key: 'two_months_ago' }
+// ─── Companies ────────────────────────────────────────────────────────────────
+const COMPANY_COLS = [
+    { k: 'calls', label: 'Appels', f: (v) => nf(v) },
+    { k: 'total_duration', label: 'Durée totale', f: hm, gs: true },
+    { k: 'avg_duration', label: 'Durée moy.', f: ms },
+    { k: 'ca', label: 'CA', f: eur, gs: true },
+    { k: 'reverse', label: 'Reverse', f: eur },
+    { k: 'benefice', label: 'Bénéfice', f: eur, strong: true },
+]
+const companyRows = computed(() => {
+    const items = D.companies?.items
+    if (!items) return null
+    const s = (k) => items.reduce((a, x) => a + (x[k] ?? 0), 0)
+    const tot = Object.fromEntries(['calls', 'total_duration', 'ca', 'reverse', 'benefice'].flatMap((k) => [[k, s(k)], [`prev_${k}`, s(`prev_${k}`)]]))
+    tot.avg_duration = tot.calls ? tot.total_duration / tot.calls : null
+    tot.prev_avg_duration = tot.prev_calls ? tot.prev_total_duration / tot.prev_calls : null
+    const val = (r, k, pre = '') => (k === 'avg_duration' ? avgOf(r[`${pre}avg_duration`], r[`${pre}calls`]) : r[`${pre}${k}`])
+    const cells = (r) => COMPANY_COLS.map((c) => ({ ...cell(c.f, val(r, c.k), val(r, c.k, 'prev_'), 'pct'), gs: c.gs, strong: c.strong }))
+    const rows = items.map((r) => ({ name: r.company_name, color: r.company_color, cells: cells(r) }))
+    // « Sans company » : ce que Jour par jour compte hors des companies (mêmes appels, mêmes filtres, même coupe), pour que
+    // la somme des rangées fasse le mois (comme « Sans centre » sur Centres et Live)
+    const t = D.daily?.totals
+    if (t) {
+        const KEYS = ['calls', 'total_duration', 'ca', 'reverse', 'benefice']
+        // Au centime (une différence de sommes en virgule flottante laisse des « −0 € »)
+        const r2 = (x) => (x == null ? null : Math.round(x * 100) / 100 || 0)
+        const rest = Object.fromEntries(KEYS.flatMap((k) => [[k, r2((t[k] ?? 0) - tot[k])], [`prev_${k}`, t[`prev_${k}`] == null ? null : r2(t[`prev_${k}`] - tot[`prev_${k}`])]]))
+        if (rest.calls > 0) {
+            rest.avg_duration = rest.total_duration / rest.calls
+            rest.prev_avg_duration = rest.prev_calls ? rest.prev_total_duration / rest.prev_calls : null
+            rows.push({ name: 'Sans company', none: true, cells: COMPANY_COLS.map((c) => ({ ...cell(c.f, rest[c.k], rest[`prev_${c.k}`], 'pct'), gs: c.gs, strong: c.strong })) })
+            Object.assign(tot, Object.fromEntries(KEYS.flatMap((k) => [[k, tot[k] + rest[k]], [`prev_${k}`, rest[`prev_${k}`] == null ? tot[`prev_${k}`] : tot[`prev_${k}`] + rest[`prev_${k}`]]])))
+            tot.avg_duration = tot.calls ? tot.total_duration / tot.calls : null
+            tot.prev_avg_duration = tot.prev_calls ? tot.prev_total_duration / tot.prev_calls : null
+        }
     }
+    return { total: cells(tot), rows }
 })
-
-// ─── Qualité audio (colonne du tableau jour par jour) ─────────────────────────
-const SCALE_LINES = QUALITY_SCALE.split('\n')
-// Taux d'appels perdus d'une ligne (détail sur la page Attente et pertes)
-const lostRate = (r) => (r?.calls ? `${((r.lost_calls / r.calls) * 100).toFixed(1).replace('.', ',')} %` : '—')
-const measuredText = (n, degraded) => `${formatNumber(n)} mesuré${n > 1 ? 's' : ''} · ${formatNumber(degraded)} dégradé${degraded > 1 ? 's' : ''}`
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-function formatDayName(dateString) {
-    const date = new Date(dateString)
-    const dayName = date.toLocaleDateString('fr-FR', { weekday: 'long' })
-    return dayName.charAt(0).toUpperCase() + dayName.slice(1)
-}
-
-function formatDateShort(dateString) {
-    const date = new Date(dateString)
-    return date.toLocaleDateString('fr-FR', {
-        day: '2-digit',
-        month: '2-digit',
+// ─── États de la page, pour les contrôles et les captures (ui:check, ui:shots) : développement seulement ─────────
+// Rien n'est écrit : les états posent des filtres (relus au serveur) ou des valeurs locales (chargement, erreur).
+if (import.meta.env.DEV) {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+    const until = async (ok, ms = 60000) => { for (let t = 0; !ok(); t += 50) { if (t > ms) throw new Error('délai dépassé'); await sleep(50) } }
+    const ready = () => until(() => D.daily && !loading.value)
+    // Après un changement de filtre (useFilters attend 250 ms) : chiffres relus
+    const settle = async () => { await sleep(400); await ready(); await nextTick() }
+    const firstDay = () => table.value?.weeks[0]?.days[0]
+    const STATES = {
+        chargement: async () => { await ready(); seq++; Object.assign(D, { daily: null, disp: null, brands: null, sources: null, companies: null }); loading.value = true; await nextTick() },
+        rechargement: async () => { await ready(); seq++; loading.value = true; await nextTick() },
+        erreur: async () => { await ready(); seq++; Object.assign(D, { daily: null, disp: null, brands: null, sources: null, companies: null }); error.value = 'HTTP 500'; loading.value = false; await nextTick() },
+        'erreur-rechargement': async () => { await ready(); seq++; error.value = 'HTTP 500'; await nextTick() },
+        filtres: async () => { await ready(); f.platform = ['selfhosted']; await settle() },
+        'filtres-vide': async () => { await ready(); f.agent_name = ['aucun-agent-de-ce-nom']; await settle() },
+        colonnes: async () => { await ready(); colsOpen.value = true; await nextTick() },
+        'colonnes-ajoutees': async () => { await ready(); EXTRA.forEach((x) => (f[x.k] = true)); await settle() },
+        'valeur-comparee': async () => { await ready(); cmpMode.value = 'prev'; await nextTick() },
+        'marques-par-benefice': async () => { await ready(); brandSort.value = 'benefice'; await nextTick() },
+        'fenetre-chargement': async () => { await ready(); const d = firstDay(); if (!d) throw new Error('aucun jour'); openDay(d); modal.key = null; await nextTick() },
+        'fenetre-erreur': async () => { await ready(); const d = firstDay(); if (!d) throw new Error('aucun jour'); openDay(d); modal.key = null; modal.error = 'HTTP 500'; await nextTick() },
+        // Recherche globale (palette de la barre du haut, AppLayout) : valeurs de la base de dev
+        recherche: () => search(''),
+        'recherche-recents': () => {
+            ;[{ kind: 'page', title: 'Routage', sub: 'Numéros', href: '/phonenumbers?vue=routage' }, { kind: 'brand', title: 'Orange', sub: '09 69 39 39 00', href: '/brands/410/edit' }, { kind: 'call', title: 'Appel n° 1808095', sub: '19 oct. 21:23 · GLS (principal) · dedi016', href: '/calls?call_id=1808095' }].forEach(pushRecent)
+            return search('')
+        },
+        'recherche-appel': () => search('1808095'),
+        'recherche-numero-du-parc': () => search('08 93 04 06 75'),
+        'recherche-numero-partiel': () => search('0893'),
+        // Appelant et numéro en liste noire lus dans la base au moment de l'état (aucun numéro réel écrit dans le code)
+        'recherche-appelant': async () => search(await blacklisted('total')),
+        'recherche-liste-noire': async () => search(await blacklisted('dernier')),
+        'recherche-marque': () => search('orange'),
+        'recherche-nom-long': () => search('vitalaire'),
+        'recherche-desactivee': () => search('telekom'),
+        'recherche-numero-etranger': () => search('+32 2 745 95 00'),
+        'recherche-agent': () => search('dedi003'),
+        'recherche-agents': () => search('dedi01'),
+        'recherche-page': () => search('rout'),
+        'recherche-aucun': () => search('zzqx'),
+        'recherche-erreur': () => search('orange', true),
+        'recherche-numero-inconnu': () => search('06 00 00 00 01'),
+        'recherche-appel-inconnu': () => search('9999999'),
+        // Saisie en cours : réponse précédente en retrait, loupe qui tourne (la nouvelle réponse est retenue)
+        'recherche-chargement': async () => { await search('orange'); palette.hold = true; palette.q = 'orange b'; await sleep(300) },
+    }
+    // Numéro inscrit sur la liste noire, écrit comme on le tape : « total » = l'appelant qui a le plus d'appels, « dernier » = le plus récent
+    async function blacklisted(sort) {
+        const j = await get(`/data/blacklists?${new URLSearchParams({ sort, dir: 'desc' })}`)
+        const n = j.items?.[0]?.phonenumber
+        if (!n) throw new Error('liste noire vide')
+        return String(n).replace(/^\+33(\d{9})$/, '0$1').replace(/(\d{2})(?=\d)/g, '$1 ')
+    }
+    async function search(text, fail = false) {
+        await ready()
+        palette.fail = fail
+        palette.hold = false
+        palette.open = true
+        palette.q = text
+        await sleep(50)
+        await until(() => !palette.busy)
+        await nextTick()
+    }
+    onMounted(() => {
+        window.__uiStates = Object.keys(STATES)
+        window.__uiSetState = (name) => STATES[name]()
+    })
+    onBeforeUnmount(() => {
+        delete window.__uiStates
+        delete window.__uiSetState
+        Object.assign(palette, { open: false, q: '', fail: false, hold: false })
     })
 }
-
-function isSunday(dateString) {
-    const date = new Date(dateString)
-    return date.getDay() === 0
-}
-
-function formatDurationTotal(seconds) {
-    if (!seconds) return '-'
-    const hours = Math.floor(seconds / 3600)
-    const mins = Math.floor((seconds % 3600) / 60)
-    const secs = seconds % 60
-    return `${hours.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`
-}
-
-function formatDuration(seconds) {
-    if (!seconds) return '-'
-    const mins = Math.floor(seconds / 60)
-    const secs = seconds % 60
-    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`
-}
-
-function formatNumber(value) {
-    if (value === null || value === undefined) return '-'
-    // Format personnalisé : espace pour milliers, pas de décimales
-    const formatted = new Intl.NumberFormat('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(value)
-    // Remplacer les virgules par des espaces
-    return formatted.replace(/,/g, ' ')
-}
-
-// Part des rejetés sur le total appels + rejetés
-function rejectedPercent(calls, rejected) {
-    if (rejected === null || rejected === undefined) return null
-    const total = (calls || 0) + rejected
-    if (total === 0) return null
-    return ((rejected / total) * 100).toFixed(1)
-}
-
-function formatCurrency(value) {
-    if (value === null || value === undefined) return '-'
-    // Format personnalisé : espace pour milliers, point pour décimales
-    const formatted = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)
-    // Remplacer les virgules par des espaces
-    return formatted.replace(/,/g, ' ')
-}
-
-function getVariation(current, previous) {
-    // Gérer le cas où previous = 0 (dimanche fermé par exemple)
-    if (!previous || previous === 0) {
-        if (current === 0) return null // Les deux à 0
-        return null // On affiche rien si on compare avec 0
-    }
-    return ((current - previous) / previous) * 100
-}
-
-function getVariationClass(variation) {
-    if (variation === null) return 'text-gray-400'
-    if (variation > 0) return 'text-green-600'
-    if (variation < 0) return 'text-red-600'
-    return 'text-gray-500'
-}
-
-function getVariationSymbol(variation) {
-    if (variation === null) return '-'
-    if (variation > 0) return '↗'
-    if (variation < 0) return '↘'
-    return '→'
-}
-
-function formatVariation(variation) {
-    if (variation === null) return '-'
-    return Math.abs(variation).toFixed(1) + '%'
-}
-
-// ─── Handle day click ─────────────────────────────────────────────────────────
-function selectDay(date) {
-    // Ne pas permettre de sélectionner un dimanche
-    if (isSunday(date)) return
-
-    selectedDate.value = date
-    showHourlyModal.value = true
-    // Charger les données horaires avec les mêmes filtres
-    hourly.load({ ...filters, date })
-}
-
-function closeHourlyView() {
-    showHourlyModal.value = false
-    selectedDate.value = null
-}
-
-// ─── Check if hour is current/future (basé sur l'heure FR du backend) ────────
-function isToday(dateString) {
-    const date = new Date(dateString)
-    const today = new Date()
-    return date.toDateString() === today.toDateString()
-}
-
-function isCurrentHour(hourString, currentHourFR) {
-    if (currentHourFR === undefined || currentHourFR === null) return false
-    const hour = parseInt(hourString.split('h')[0])
-    return hour === currentHourFR
-}
-
-function isFutureHour(hourString, currentHourFR) {
-    if (currentHourFR === undefined || currentHourFR === null) return false
-    const hour = parseInt(hourString.split('h')[0])
-    return hour > currentHourFR
-}
-
-// ─── Watch period changes (KPIs only) ─────────────────────────────────────────
-watch(period, () => {
-    stats.load({ period: period.value })
-})
-
-// ─── Init ─────────────────────────────────────────────────────────────────────
-onMounted(() => {
-    stats.load({ period: period.value })
-    loadFilterOptions()
-    daily.load(filters)
-    audioQuality.load(filters)
-    brandDistribution.load(filters)
-    sources.load(filters)
-    displaysDaily.load(filters)
-    companyBreakdown.load(filters)
-})
 </script>
 
 <template>
     <Head title="Dashboard" />
-
     <AppLayout>
-        <div class="space-y-6 p-6">
-            <!-- En-tête -->
-            <div class="flex items-center gap-3">
-                <SidebarTrigger class="lg:hidden" />
-                <h1 class="text-2xl font-bold text-gray-900">Dashboard</h1>
+        <div class="ui-page">
+            <div class="ui-head">
+                <h1 class="ui-h1">Dashboard</h1>
+                <MonthStepper v-model="f.month" />
+                <!-- Mois en cours : l'heure des chiffres (maintenant − 45 min, le CA d'un appel est calculé 45 min après lui) -->
+                <div class="ui-head-aside"><span v-if="cutoff" class="ui-note">Chiffres jusqu'à {{ cutoff }}</span></div>
             </div>
 
-            <BrandRequestsNotice />
+            <FilterPills :filters="f" :fields="FIELDS" :options="options" />
 
-            <!-- Sélecteur de période + Hero KPIs -->
-            <div class="lg:flex items-start gap-4">
-                <!-- Sélecteur de période -->
-                <div class="flex lg:shrink-0 lg:flex-col gap-1.5 mb-4 lg:mb-0">
-                    <button
-                        v-for="p in [
-                            { value: 'today', label: 'Aujourd\'hui' },
-                            { value: 'this_week', label: 'Cette semaine' },
-                            { value: 'this_month', label: 'Ce mois' }
-                        ]"
-                        :key="p.value"
-                        @click="period = p.value"
-                        :class="[
-                            'rounded-md px-3 py-2 text-xs font-medium transition-all min-w-[110px] w-full',
-                            period === p.value
-                                ? 'bg-gray-900 text-white'
-                                : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'
-                        ]"
-                    >
-                        {{ p.label }}
-                    </button>
-                </div>
+            <!-- Le code d'erreur (« HTTP 500 ») en infobulle seulement -->
+            <div v-if="error" :title="`Erreur : ${error}`"><Notice tone="error" :text="loadError(D.daily && loadedAt)" action="Réessayer" :busy="loading" :closable="false" @act="load" /></div>
 
-                <!-- Hero KPIs -->
-                <div class="grid flex-1 grid-cols-1 gap-4 md: grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
-                    <!-- Appels -->
-                    <div class="rounded-lg border border-gray-200 bg-white p-4" style="min-height: 134px;">
-                        <div class="text-xs font-semibold uppercase tracking-wider text-gray-500">Appels</div>
-                        <div v-if="stats.loading" class="mt-2 h-8 animate-pulse rounded bg-gray-100"></div>
-                        <template v-else>
-                            <div class="mt-2 text-2xl font-bold text-gray-900">
-                                {{ formatNumber(stats.data?.current.calls) }}
-                            </div>
-                            <div v-if="!stats.loading && stats.data && stats.data[compLabels.comp1Key] && stats.data[compLabels.comp2Key]" class="mt-2 space-y-1 text-xs">
-                                <div class="flex items-center justify-between">
-                                    <span class="text-gray-500">{{ compLabels.comp1 }}: {{ formatNumber(stats.data[compLabels.comp1Key].calls) }}</span>
-                                    <span :class="getVariationClass(getVariation(stats.data.current.calls, stats.data[compLabels.comp1Key].calls))">
-                                        {{ getVariationSymbol(getVariation(stats.data.current.calls, stats.data[compLabels.comp1Key].calls)) }} {{ formatVariation(getVariation(stats.data.current.calls, stats.data[compLabels.comp1Key].calls)) }}
-                                    </span>
-                                </div>
-                                <div class="flex items-center justify-between">
-                                    <span class="text-gray-500">{{ compLabels.comp2 }}: {{ formatNumber(stats.data[compLabels.comp2Key].calls) }}</span>
-                                    <span :class="getVariationClass(getVariation(stats.data.current.calls, stats.data[compLabels.comp2Key].calls))">
-                                        {{ getVariationSymbol(getVariation(stats.data.current.calls, stats.data[compLabels.comp2Key].calls)) }} {{ formatVariation(getVariation(stats.data.current.calls, stats.data[compLabels.comp2Key].calls)) }}
-                                    </span>
-                                </div>
-                            </div>
-                        </template>
-                    </div>
-
-                    <!-- Durée totale -->
-                    <div class="rounded-lg border border-gray-200 bg-white p-4" style="min-height: 134px;">
-                        <div class="text-xs font-semibold uppercase tracking-wider text-gray-500">Durée totale</div>
-                        <div v-if="stats.loading" class="mt-2 h-8 animate-pulse rounded bg-gray-100"></div>
-                        <template v-else>
-                            <div class="mt-2 text-2xl font-bold text-gray-900">
-                                {{ formatDurationTotal(stats.data?.current.total_duration) }}
-                            </div>
-                            <div v-if="!stats.loading && stats.data && stats.data[compLabels.comp1Key] && stats.data[compLabels.comp2Key]" class="mt-2 space-y-1 text-xs">
-                                <div class="flex items-center justify-between">
-                                    <span class="text-gray-500">{{ compLabels.comp1 }}: {{ formatDurationTotal(stats.data[compLabels.comp1Key].total_duration) }}</span>
-                                    <span :class="getVariationClass(getVariation(stats.data.current.total_duration, stats.data[compLabels.comp1Key].total_duration))">
-                                        {{ getVariationSymbol(getVariation(stats.data.current.total_duration, stats.data[compLabels.comp1Key].total_duration)) }} {{ formatVariation(getVariation(stats.data.current.total_duration, stats.data[compLabels.comp1Key].total_duration)) }}
-                                    </span>
-                                </div>
-                                <div class="flex items-center justify-between">
-                                    <span class="text-gray-500">{{ compLabels.comp2 }}: {{ formatDurationTotal(stats.data[compLabels.comp2Key].total_duration) }}</span>
-                                    <span :class="getVariationClass(getVariation(stats.data.current.total_duration, stats.data[compLabels.comp2Key].total_duration))">
-                                        {{ getVariationSymbol(getVariation(stats.data.current.total_duration, stats.data[compLabels.comp2Key].total_duration)) }} {{ formatVariation(getVariation(stats.data.current.total_duration, stats.data[compLabels.comp2Key].total_duration)) }}
-                                    </span>
-                                </div>
-                            </div>
-                        </template>
-                    </div>
-
-                    <!-- Durée moyenne -->
-                    <div class="rounded-lg border border-gray-200 bg-white p-4" style="min-height: 134px;">
-                        <div class="text-xs font-semibold uppercase tracking-wider text-gray-500">Durée moy.</div>
-                        <div v-if="stats.loading" class="mt-2 h-8 animate-pulse rounded bg-gray-100"></div>
-                        <template v-else>
-                            <div class="mt-2 text-2xl font-bold text-gray-900">
-                                {{ formatDuration(stats.data?.current.avg_duration) }}
-                            </div>
-                            <div v-if="!stats.loading && stats.data && stats.data[compLabels.comp1Key] && stats.data[compLabels.comp2Key]" class="mt-2 space-y-1 text-xs">
-                                <div class="flex items-center justify-between">
-                                    <span class="text-gray-500">{{ compLabels.comp1 }}: {{ formatDuration(stats.data[compLabels.comp1Key].avg_duration) }}</span>
-                                    <span :class="getVariationClass(getVariation(stats.data.current.avg_duration, stats.data[compLabels.comp1Key].avg_duration))">
-                                        {{ getVariationSymbol(getVariation(stats.data.current.avg_duration, stats.data[compLabels.comp1Key].avg_duration)) }} {{ formatVariation(getVariation(stats.data.current.avg_duration, stats.data[compLabels.comp1Key].avg_duration)) }}
-                                    </span>
-                                </div>
-                                <div class="flex items-center justify-between">
-                                    <span class="text-gray-500">{{ compLabels.comp2 }}: {{ formatDuration(stats.data[compLabels.comp2Key].avg_duration) }}</span>
-                                    <span :class="getVariationClass(getVariation(stats.data.current.avg_duration, stats.data[compLabels.comp2Key].avg_duration))">
-                                        {{ getVariationSymbol(getVariation(stats.data.current.avg_duration, stats.data[compLabels.comp2Key].avg_duration)) }} {{ formatVariation(getVariation(stats.data.current.avg_duration, stats.data[compLabels.comp2Key].avg_duration)) }}
-                                    </span>
-                                </div>
-                            </div>
-                        </template>
-                    </div>
-
-                    <!-- CA -->
-                    <div class="rounded-lg border border-gray-200 bg-white p-4" style="min-height: 134px;">
-                        <div class="text-xs font-semibold uppercase tracking-wider text-gray-500">CA</div>
-                        <div v-if="stats.loading" class="mt-2 h-8 animate-pulse rounded bg-gray-100"></div>
-                        <template v-else>
-                            <div class="mt-2 text-2xl font-bold text-gray-900">
-                                {{ formatCurrency(stats.data?.current.ca) }} €
-                            </div>
-                            <div v-if="!stats.loading && stats.data && stats.data[compLabels.comp1Key] && stats.data[compLabels.comp2Key]" class="mt-2 space-y-1 text-xs">
-                                <div class="flex items-center justify-between">
-                                    <span class="text-gray-500">{{ compLabels.comp1 }}: {{ formatCurrency(stats.data[compLabels.comp1Key].ca) }} €</span>
-                                    <span :class="getVariationClass(getVariation(stats.data.current.ca, stats.data[compLabels.comp1Key].ca))">
-                                        {{ getVariationSymbol(getVariation(stats.data.current.ca, stats.data[compLabels.comp1Key].ca)) }} {{ formatVariation(getVariation(stats.data.current.ca, stats.data[compLabels.comp1Key].ca)) }}
-                                    </span>
-                                </div>
-                                <div class="flex items-center justify-between">
-                                    <span class="text-gray-500">{{ compLabels.comp2 }}: {{ formatCurrency(stats.data[compLabels.comp2Key].ca) }} €</span>
-                                    <span :class="getVariationClass(getVariation(stats.data.current.ca, stats.data[compLabels.comp2Key].ca))">
-                                        {{ getVariationSymbol(getVariation(stats.data.current.ca, stats.data[compLabels.comp2Key].ca)) }} {{ formatVariation(getVariation(stats.data.current.ca, stats.data[compLabels.comp2Key].ca)) }}
-                                    </span>
-                                </div>
-                            </div>
-                        </template>
-                    </div>
-
-                    <!-- Reverse -->
-                    <div class="rounded-lg border border-gray-200 bg-white p-4" style="min-height: 134px;">
-                        <div class="text-xs font-semibold uppercase tracking-wider text-gray-500">Reverse</div>
-                        <div v-if="stats.loading" class="mt-2 h-8 animate-pulse rounded bg-gray-100"></div>
-                        <template v-else>
-                            <div class="mt-2 text-2xl font-bold text-gray-900">
-                                {{ formatCurrency(stats.data?.current.reverse) }} €
-                            </div>
-                            <div v-if="!stats.loading && stats.data && stats.data[compLabels.comp1Key] && stats.data[compLabels.comp2Key]" class="mt-2 space-y-1 text-xs">
-                                <div class="flex items-center justify-between">
-                                    <span class="text-gray-500">{{ compLabels.comp1 }}: {{ formatCurrency(stats.data[compLabels.comp1Key].reverse) }} €</span>
-                                    <span :class="getVariationClass(getVariation(stats.data.current.reverse, stats.data[compLabels.comp1Key].reverse))">
-                                        {{ getVariationSymbol(getVariation(stats.data.current.reverse, stats.data[compLabels.comp1Key].reverse)) }} {{ formatVariation(getVariation(stats.data.current.reverse, stats.data[compLabels.comp1Key].reverse)) }}
-                                    </span>
-                                </div>
-                                <div class="flex items-center justify-between">
-                                    <span class="text-gray-500">{{ compLabels.comp2 }}: {{ formatCurrency(stats.data[compLabels.comp2Key].reverse) }} €</span>
-                                    <span :class="getVariationClass(getVariation(stats.data.current.reverse, stats.data[compLabels.comp2Key].reverse))">
-                                        {{ getVariationSymbol(getVariation(stats.data.current.reverse, stats.data[compLabels.comp2Key].reverse)) }} {{ formatVariation(getVariation(stats.data.current.reverse, stats.data[compLabels.comp2Key].reverse)) }}
-                                    </span>
-                                </div>
-                            </div>
-                        </template>
-                    </div>
-
-                    <!-- Bénéfice -->
-                    <div class="rounded-lg border border-gray-200 bg-white p-4" style="min-height: 134px;">
-                        <div class="text-xs font-semibold uppercase tracking-wider text-gray-500">Bénéfice</div>
-                        <div v-if="stats.loading" class="mt-2 h-8 animate-pulse rounded bg-gray-100"></div>
-                        <template v-else>
-                            <div class="mt-2 text-2xl font-bold text-gray-900">
-                                {{ formatCurrency(stats.data?.current.benefice) }} €
-                            </div>
-                            <div v-if="!stats.loading && stats.data && stats.data[compLabels.comp1Key] && stats.data[compLabels.comp2Key]" class="mt-2 space-y-1 text-xs">
-                                <div class="flex items-center justify-between">
-                                    <span class="text-gray-500">{{ compLabels.comp1 }}: {{ formatCurrency(stats.data[compLabels.comp1Key].benefice) }} €</span>
-                                    <span :class="getVariationClass(getVariation(stats.data.current.benefice, stats.data[compLabels.comp1Key].benefice))">
-                                        {{ getVariationSymbol(getVariation(stats.data.current.benefice, stats.data[compLabels.comp1Key].benefice)) }} {{ formatVariation(getVariation(stats.data.current.benefice, stats.data[compLabels.comp1Key].benefice)) }}
-                                    </span>
-                                </div>
-                                <div class="flex items-center justify-between">
-                                    <span class="text-gray-500">{{ compLabels.comp2 }}: {{ formatCurrency(stats.data[compLabels.comp2Key].benefice) }} €</span>
-                                    <span :class="getVariationClass(getVariation(stats.data.current.benefice, stats.data[compLabels.comp2Key].benefice))">
-                                        {{ getVariationSymbol(getVariation(stats.data.current.benefice, stats.data[compLabels.comp2Key].benefice)) }} {{ formatVariation(getVariation(stats.data.current.benefice, stats.data[compLabels.comp2Key].benefice)) }}
-                                    </span>
-                                </div>
-                            </div>
-                        </template>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Filtres -->
-            <FilterBar
-                :has-active-filters="hasFilters"
-                :is-loading="isLoadingOptions"
-                @reset="reset"
-            >
-                <div class="grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-8">
-                    <!-- 1. Mois : deux colonnes, pour que « Septembre 2026 » tienne en entier -->
-                    <FilterSelect
-                        v-model="filters.month"
-                        class="lg:col-span-2"
-                        :options="monthOptions"
-                        placeholder="Mois"
-                        :searchable="false"
-                    />
-
-                    <!-- 2. Sources -->
-                    <FilterSelect
-                        v-model="filters.source_id"
-                        :options="filterOptions.sources"
-                        placeholder="Sources"
-                        multiple
-                    />
-
-                    <!-- 3. Providers -->
-                    <FilterSelect
-                        v-model="filters.provider_id"
-                        :options="filterOptions.providers"
-                        placeholder="Providers"
-                        multiple
-                    />
-
-                    <!-- 4. Companies -->
-                    <FilterSelect
-                        v-model="filters.company_id"
-                        :options="filterOptions.companies"
-                        placeholder="Companies"
-                        multiple
-                    />
-
-                    <!-- 5. Marques -->
-                    <FilterSelect
-                        v-model="filters.brand_name"
-                        :options="filterOptions.brands"
-                        placeholder="Marques"
-                        searchable
-                        multiple
-                    />
-
-                    <!-- 6. Opérateurs -->
-                    <FilterSelect
-                        v-model="filters.carrier"
-                        :options="filterOptions.carriers"
-                        placeholder="Opérateurs"
-                        multiple
-                    />
-
-                    <!-- 7. Call Centers -->
-                    <FilterSelect
-                        v-model="filters.callcenter_id"
-                        :options="filterOptions.callcenters"
-                        placeholder="Call Centers"
-                        multiple
-                    />
-
-                    <!-- 8. Agents -->
-                    <FilterSelect
-                        v-model="filters.agent_name"
-                        :options="filterOptions.agents"
-                        placeholder="Agents"
-                        searchable
-                        multiple
-                    />
-
-                    <!-- Plateforme -->
-                    <FilterSelect
-                        v-model="filters.platform"
-                        :options="[
-                            { value: 'voxnode', label: 'Voxnode' },
-                            { value: 'selfhosted', label: 'Notre serveur' },
-                        ]"
-                        placeholder="Plateforme"
-                        :searchable="false"
-                    />
-
-                    <!-- Filtre durée minimum -->
-                    <div class="flex items-center gap-2 px-3 py-2 bg-white rounded-md border border-gray-200">
-                        <input
-                            type="checkbox"
-                            id="min-duration"
-                            v-model="filters.min_duration"
-                            class="h-4 w-4 rounded border-gray-300"
-                        />
-                        <label for="min-duration" class="text-sm text-gray-700 cursor-pointer select-none">
-                            ≥ 10 secondes
-                        </label>
-                    </div>
-
-                    <!-- Filtre appels rejetés -->
-                    <div class="flex items-center gap-2 px-3 py-2 bg-white rounded-md border border-gray-200">
-                        <input
-                            type="checkbox"
-                            id="with-rejected"
-                            v-model="filters.with_rejected"
-                            class="h-4 w-4 rounded border-gray-300"
-                        />
-                        <label for="with-rejected" class="text-sm text-gray-700 cursor-pointer select-none">
-                            Rejetés
-                        </label>
-                    </div>
-
-                    <!-- Qualité audio : colonne du tableau et répartition par plateforme -->
-                    <div class="flex items-center gap-2 px-3 py-2 bg-white rounded-md border border-gray-200">
-                        <input
-                            type="checkbox"
-                            id="with-quality"
-                            v-model="filters.with_quality"
-                            class="h-4 w-4 rounded border-gray-300"
-                        />
-                        <label for="with-quality" class="text-sm text-gray-700 cursor-pointer select-none">
-                            Qualité audio
-                        </label>
-                    </div>
-
-                    <!-- Appels perdus : colonne du tableau -->
-                    <div class="flex items-center gap-2 px-3 py-2 bg-white rounded-md border border-gray-200">
-                        <input
-                            type="checkbox"
-                            id="with-loss"
-                            v-model="filters.with_loss"
-                            class="h-4 w-4 rounded border-gray-300"
-                        />
-                        <label for="with-loss" class="text-sm text-gray-700 cursor-pointer select-none">
-                            Attente/pertes
-                        </label>
-                    </div>
-
-                    <!-- Durées affichées aux marques partenaires : deux colonnes du tableau (totale, moyenne) -->
-                    <div class="flex items-center gap-2 px-3 py-2 bg-white rounded-md border border-gray-200">
-                        <input
-                            type="checkbox"
-                            id="with-displayed"
-                            v-model="filters.with_displayed"
-                            class="h-4 w-4 rounded border-gray-300"
-                        />
-                        <label for="with-displayed" class="text-sm text-gray-700 cursor-pointer select-none">
-                            Durées affichées
-                        </label>
-                    </div>
-                </div>
-            </FilterBar>
-
-            <!-- Tableau jour par jour -->
-            <section>
-                <h2 class="mb-2 text-sm font-semibold text-gray-900">Jour par jour</h2>
-                    <div class="rounded-lg border border-gray-200 bg-white overflow-hidden">
-                    <div class="overflow-x-auto">
-                        <!-- Valeurs et comparaisons sur une ligne : le tableau garde sa hauteur quand on ajoute des colonnes ; seuls les
-                             en-têtes passent sur deux lignes s'il manque de la place ; cellules px-1.5
-                             (comme DataTable) pour que les colonnes optionnelles tiennent -->
-                        <table class="w-full text-sm whitespace-nowrap">
-                            <thead>
-                                <tr class="border-b border-gray-200">
-                                    <th
-                                        v-for="col in columns"
-                                        :key="col.key"
-                                        class="px-1.5 py-1.5 align-bottom text-xs font-medium uppercase tracking-wide whitespace-normal text-gray-400"
-                                        :class="[col.headerClass || 'text-left', col.sortable && 'cursor-pointer select-none hover:text-gray-700']"
-                                        @click="col.sortable && toggleSort(col.key)"
-                                    >
-                                        <Tooltip v-if="col.scale">
-                                            <TooltipTrigger as-child>
-                                                <span class="cursor-help underline decoration-dotted underline-offset-2" @click.stop>{{ col.label }}</span>
-                                            </TooltipTrigger>
-                                            <TooltipContent class="max-w-xs text-left normal-case tracking-normal">
-                                                <p v-for="line in SCALE_LINES" :key="line" class="leading-relaxed">{{ line }}</p>
-                                            </TooltipContent>
-                                        </Tooltip>
-                                        <template v-else>{{ col.label }}</template>
-                                        <template v-if="col.sortable">
-                                            <span v-if="sortKey === col.key && sortDir === 'asc'">↑</span>
-                                            <span v-else-if="sortKey === col.key && sortDir === 'desc'">↓</span>
-                                            <span v-else class="opacity-20">⇅</span>
-                                        </template>
-                                    </th>
-                                </tr>
-                            </thead>
-
-                            <tbody>
-                                <!-- Total en haut -->
-                                <tr v-if="daily.data?.totals" class="border-t border-b border-gray-200 bg-gray-50">
-                                    <td class="px-1.5 py-2 text-left font-bold text-gray-900">Total</td>
-                                    <td class="px-1.5 py-2 text-right text-sm">
-                                        <div class="text-gray-900 font-semibold">{{ formatNumber(daily.data.totals.calls) }}</div>
-                                        <div v-if="daily.data.totals.prev_calls !== null" class="text-xs text-gray-500">
-                                            {{ formatNumber(daily.data.totals.prev_calls) }}
-                                            <span v-if="daily.data.totals.calls_var !== null" :class="daily.data.totals.calls_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                ({{ daily.data.totals.calls_var >= 0 ? '+' : '' }}{{ daily.data.totals.calls_var }}%)
-                                            </span>
-                                        </div>
-                                    </td>
-                                    <td class="px-1.5 py-2 text-right text-sm">
-                                        <div class="text-gray-900 font-semibold">{{ formatNumber(displaysDaily.data?.totals?.displays) }}</div>
-                                        <div v-if="displaysDaily.data?.totals?.prev_displays != null" class="text-xs text-gray-500">
-                                            {{ formatNumber(displaysDaily.data.totals.prev_displays) }}
-                                            <span v-if="displaysDaily.data.totals.displays_var !== null" :class="displaysDaily.data.totals.displays_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                ({{ displaysDaily.data.totals.displays_var >= 0 ? '+' : '' }}{{ displaysDaily.data.totals.displays_var }}%)
-                                            </span>
-                                        </div>
-                                    </td>
-                                    <td class="px-1.5 py-2 text-right text-sm font-semibold text-gray-900">{{ rateText(displaysDaily.data?.totals?.calls_per_100) }}</td>
-                                    <td v-if="filters.with_rejected" class="px-1.5 py-2 text-right text-sm">
-                                        <div class="text-gray-900 font-semibold">{{ formatNumber(daily.data.totals.rejected_calls) }}</div>
-                                        <div v-if="rejectedPercent(daily.data.totals.calls, daily.data.totals.rejected_calls) !== null" class="text-xs text-gray-500">
-                                            soit {{ rejectedPercent(daily.data.totals.calls, daily.data.totals.rejected_calls) }}%
-                                        </div>
-                                    </td>
-                                    <td class="px-1.5 py-2 text-right text-sm">
-                                        <div class="text-gray-900 font-semibold">{{ formatDurationTotal(daily.data.totals.total_duration) }}</div>
-                                        <div v-if="daily.data.totals.prev_total_duration !== null" class="text-xs text-gray-500">
-                                            {{ formatDurationTotal(daily.data.totals.prev_total_duration) }}
-                                            <span v-if="daily.data.totals.total_duration_var !== null" :class="daily.data.totals.total_duration_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                ({{ daily.data.totals.total_duration_var >= 0 ? '+' : '' }}{{ daily.data.totals.total_duration_var }}%)
-                                            </span>
-                                        </div>
-                                    </td>
-                                    <td class="px-1.5 py-2 text-right text-sm">
-                                        <div class="text-gray-900 font-semibold">{{ formatDuration(daily.data.totals.avg_duration) }}</div>
-                                        <div v-if="daily.data.totals.prev_avg_duration !== null" class="text-xs text-gray-500">
-                                            {{ formatDuration(daily.data.totals.prev_avg_duration) }}
-                                            <span v-if="daily.data.totals.avg_duration_var !== null" :class="daily.data.totals.avg_duration_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                ({{ daily.data.totals.avg_duration_var >= 0 ? '+' : '' }}{{ daily.data.totals.avg_duration_var }}%)
-                                            </span>
-                                        </div>
-                                    </td>
-                                    <!-- % 30mn : part des appels d'au moins 29 min 45 s ; écart avec le mois précédent en points -->
-                                    <td class="px-1.5 py-2 text-right text-sm">
-                                        <div class="text-gray-900 font-semibold">{{ pctText(daily.data.totals.long_pct) }}</div>
-                                        <div v-if="daily.data.totals.prev_long_pct !== null" class="text-xs text-gray-500">
-                                            {{ pctText(daily.data.totals.prev_long_pct) }}
-                                            <span v-if="daily.data.totals.long_pct_diff !== null" :class="daily.data.totals.long_pct_diff >= 0 ? 'text-green-600' : 'text-red-600'">({{ ptsText(daily.data.totals.long_pct_diff) }})</span>
-                                        </div>
-                                    </td>
-                                    <!-- Durée affichée : mêmes cellules que Durée totale et Durée moy. -->
-                                    <template v-if="filters.with_displayed">
-                                        <td class="px-1.5 py-2 text-right text-sm">
-                                            <div class="text-gray-900 font-semibold">{{ formatDurationTotal(daily.data.totals.displayed_total) }}</div>
-                                            <div v-if="daily.data.totals.prev_displayed_total !== null" class="text-xs text-gray-500">
-                                                {{ formatDurationTotal(daily.data.totals.prev_displayed_total) }}
-                                                <span v-if="daily.data.totals.displayed_total_var !== null" :class="daily.data.totals.displayed_total_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                    ({{ daily.data.totals.displayed_total_var >= 0 ? '+' : '' }}{{ daily.data.totals.displayed_total_var }}%)
-                                                </span>
-                                            </div>
-                                        </td>
-                                        <td class="px-1.5 py-2 text-right text-sm">
-                                            <div class="text-gray-900 font-semibold">{{ formatDuration(daily.data.totals.displayed_avg) }}</div>
-                                            <div v-if="daily.data.totals.prev_displayed_avg !== null" class="text-xs text-gray-500">
-                                                {{ formatDuration(daily.data.totals.prev_displayed_avg) }}
-                                                <span v-if="daily.data.totals.displayed_avg_var !== null" :class="daily.data.totals.displayed_avg_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                    ({{ daily.data.totals.displayed_avg_var >= 0 ? '+' : '' }}{{ daily.data.totals.displayed_avg_var }}%)
-                                                </span>
-                                            </div>
-                                        </td>
-                                    </template>
-                                    <td class="px-1.5 py-2 text-right text-sm">
-                                        <div class="text-gray-900 font-semibold">{{ formatCurrency(daily.data.totals.ca) }} €</div>
-                                        <div v-if="daily.data.totals.prev_ca !== null" class="text-xs text-gray-500">
-                                            {{ formatCurrency(daily.data.totals.prev_ca) }} €
-                                            <span v-if="daily.data.totals.ca_var !== null" :class="daily.data.totals.ca_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                ({{ daily.data.totals.ca_var >= 0 ? '+' : '' }}{{ daily.data.totals.ca_var }}%)
-                                            </span>
-                                        </div>
-                                    </td>
-                                    <td class="px-1.5 py-2 text-right text-sm">
-                                        <div class="text-gray-900 font-semibold">{{ formatCurrency(daily.data.totals.reverse) }} €</div>
-                                        <div v-if="daily.data.totals.prev_reverse !== null" class="text-xs text-gray-500">
-                                            {{ formatCurrency(daily.data.totals.prev_reverse) }} €
-                                            <span v-if="daily.data.totals.reverse_var !== null" :class="daily.data.totals.reverse_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                ({{ daily.data.totals.reverse_var >= 0 ? '+' : '' }}{{ daily.data.totals.reverse_var }}%)
-                                            </span>
-                                        </div>
-                                    </td>
-                                    <td class="px-1.5 py-2 text-right text-sm">
-                                        <div class="text-gray-900 font-bold">{{ formatCurrency(daily.data.totals.benefice) }} €</div>
-                                        <div v-if="daily.data.totals.prev_benefice !== null" class="text-xs text-gray-500">
-                                            {{ formatCurrency(daily.data.totals.prev_benefice) }} €
-                                            <span v-if="daily.data.totals.benefice_var !== null" :class="daily.data.totals.benefice_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                ({{ daily.data.totals.benefice_var >= 0 ? '+' : '' }}{{ daily.data.totals.benefice_var }}%)
-                                            </span>
-                                        </div>
-                                    </td>
-                                    <td v-if="filters.with_loss" class="px-1.5 py-2 text-right text-sm">
-                                        <div class="font-semibold text-gray-900">{{ lostRate(daily.data.totals) }}</div>
-                                        <div class="text-xs text-gray-500">{{ formatNumber(daily.data.totals.lost_calls) }} appels</div>
-                                    </td>
-                                    <td v-if="filters.with_quality" class="px-1.5 py-2 text-right text-sm">
-                                        <div class="font-semibold" :class="qualityClass(daily.data.totals.quality_mos) || 'text-gray-900'">{{ formatQuality(daily.data.totals.quality_mos) }}</div>
-                                        <div v-if="daily.data.totals.quality_calls" class="text-xs text-gray-500">{{ measuredText(daily.data.totals.quality_calls, daily.data.totals.quality_degraded) }}</div>
-                                    </td>
-                                </tr>
-
-                                <!-- Skeleton loading -->
-                                <template v-if="daily.loading">
-                                    <tr v-for="n in 8" :key="n" class="border-b border-gray-50">
-                                        <td v-for="col in columns" :key="col.key" class="px-1.5 py-2">
-                                            <div class="h-4 animate-pulse rounded bg-gray-50" style="width: 65%" />
-                                        </td>
-                                    </tr>
-                                </template>
-
-                                <!-- Lignes -->
-                                <template v-else-if="sortedRows.length > 0">
-                                    <tr
-                                        v-for="(row, i) in sortedRows"
-                                        :key="i"
-                                        :class="[
-                                            'border-b border-gray-50 transition-colors',
-                                            isSunday(row.date)
-                                                ? 'bg-gray-50'
-                                                : 'hover:bg-gray-100/80 cursor-pointer'
-                                        ]"
-                                        @click="!isSunday(row.date) && selectDay(row.date)"
-                                    >
-                                        <td class="px-1.5 py-1.5 text-sm">
-                                            <div class="whitespace-nowrap" :class="isSunday(row.date) ? 'font-medium text-gray-400' : 'font-medium text-gray-900'">{{ row.date_label }}</div>
-                                            <div class="whitespace-nowrap" :class="isSunday(row.date) ? 'text-xs text-gray-400' : 'text-xs text-gray-500'">{{ row.comparison_label }}</div>
-                                        </td>
-                                        <td class="px-1.5 py-1.5 text-right text-sm">
-                                            <div :class="isSunday(row.date) ? 'text-gray-400' : 'text-gray-900'">{{ formatNumber(row.calls) }}</div>
-                                            <div v-if="row.prev_calls !== null && !isSunday(row.date)" class="text-xs text-gray-500">
-                                                {{ formatNumber(row.prev_calls) }}
-                                                <span :class="row.calls_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                    ({{ row.calls_var >= 0 ? '+' : '' }}{{ row.calls_var }}%)
-                                                </span>
-                                            </div>
-                                        </td>
-                                        <td class="px-1.5 py-1.5 text-right text-sm">
-                                            <div :class="isSunday(row.date) ? 'text-gray-400' : 'text-gray-900'">{{ formatNumber(row.displays) }}</div>
-                                            <div v-if="row.prev_displays != null && !isSunday(row.date)" class="text-xs text-gray-500">
-                                                {{ formatNumber(row.prev_displays) }}
-                                                <span v-if="row.displays_var != null" :class="row.displays_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                    ({{ row.displays_var >= 0 ? '+' : '' }}{{ row.displays_var }}%)
-                                                </span>
-                                            </div>
-                                        </td>
-                                        <td class="px-1.5 py-1.5 text-right text-sm" :class="isSunday(row.date) ? 'text-gray-400' : 'text-gray-900'">{{ rateText(row.calls_per_100) }}</td>
-                                        <td v-if="filters.with_rejected" class="px-1.5 py-1.5 text-right text-sm">
-                                            <div :class="isSunday(row.date) ? 'text-gray-400' : 'text-gray-900'">{{ formatNumber(row.rejected_calls) }}</div>
-                                            <div v-if="!isSunday(row.date) && rejectedPercent(row.calls, row.rejected_calls) !== null" class="text-xs text-gray-500">
-                                                soit {{ rejectedPercent(row.calls, row.rejected_calls) }}%
-                                            </div>
-                                        </td>
-                                        <td class="px-1.5 py-1.5 text-right text-sm">
-                                            <div :class="isSunday(row.date) ? 'text-gray-400' : 'text-gray-900'">{{ formatDurationTotal(row.total_duration) }}</div>
-                                            <div v-if="row.prev_total_duration !== null && !isSunday(row.date)" class="text-xs text-gray-500">
-                                                {{ formatDurationTotal(row.prev_total_duration) }}
-                                                <span :class="row.total_duration_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                    ({{ row.total_duration_var >= 0 ? '+' : '' }}{{ row.total_duration_var }}%)
-                                                </span>
-                                            </div>
-                                        </td>
-                                        <td class="px-1.5 py-1.5 text-right text-sm">
-                                            <div :class="isSunday(row.date) ? 'text-gray-400' : 'text-gray-900'">{{ formatDuration(row.avg_duration) }}</div>
-                                            <div v-if="row.prev_avg_duration !== null && !isSunday(row.date)" class="text-xs text-gray-500">
-                                                {{ formatDuration(row.prev_avg_duration) }}
-                                                <span :class="row.avg_duration_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                    ({{ row.avg_duration_var >= 0 ? '+' : '' }}{{ row.avg_duration_var }}%)
-                                                </span>
-                                            </div>
-                                        </td>
-                                        <td class="px-1.5 py-1.5 text-right text-sm">
-                                            <div :class="isSunday(row.date) ? 'text-gray-400' : 'text-gray-900'">{{ pctText(row.long_pct) }}</div>
-                                            <div v-if="row.prev_long_pct !== null && !isSunday(row.date)" class="text-xs text-gray-500">
-                                                {{ pctText(row.prev_long_pct) }}
-                                                <span v-if="row.long_pct_diff !== null" :class="row.long_pct_diff >= 0 ? 'text-green-600' : 'text-red-600'">({{ ptsText(row.long_pct_diff) }})</span>
-                                            </div>
-                                        </td>
-                                        <template v-if="filters.with_displayed">
-                                            <td class="px-1.5 py-1.5 text-right text-sm">
-                                                <div :class="isSunday(row.date) ? 'text-gray-400' : 'text-gray-900'">{{ formatDurationTotal(row.displayed_total) }}</div>
-                                                <div v-if="row.prev_displayed_total !== null && !isSunday(row.date)" class="text-xs text-gray-500">
-                                                    {{ formatDurationTotal(row.prev_displayed_total) }}
-                                                    <span :class="row.displayed_total_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                        ({{ row.displayed_total_var >= 0 ? '+' : '' }}{{ row.displayed_total_var }}%)
-                                                    </span>
-                                                </div>
-                                            </td>
-                                            <td class="px-1.5 py-1.5 text-right text-sm">
-                                                <div :class="isSunday(row.date) ? 'text-gray-400' : 'text-gray-900'">{{ formatDuration(row.displayed_avg) }}</div>
-                                                <div v-if="row.prev_displayed_avg !== null && !isSunday(row.date)" class="text-xs text-gray-500">
-                                                    {{ formatDuration(row.prev_displayed_avg) }}
-                                                    <span :class="row.displayed_avg_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                        ({{ row.displayed_avg_var >= 0 ? '+' : '' }}{{ row.displayed_avg_var }}%)
-                                                    </span>
-                                                </div>
-                                            </td>
-                                        </template>
-                                        <td class="px-1.5 py-1.5 text-right text-sm">
-                                            <div :class="isSunday(row.date) ? 'text-gray-400' : 'text-gray-900'">{{ formatCurrency(row.ca) }} €</div>
-                                            <div v-if="row.prev_ca !== null && !isSunday(row.date)" class="text-xs text-gray-500">
-                                                {{ formatCurrency(row.prev_ca) }} €
-                                                <span :class="row.ca_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                    ({{ row.ca_var >= 0 ? '+' : '' }}{{ row.ca_var }}%)
-                                                </span>
-                                            </div>
-                                        </td>
-                                        <td class="px-1.5 py-1.5 text-right text-sm">
-                                            <div :class="isSunday(row.date) ? 'text-gray-400' : 'text-gray-900'">{{ formatCurrency(row.reverse) }} €</div>
-                                            <div v-if="row.prev_reverse !== null && !isSunday(row.date)" class="text-xs text-gray-500">
-                                                {{ formatCurrency(row.prev_reverse) }} €
-                                                <span :class="row.reverse_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                    ({{ row.reverse_var >= 0 ? '+' : '' }}{{ row.reverse_var }}%)
-                                                </span>
-                                            </div>
-                                        </td>
-                                        <td class="px-1.5 py-1.5 text-right text-sm">
-                                            <div :class="isSunday(row.date) ? 'font-bold text-gray-400' : 'font-bold text-gray-900'">{{ formatCurrency(row.benefice) }} €</div>
-                                            <div v-if="row.prev_benefice !== null && !isSunday(row.date)" class="text-xs text-gray-500">
-                                                {{ formatCurrency(row.prev_benefice) }} €
-                                                <span :class="row.benefice_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                    ({{ row.benefice_var >= 0 ? '+' : '' }}{{ row.benefice_var }}%)
-                                                </span>
-                                            </div>
-                                        </td>
-                                        <td v-if="filters.with_loss" class="px-1.5 py-1.5 text-right text-sm">
-                                            <div :class="isSunday(row.date) ? 'text-gray-400' : 'text-gray-900'">{{ lostRate(row) }}</div>
-                                            <div v-if="row.calls && !isSunday(row.date)" class="text-xs text-gray-500">{{ formatNumber(row.lost_calls) }} appels</div>
-                                        </td>
-                                        <td v-if="filters.with_quality" class="px-1.5 py-1.5 text-right text-sm">
-                                            <div :class="isSunday(row.date) ? 'text-gray-400' : qualityClass(row.quality_mos) || 'text-gray-900'">{{ formatQuality(row.quality_mos) }}</div>
-                                            <div v-if="row.quality_calls && !isSunday(row.date)" class="text-xs text-gray-500">{{ measuredText(row.quality_calls, row.quality_degraded) }}</div>
-                                        </td>
-                                    </tr>
-                                </template>
-
-                                <!-- Vide -->
-                                <template v-else>
-                                    <tr>
-                                        <td :colspan="columns.length" class="px-1.5 py-8 text-center text-sm text-gray-300">
-                                            Aucune donnée
-                                        </td>
-                                    </tr>
-                                </template>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </section>
-
-            <!-- Qualité audio du mois (mêmes filtres que le tableau), toujours affichée -->
-            <!-- Affichages des numéros par source : mois et sources seulement ; un clic sur une source donne ses jours -->
-            <SourceDisplays :data="sources.data" :loading="sources.loading" :month="filters.month" />
-
-            <AudioQualityPanel :report="audioQuality.data" :loading="audioQuality.loading" :filters="filters" />
-
-            <!-- Modal de détail heure par heure -->
-            <Dialog :open="showHourlyModal" @update:open="closeHourlyView">
-                <DialogContent class="!w-[95vw] md:!w-[85vw] lg:!w-[75vw] xl:!w-[65vw] !max-w-none max-h-[90vh] overflow-y-auto !p-0">
-                    <div class="px-6 pt-4">
-                        <DialogTitle class="text-base font-bold">
-                            {{ hourly.data?.date_label || 'Détail de la journée' }}
-                        </DialogTitle>
-                        <p class="text-xs text-gray-500">
-                            Comparaison avec {{ hourly.data?.comparison_label || '' }}
-                        </p>
-                    </div>
-
-                <!-- Totals de la journée -->
-                <div v-if="hourly.data?.totals" class="border-y border-gray-200 bg-gray-50 px-6 py-2 mb-0">
-                    <div class="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
-                        <div>
-                            <div class="text-[10px] font-semibold uppercase tracking-wide text-gray-500">Appels</div>
-                            <div class="text-base font-bold text-gray-900 mt-0.5">{{ formatNumber(hourly.data.totals.calls) }}</div>
-                            <div v-if="hourly.data.totals.prev_calls !== null" class="text-[11px] text-gray-500">
-                                {{ formatNumber(hourly.data.totals.prev_calls) }}
-                                <span v-if="hourly.data.totals.calls_var !== null" :class="hourly.data.totals.calls_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                    ({{ hourly.data.totals.calls_var >= 0 ? '+' : '' }}{{ hourly.data.totals.calls_var }}%)
-                                </span>
-                            </div>
+            <template v-if="D.daily || !error">
+            <!-- ═══ Jour par jour ═══ -->
+            <section class="ui-block">
+                <div class="ui-sec">
+                    <h2 class="ui-h2">Jour par jour</h2>
+                    <!-- La base de comparaison en sous-titre (comme les autres blocs) ; la règle de couleur dans l'infobulle d'« Écart » (P4) -->
+                    <span class="ui-sec-sub">jour vs J-7, semaine vs S-1</span>
+                    <div class="ui-sec-tools">
+                        <div class="ui-seg" role="group" aria-label="Sous chaque valeur">
+                            <button type="button" :class="cmpMode === 'delta' && 'on'" title="Écart en couleur à partir de ±10 % (±2 pt pour une part), sauf le dimanche" @click="cmpMode = 'delta'">Écart</button>
+                            <button type="button" :class="cmpMode === 'prev' && 'on'" @click="cmpMode = 'prev'">Valeur comparée</button>
                         </div>
-                        <div>
-                            <div class="text-[10px] font-semibold uppercase tracking-wide text-gray-500">Durée totale</div>
-                            <div class="text-base font-bold text-gray-900 mt-0.5">{{ formatDurationTotal(hourly.data.totals.total_duration) }}</div>
-                            <div v-if="hourly.data.totals.prev_total_duration !== null" class="text-[11px] text-gray-500">
-                                {{ formatDurationTotal(hourly.data.totals.prev_total_duration) }}
-                                <span v-if="hourly.data.totals.total_duration_var !== null" :class="hourly.data.totals.total_duration_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                    ({{ hourly.data.totals.total_duration_var >= 0 ? '+' : '' }}{{ hourly.data.totals.total_duration_var }}%)
-                                </span>
-                            </div>
-                        </div>
-                        <div>
-                            <div class="text-[10px] font-semibold uppercase tracking-wide text-gray-500">Durée moy.</div>
-                            <div class="text-base font-bold text-gray-900 mt-0.5">{{ formatDuration(hourly.data.totals.avg_duration) }}</div>
-                            <div v-if="hourly.data.totals.prev_avg_duration !== null" class="text-[11px] text-gray-500">
-                                {{ formatDuration(hourly.data.totals.prev_avg_duration) }}
-                                <span v-if="hourly.data.totals.avg_duration_var !== null" :class="hourly.data.totals.avg_duration_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                    ({{ hourly.data.totals.avg_duration_var >= 0 ? '+' : '' }}{{ hourly.data.totals.avg_duration_var }}%)
-                                </span>
-                            </div>
-                        </div>
-                        <div>
-                            <div class="text-[10px] font-semibold uppercase tracking-wide text-gray-500">CA</div>
-                            <div class="text-base font-bold text-gray-900 mt-0.5">{{ formatCurrency(hourly.data.totals.ca) }} €</div>
-                            <div v-if="hourly.data.totals.prev_ca !== null" class="text-[11px] text-gray-500">
-                                {{ formatCurrency(hourly.data.totals.prev_ca) }} €
-                                <span v-if="hourly.data.totals.ca_var !== null" :class="hourly.data.totals.ca_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                    ({{ hourly.data.totals.ca_var >= 0 ? '+' : '' }}{{ hourly.data.totals.ca_var }}%)
-                                </span>
-                            </div>
-                        </div>
-                        <div>
-                            <div class="text-[10px] font-semibold uppercase tracking-wide text-gray-500">Reverse</div>
-                            <div class="text-base font-bold text-gray-900 mt-0.5">{{ formatCurrency(hourly.data.totals.reverse) }} €</div>
-                            <div v-if="hourly.data.totals.prev_reverse !== null" class="text-[11px] text-gray-500">
-                                {{ formatCurrency(hourly.data.totals.prev_reverse) }} €
-                                <span v-if="hourly.data.totals.reverse_var !== null" :class="hourly.data.totals.reverse_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                    ({{ hourly.data.totals.reverse_var >= 0 ? '+' : '' }}{{ hourly.data.totals.reverse_var }}%)
-                                </span>
-                            </div>
-                        </div>
-                        <div>
-                            <div class="text-[10px] font-semibold uppercase tracking-wide text-gray-500">Bénéfice</div>
-                            <div class="text-base font-bold text-gray-900 mt-0.5">{{ formatCurrency(hourly.data.totals.benefice) }} €</div>
-                            <div v-if="hourly.data.totals.prev_benefice !== null" class="text-[11px] text-gray-500">
-                                {{ formatCurrency(hourly.data.totals.prev_benefice) }} €
-                                <span v-if="hourly.data.totals.benefice_var !== null" :class="hourly.data.totals.benefice_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                    ({{ hourly.data.totals.benefice_var >= 0 ? '+' : '' }}{{ hourly.data.totals.benefice_var }}%)
-                                </span>
+                        <div class="cols">
+                            <button type="button" class="ui-btn" :aria-expanded="colsOpen" @click="colsOpen = !colsOpen"><Columns3 :size="14" :stroke-width="2" />Colonnes<span v-if="extraCount" class="ui-cnt">{{ extraCount }}</span></button>
+                            <div v-if="colsOpen" class="ui-pop right">
+                                <div class="ui-pop-l">
+                                    <label v-for="x in EXTRA" :key="x.k" class="ui-opt"><input v-model="f[x.k]" type="checkbox" /><span>{{ x.label }}</span></label>
+                                </div>
                             </div>
                         </div>
                     </div>
                 </div>
-
-                <!-- Table heure par heure -->
-                <div class="overflow-x-auto">
-                    <table class="w-full text-sm">
-                        <thead class="bg-gray-50 border-t border-gray-200">
+                <div class="ui-card" :class="loading && 'ui-dim'" :data-shot="table?.weeks.some((w) => w.days.some((d) => d.has)) ? 'jour' : undefined" data-shot-click="tbody tr.r-link.has >> nth=0">
+                    <ScrollBox>
+                    <table class="ui-table">
+                        <thead>
                             <tr>
-                                <th class="whitespace-nowrap px-6 py-1.5 text-left text-xs font-semibold uppercase tracking-wide text-gray-600">Heure</th>
-                                <th class="whitespace-nowrap px-3 py-1.5 text-right text-xs font-semibold uppercase tracking-wide text-gray-600">Appels</th>
-                                <th class="whitespace-nowrap px-3 py-1.5 text-right text-xs font-semibold uppercase tracking-wide text-gray-600">Durée totale</th>
-                                <th class="whitespace-nowrap px-3 py-1.5 text-right text-xs font-semibold uppercase tracking-wide text-gray-600">Durée moy.</th>
-                                <th class="whitespace-nowrap px-3 py-1.5 text-right text-xs font-semibold uppercase tracking-wide text-gray-600">CA (€)</th>
-                                <th class="whitespace-nowrap px-3 py-1.5 text-right text-xs font-semibold uppercase tracking-wide text-gray-600">Reverse (€)</th>
-                                <th class="whitespace-nowrap px-6 py-1.5 text-right text-xs font-semibold uppercase tracking-wide text-gray-600">Bénéfice (€)</th>
+                                <th class="l">Date</th>
+                                <th v-for="c in COLS" :key="c.k" :class="c.gs && 'gs'" :title="c.tip">{{ c.label }}</th>
                             </tr>
                         </thead>
-                        <tbody>
-                            <!-- Loading -->
-                            <template v-if="hourly.loading">
-                                <tr v-for="n in 12" :key="n" class="border-b border-gray-50">
-                                    <td v-for="col in 7" :key="col" class="px-4 py-1">
-                                        <div class="h-3 animate-pulse rounded bg-gray-100" style="width: 65%" />
-                                    </td>
-                                </tr>
-                            </template>
-
-                            <!-- Lignes horaires -->
-                            <template v-else-if="hourly.data?.items && hourly.data.items.length > 0">
-                                <tr
-                                    v-for="(row, i) in hourly.data.items"
-                                    :key="i"
-                                    :class="[
-                                        'border-b border-gray-50 transition-colors',
-                                        isToday(hourly.data.date) && isCurrentHour(row.hour, hourly.data.current_hour)
-                                            ? 'bg-blue-50 hover:bg-blue-100'
-                                            : isToday(hourly.data.date) && isFutureHour(row.hour, hourly.data.current_hour)
-                                            ? 'bg-gray-50 opacity-50'
-                                            : 'hover:bg-gray-100/80'
-                                    ]"
-                                >
-                                    <td class="px-6 py-1 text-sm font-semibold" :class="isToday(hourly.data.date) && isCurrentHour(row.hour, hourly.data.current_hour) ? 'text-blue-900' : 'text-gray-900'">
-                                        {{ row.hour }}
-                                    </td>
-                                    <td class="px-3 py-1 text-right text-sm">
-                                        <div class="text-gray-900">{{ formatNumber(row.calls) }}</div>
-                                        <div v-if="row.prev_calls !== null" class="text-xs text-gray-500">
-                                            {{ formatNumber(row.prev_calls) }}
-                                            <span v-if="row.calls_var !== null && !(isToday(hourly.data.date) && isFutureHour(row.hour, hourly.data.current_hour))" :class="row.calls_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                ({{ row.calls_var >= 0 ? '+' : '' }}{{ row.calls_var }}%)
-                                            </span>
-                                        </div>
-                                    </td>
-                                    <td class="px-3 py-1 text-right text-sm">
-                                        <div class="text-gray-900">{{ formatDurationTotal(row.total_duration) }}</div>
-                                        <div v-if="row.prev_total_duration !== null" class="text-xs text-gray-500">
-                                            {{ formatDurationTotal(row.prev_total_duration) }}
-                                            <span v-if="row.total_duration_var !== null && !(isToday(hourly.data.date) && isFutureHour(row.hour, hourly.data.current_hour))" :class="row.total_duration_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                ({{ row.total_duration_var >= 0 ? '+' : '' }}{{ row.total_duration_var }}%)
-                                            </span>
-                                        </div>
-                                    </td>
-                                    <td class="px-3 py-1 text-right text-sm">
-                                        <div class="text-gray-900">{{ formatDuration(row.avg_duration) }}</div>
-                                        <div v-if="row.prev_avg_duration !== null" class="text-xs text-gray-500">
-                                            {{ formatDuration(row.prev_avg_duration) }}
-                                            <span v-if="row.avg_duration_var !== null && !(isToday(hourly.data.date) && isFutureHour(row.hour, hourly.data.current_hour))" :class="row.avg_duration_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                ({{ row.avg_duration_var >= 0 ? '+' : '' }}{{ row.avg_duration_var }}%)
-                                            </span>
-                                        </div>
-                                    </td>
-                                    <td class="px-3 py-1 text-right text-sm">
-                                        <div class="text-gray-900">{{ formatCurrency(row.ca) }} €</div>
-                                        <div v-if="row.prev_ca !== null" class="text-xs text-gray-500">
-                                            {{ formatCurrency(row.prev_ca) }} €
-                                            <span v-if="row.ca_var !== null && !(isToday(hourly.data.date) && isFutureHour(row.hour, hourly.data.current_hour))" :class="row.ca_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                ({{ row.ca_var >= 0 ? '+' : '' }}{{ row.ca_var }}%)
-                                            </span>
-                                        </div>
-                                    </td>
-                                    <td class="px-3 py-1 text-right text-sm">
-                                        <div class="text-gray-900">{{ formatCurrency(row.reverse) }} €</div>
-                                        <div v-if="row.prev_reverse !== null" class="text-xs text-gray-500">
-                                            {{ formatCurrency(row.prev_reverse) }} €
-                                            <span v-if="row.reverse_var !== null && !(isToday(hourly.data.date) && isFutureHour(row.hour, hourly.data.current_hour))" :class="row.reverse_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                ({{ row.reverse_var >= 0 ? '+' : '' }}{{ row.reverse_var }}%)
-                                            </span>
-                                        </div>
-                                    </td>
-                                    <td class="px-6 py-1 text-right text-sm">
-                                        <div class="font-bold text-gray-900">{{ formatCurrency(row.benefice) }} €</div>
-                                        <div v-if="row.prev_benefice !== null" class="text-xs text-gray-500">
-                                            {{ formatCurrency(row.prev_benefice) }} €
-                                            <span v-if="row.benefice_var !== null && !(isToday(hourly.data.date) && isFutureHour(row.hour, hourly.data.current_hour))" :class="row.benefice_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                ({{ row.benefice_var >= 0 ? '+' : '' }}{{ row.benefice_var }}%)
-                                            </span>
-                                        </div>
-                                    </td>
-                                </tr>
-                            </template>
-                        </tbody>
-                    </table>
-                </div>
-                </DialogContent>
-            </Dialog>
-
-            <!-- Treemap des marques (après le tableau) -->
-            <BrandTreemap
-                :brands="brandDistribution.data?.brands || []"
-                :total-count="brandDistribution.data?.total_count || 0"
-                :loading="brandDistribution.loading"
-            />
-
-            <!-- Tableau par company (mois complet) -->
-            <section>
-                <h2 class="mb-2 text-sm font-semibold text-gray-900">Par company</h2>
-                    <div class="rounded-lg border border-gray-200 bg-white overflow-hidden">
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-sm">
-                            <thead>
-                                <tr class="border-b border-gray-200">
-                                    <th
-                                        v-for="col in companyColumns"
-                                        :key="col.key"
-                                        class="whitespace-nowrap px-3 py-1.5 text-xs font-medium uppercase tracking-wide text-gray-400"
-                                        :class="[col.headerClass || 'text-left', col.sortable && 'cursor-pointer select-none hover:text-gray-700']"
-                                        @click="col.sortable && toggleCompanySort(col.key)"
-                                    >
-                                        {{ col.label }}
-                                        <template v-if="col.sortable">
-                                            <span v-if="companySortKey === col.key && companySortDir === 'asc'">↑</span>
-                                            <span v-else-if="companySortKey === col.key && companySortDir === 'desc'">↓</span>
-                                            <span v-else class="opacity-20">⇅</span>
-                                        </template>
-                                    </th>
-                                </tr>
-                            </thead>
-
+                        <tbody v-if="!table"><tr v-for="n in 10" :key="n"><td class="l"><div class="ui-sk ph sm">{{ vsPrev }}</div></td><td v-for="c in COLS" :key="c.k" :class="c.gs && 'gs'"><div class="ui-sk ph">{{ PH[c.k] }}</div></td></tr></tbody>
+                        <tbody v-else-if="table.empty"><tr><td :colspan="COLS.length + 1" class="l empty">{{ emptyCalls() }}</td></tr></tbody>
+                        <template v-else>
                             <tbody>
-                                <!-- Total -->
-                                <tr v-if="companyBreakdown.data?.totals" class="border-t border-b border-gray-200 bg-gray-50">
-                                    <td class="px-3 py-2 text-left font-bold text-gray-900">Total</td>
-                                    <td class="px-3 py-2 text-right text-sm">
-                                        <div class="text-gray-900 font-semibold">{{ formatNumber(companyBreakdown.data.totals.calls) }}</div>
-                                        <div v-if="companyBreakdown.data.totals.prev_calls !== null" class="text-xs text-gray-500">
-                                            {{ formatNumber(companyBreakdown.data.totals.prev_calls) }}
-                                            <span v-if="companyBreakdown.data.totals.calls_var !== null" :class="companyBreakdown.data.totals.calls_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                ({{ companyBreakdown.data.totals.calls_var >= 0 ? '+' : '' }}{{ companyBreakdown.data.totals.calls_var }}%)
-                                            </span>
-                                        </div>
-                                    </td>
-                                    <td class="px-3 py-2 text-right text-sm">
-                                        <div class="text-gray-900 font-semibold">{{ formatDurationTotal(companyBreakdown.data.totals.total_duration) }}</div>
-                                        <div v-if="companyBreakdown.data.totals.prev_total_duration !== null" class="text-xs text-gray-500">
-                                            {{ formatDurationTotal(companyBreakdown.data.totals.prev_total_duration) }}
-                                            <span v-if="companyBreakdown.data.totals.total_duration_var !== null" :class="companyBreakdown.data.totals.total_duration_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                ({{ companyBreakdown.data.totals.total_duration_var >= 0 ? '+' : '' }}{{ companyBreakdown.data.totals.total_duration_var }}%)
-                                            </span>
-                                        </div>
-                                    </td>
-                                    <td class="px-3 py-2 text-right text-sm">
-                                        <div class="text-gray-900 font-semibold">{{ formatDuration(companyBreakdown.data.totals.avg_duration) }}</div>
-                                        <div v-if="companyBreakdown.data.totals.prev_avg_duration !== null" class="text-xs text-gray-500">
-                                            {{ formatDuration(companyBreakdown.data.totals.prev_avg_duration) }}
-                                            <span v-if="companyBreakdown.data.totals.avg_duration_var !== null" :class="companyBreakdown.data.totals.avg_duration_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                ({{ companyBreakdown.data.totals.avg_duration_var >= 0 ? '+' : '' }}{{ companyBreakdown.data.totals.avg_duration_var }}%)
-                                            </span>
-                                        </div>
-                                    </td>
-                                    <td class="px-3 py-2 text-right text-sm">
-                                        <div class="text-gray-900 font-semibold">{{ formatCurrency(companyBreakdown.data.totals.ca) }} €</div>
-                                        <div v-if="companyBreakdown.data.totals.prev_ca !== null" class="text-xs text-gray-500">
-                                            {{ formatCurrency(companyBreakdown.data.totals.prev_ca) }} €
-                                            <span v-if="companyBreakdown.data.totals.ca_var !== null" :class="companyBreakdown.data.totals.ca_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                ({{ companyBreakdown.data.totals.ca_var >= 0 ? '+' : '' }}{{ companyBreakdown.data.totals.ca_var }}%)
-                                            </span>
-                                        </div>
-                                    </td>
-                                    <td class="px-3 py-2 text-right text-sm">
-                                        <div class="text-gray-900 font-semibold">{{ formatCurrency(companyBreakdown.data.totals.reverse) }} €</div>
-                                        <div v-if="companyBreakdown.data.totals.prev_reverse !== null" class="text-xs text-gray-500">
-                                            {{ formatCurrency(companyBreakdown.data.totals.prev_reverse) }} €
-                                            <span v-if="companyBreakdown.data.totals.reverse_var !== null" :class="companyBreakdown.data.totals.reverse_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                ({{ companyBreakdown.data.totals.reverse_var >= 0 ? '+' : '' }}{{ companyBreakdown.data.totals.reverse_var }}%)
-                                            </span>
-                                        </div>
-                                    </td>
-                                    <td class="px-3 py-2 text-right text-sm">
-                                        <div class="text-gray-900 font-bold">{{ formatCurrency(companyBreakdown.data.totals.benefice) }} €</div>
-                                        <div v-if="companyBreakdown.data.totals.prev_benefice !== null" class="text-xs text-gray-500">
-                                            {{ formatCurrency(companyBreakdown.data.totals.prev_benefice) }} €
-                                            <span v-if="companyBreakdown.data.totals.benefice_var !== null" :class="companyBreakdown.data.totals.benefice_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                ({{ companyBreakdown.data.totals.benefice_var >= 0 ? '+' : '' }}{{ companyBreakdown.data.totals.benefice_var }}%)
-                                            </span>
-                                        </div>
-                                    </td>
+                                <tr class="r-total">
+                                    <td class="l"><span class="lbl">{{ table.month.label }}</span><div class="sub">{{ table.month.sub }}</div></td>
+                                    <td v-for="(c, i) in table.month.cells" :key="i" :class="[c.gs && 'gs', c.strong && 'strong', isNil(c.v) && 'zero']" :title="c.tip"><div class="v">{{ c.v }}</div><div class="d" :class="c.dir">{{ c.c }}</div></td>
                                 </tr>
-
-                                <!-- Skeleton loading -->
-                                <template v-if="companyBreakdown.loading">
-                                    <tr v-for="n in 6" :key="n" class="border-b border-gray-50">
-                                        <td v-for="col in companyColumns" :key="col.key" class="px-3 py-2">
-                                            <div class="h-4 animate-pulse rounded bg-gray-50" style="width: 65%" />
-                                        </td>
-                                    </tr>
-                                </template>
-
-                                <!-- Lignes -->
-                                <template v-else-if="sortedCompanyRows.length > 0">
-                                    <tr
-                                        v-for="row in sortedCompanyRows"
-                                        :key="row.company_id"
-                                        class="border-b border-gray-50 transition-colors hover:bg-gray-100/80"
-                                    >
-                                        <td class="px-3 py-1.5 text-sm">
-                                            <div class="flex items-center gap-2">
-                                                <span
-                                                    v-if="row.company_color"
-                                                    class="inline-block h-2.5 w-2.5 rounded-full shrink-0"
-                                                    :style="{ backgroundColor: row.company_color }"
-                                                />
-                                                <span class="font-medium text-gray-900">{{ row.company_name }}</span>
-                                            </div>
-                                        </td>
-                                        <td class="px-3 py-1.5 text-right text-sm">
-                                            <div class="text-gray-900">{{ formatNumber(row.calls) }}</div>
-                                            <div v-if="row.prev_calls !== null" class="text-xs text-gray-500">
-                                                {{ formatNumber(row.prev_calls) }}
-                                                <span v-if="row.calls_var !== null" :class="row.calls_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                    ({{ row.calls_var >= 0 ? '+' : '' }}{{ row.calls_var }}%)
-                                                </span>
-                                            </div>
-                                        </td>
-                                        <td class="px-3 py-1.5 text-right text-sm">
-                                            <div class="text-gray-900">{{ formatDurationTotal(row.total_duration) }}</div>
-                                            <div v-if="row.prev_total_duration !== null" class="text-xs text-gray-500">
-                                                {{ formatDurationTotal(row.prev_total_duration) }}
-                                                <span v-if="row.total_duration_var !== null" :class="row.total_duration_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                    ({{ row.total_duration_var >= 0 ? '+' : '' }}{{ row.total_duration_var }}%)
-                                                </span>
-                                            </div>
-                                        </td>
-                                        <td class="px-3 py-1.5 text-right text-sm">
-                                            <div class="text-gray-900">{{ formatDuration(row.avg_duration) }}</div>
-                                            <div v-if="row.prev_avg_duration !== null" class="text-xs text-gray-500">
-                                                {{ formatDuration(row.prev_avg_duration) }}
-                                                <span v-if="row.avg_duration_var !== null" :class="row.avg_duration_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                    ({{ row.avg_duration_var >= 0 ? '+' : '' }}{{ row.avg_duration_var }}%)
-                                                </span>
-                                            </div>
-                                        </td>
-                                        <td class="px-3 py-1.5 text-right text-sm">
-                                            <div class="text-gray-900">{{ formatCurrency(row.ca) }} €</div>
-                                            <div v-if="row.prev_ca !== null" class="text-xs text-gray-500">
-                                                {{ formatCurrency(row.prev_ca) }} €
-                                                <span v-if="row.ca_var !== null" :class="row.ca_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                    ({{ row.ca_var >= 0 ? '+' : '' }}{{ row.ca_var }}%)
-                                                </span>
-                                            </div>
-                                        </td>
-                                        <td class="px-3 py-1.5 text-right text-sm">
-                                            <div class="text-gray-900">{{ formatCurrency(row.reverse) }} €</div>
-                                            <div v-if="row.prev_reverse !== null" class="text-xs text-gray-500">
-                                                {{ formatCurrency(row.prev_reverse) }} €
-                                                <span v-if="row.reverse_var !== null" :class="row.reverse_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                    ({{ row.reverse_var >= 0 ? '+' : '' }}{{ row.reverse_var }}%)
-                                                </span>
-                                            </div>
-                                        </td>
-                                        <td class="px-3 py-1.5 text-right text-sm">
-                                            <div class="font-bold text-gray-900">{{ formatCurrency(row.benefice) }} €</div>
-                                            <div v-if="row.prev_benefice !== null" class="text-xs text-gray-500">
-                                                {{ formatCurrency(row.prev_benefice) }} €
-                                                <span v-if="row.benefice_var !== null" :class="row.benefice_var >= 0 ? 'text-green-600' : 'text-red-600'">
-                                                    ({{ row.benefice_var >= 0 ? '+' : '' }}{{ row.benefice_var }}%)
-                                                </span>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                </template>
-
-                                <!-- Vide -->
-                                <template v-else>
-                                    <tr>
-                                        <td :colspan="companyColumns.length" class="px-3 py-8 text-center text-sm text-gray-300">
-                                            Aucune donnée
-                                        </td>
-                                    </tr>
-                                </template>
                             </tbody>
-                        </table>
-                    </div>
+                            <tbody v-for="w in table.weeks" :key="w.key">
+                                <tr class="r-week">
+                                    <td class="l"><span class="lbl">{{ w.label }}</span><div class="sub">{{ w.range }}</div></td>
+                                    <td v-for="(c, i) in w.cells" :key="i" :class="[c.gs && 'gs', c.strong && 'strong', isNil(c.v) && 'zero']" :title="c.tip"><div class="v">{{ c.v }}</div><div class="d" :class="c.dir">{{ c.c }}</div></td>
+                                </tr>
+                                <tr v-for="d in w.days" :key="d.key" class="r-link" :class="[d.sun && 'sun', d.has && 'has']" @click="openDay(d)">
+                                    <td class="l" :title="d.sun ? 'Dimanche : écarts sans couleur' : undefined"><span class="wd">{{ d.wd }}</span><span class="dn">{{ d.d }}</span><span v-if="d.today" class="ui-now">en cours</span></td>
+                                    <td v-for="(c, i) in d.cells" :key="i" :class="[c.gs && 'gs', c.strong && 'strong', isNil(c.v) && 'zero']" :title="c.tip"><div class="v">{{ c.v }}</div><div class="d" :class="c.dir">{{ c.c }}</div></td>
+                                </tr>
+                            </tbody>
+                        </template>
+                    </table>
+                    </ScrollBox>
                 </div>
             </section>
+
+            <!-- ═══ Marques ═══ -->
+            <section class="ui-block">
+                <div class="ui-sec">
+                    <h2 class="ui-h2">Marques</h2>
+                    <span class="ui-sec-sub">{{ brandView?.count ? `${plural(brandView.count, 'marque')} avec au moins un appel` : '' }}</span>
+                    <div class="ui-sec-tools"><a href="/brands" class="ui-more">Toutes les marques<ChevronRight :size="14" :stroke-width="2" /></a></div>
+                </div>
+                <!-- Sans marque à montrer : pas de mosaïque vide, le tableau garde son en-tête et dit pourquoi, comme les autres blocs
+                     (même texte vide du kit, td.empty : D20, N7) -->
+                <div v-if="!brandView || brandView.items.length" class="ui-card pad" :class="loading && 'ui-dim'">
+                    <div class="tm-head">
+                        <span class="ui-muted">Taille : nombre d'appels · couleur : bénéfice par appel</span>
+                        <span class="tm-legend">
+                            <span v-for="l in brandView?.legend ?? []" :key="l.i" class="lg-item"><i :style="{ background: `var(--rk-${l.i})` }" />{{ l.label }}</span>
+                        </span>
+                    </div>
+                    <Treemap v-if="brandView?.items.length" :items="brandView.items" :height="380" />
+                    <div v-else class="ui-sk" style="height: 380px" />
+                    <div v-if="brandView?.items.length" class="ui-note">Les {{ brandView.topCount }} marques qui reçoivent le plus d'appels ({{ nf(brandView.topShare, 0) }} % des appels), en cinq niveaux de même taille.</div>
+                </div>
+                <div class="ui-card" :class="loading && 'ui-dim'">
+                    <ScrollBox>
+                    <table class="ui-table">
+                        <thead>
+                            <tr>
+                                <th class="l">Marque</th>
+                                <th v-for="c in BRAND_COLS" :key="c.k" :class="[c.gs && 'gs', 'sortable', brandSort === c.k && 'sorted']" :title="c.tip" @click="brandSort = c.k">{{ c.label }}<ChevronDown v-if="brandSort === c.k" :size="12" :stroke-width="2.4" class="sort-i" /></th>
+                            </tr>
+                        </thead>
+                        <tbody v-if="!brandView"><tr v-for="n in 5" :key="n"><td :colspan="BRAND_COLS.length + 1"><div class="ui-sk" /></td></tr></tbody>
+                        <tbody v-else-if="!brandView.table.length"><tr><td :colspan="BRAND_COLS.length + 1" class="l empty">{{ brandView.allCalls ? (brandView.allCalls > 1 ? `Aucun des ${nf(brandView.allCalls)} appels n'a de marque.` : `L'appel n'a pas de marque.`) : emptyCalls() }}</td></tr></tbody>
+                        <tbody v-else>
+                            <tr v-for="(b, i) in brandView.table" :key="b.name" class="r-plain">
+                                <td class="l"><span class="rank">{{ i + 1 }}</span>{{ b.name }}</td>
+                                <td v-for="c in BRAND_COLS" :key="c.k" :class="[c.gs && 'gs', c.strong && 'strong', isNil(c.f(b[c.k])) && 'zero']"><div class="v">{{ c.f(b[c.k]) }}</div></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    </ScrollBox>
+                </div>
+            </section>
+
+            <!-- ═══ Affichages des numéros, par source ═══ -->
+            <section class="ui-block">
+                <div class="ui-sec">
+                    <h2 class="ui-h2">Affichages des numéros, par source</h2>
+                    <!-- « aucun affichage enregistré » seulement quand le tableau a des rangées : sinon le corps le dit (N8) -->
+                    <span class="ui-sec-sub">vs {{ prevMonthName }}, à jour égal{{ noDisp && sourceRows?.rows.length ? ' · aucun affichage enregistré' : '' }}</span>
+                </div>
+                <!-- Sans affichage enregistré (Source et Appels seulement) : carte ajustée au tableau (.fit, petit tableau), pas 1 000 px de vide -->
+                <div class="ui-card" :class="[loading && 'ui-dim', (noDisp || (sourceRows && !sourceRows.rows.length)) && 'fit']" :data-shot="sourceRows?.rows.length ? 'source' : undefined" data-shot-click="tbody tr.r-link >> nth=0">
+                    <ScrollBox>
+                    <table class="ui-table">
+                        <thead>
+                            <tr>
+                                <th class="l">Source</th>
+                                <th v-if="!noDisp" class="l" title="D'où viennent la plupart des demandes d'affichage">Mode</th>
+                                <th v-for="c in srcCols" :key="c.k" :class="c.gs && 'gs'" :title="c.tip">{{ c.label }}</th>
+                            </tr>
+                        </thead>
+                        <tbody v-if="!sourceRows"><tr v-for="n in 5" :key="n"><td :colspan="srcCols.length + 2"><div class="ui-sk" /></td></tr></tbody>
+                        <tbody v-else-if="!sourceRows.rows.length"><tr><td :colspan="srcCols.length + 2" class="l empty">{{ hasFilters ? 'Aucun affichage ni appel de source avec ces filtres.' : 'Aucun affichage ni appel de source sur cette période.' }}</td></tr></tbody>
+                        <tbody v-else>
+                            <tr class="r-total">
+                                <td class="l"><span class="lbl">Total</span></td>
+                                <td v-if="!noDisp" class="l" />
+                                <td v-for="c in srcCols" :key="c.k" :class="[sourceRows.total[c.k].gs && 'gs', isNil(sourceRows.total[c.k].v) && 'zero']" :title="sourceRows.total[c.k].tip"><div class="v">{{ sourceRows.total[c.k].v }}</div><div class="d" :class="sourceRows.total[c.k].dir">{{ sourceRows.total[c.k].c }}</div></td>
+                            </tr>
+                            <tr v-for="r in sourceRows.rows" :key="r.id" class="r-link" @click="openSource(r)">
+                                <td class="l"><span class="lbl">{{ r.name }}</span></td>
+                                <td v-if="!noDisp" class="l" :class="!r.mode && 'zero'"><span v-if="r.mode" class="ui-tag">{{ r.mode }}</span><template v-else>—</template></td>
+                                <td v-for="c in srcCols" :key="c.k" :class="[r.c[c.k].gs && 'gs', isNil(r.c[c.k].v) && 'zero']" :title="r.c[c.k].tip"><div class="v">{{ r.c[c.k].v }}</div><div class="d" :class="r.c[c.k].dir">{{ r.c[c.k].c }}</div></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    </ScrollBox>
+                </div>
+            </section>
+
+            <!-- ═══ Par company ═══ -->
+            <section class="ui-block">
+                <div class="ui-sec">
+                    <h2 class="ui-h2">Par company</h2>
+                    <span class="ui-sec-sub">{{ vsPrev }}</span>
+                </div>
+                <div class="ui-card" :class="loading && 'ui-dim'">
+                    <ScrollBox>
+                    <table class="ui-table">
+                        <!-- Trié par bénéfice : l'en-tête le montre, comme Marques -->
+                        <thead><tr><th class="l">Company</th><th v-for="c in COMPANY_COLS" :key="c.k" :class="[c.gs && 'gs', c.k === 'benefice' && 'sorted']" :title="c.k === 'benefice' ? 'Trié par bénéfice' : undefined">{{ c.label }}<ChevronDown v-if="c.k === 'benefice'" :size="12" :stroke-width="2.4" class="sort-i" /></th></tr></thead>
+                        <tbody v-if="!companyRows"><tr v-for="n in 4" :key="n"><td class="l"><div class="ui-sk ph">Vantage Conseil</div></td><td v-for="c in COMPANY_COLS" :key="c.k" :class="c.gs && 'gs'"><div class="ui-sk ph">{{ PH[c.k] }}</div></td></tr></tbody>
+                        <tbody v-else-if="!companyRows.rows.length"><tr><td :colspan="COMPANY_COLS.length + 1" class="l empty">{{ emptyCalls() }}</td></tr></tbody>
+                        <tbody v-else>
+                            <tr class="r-total">
+                                <td class="l"><span class="lbl">Total</span></td>
+                                <td v-for="(c, i) in companyRows.total" :key="i" :class="[c.gs && 'gs', c.strong && 'strong', isNil(c.v) && 'zero']" :title="c.tip"><div class="v">{{ c.v }}</div><div class="d" :class="c.dir">{{ c.c }}</div></td>
+                            </tr>
+                            <tr v-for="r in companyRows.rows" :key="r.name" class="r-plain">
+                                <td v-if="r.none" class="l" title="Appels sans company (Jour par jour − somme des companies)"><span class="lbl ui-muted">{{ r.name }}</span></td>
+                                <td v-else class="l"><span class="lbl"><i class="ui-sw" :class="`c-${r.color}`" />{{ r.name }}</span></td>
+                                <td v-for="(c, i) in r.cells" :key="i" :class="[c.gs && 'gs', c.strong && 'strong', isNil(c.v) && 'zero']" :title="c.tip"><div class="v">{{ c.v }}</div><div class="d" :class="c.dir">{{ c.c }}</div></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    </ScrollBox>
+                </div>
+            </section>
+            </template>
         </div>
+
+        <!-- ═══ Fenêtre de détail ═══ -->
+        <!-- Fenêtre d'une source sans affichage enregistré (Date et Appels seulement) : ajustée à son contenu, pas 1 000 px de vide -->
+        <DetailDialog v-model:open="modal.open" :title="modal.title" :sub="modalSub" :fit="modal.kind === 'source' && modal.cols.length < 3">
+            <div v-if="modal.error" class="dlg-msg" :title="`Erreur : ${modal.error}`"><Notice tone="error" text="Impossible de charger le détail." action="Réessayer" :closable="false" @act="modal.retry?.()" /></div>
+            <div v-else-if="!modal.rows" class="ui-sk" />
+            <p v-else-if="!modal.rows.length" class="ui-note dlg-msg">{{ modal.kind === 'hour' ? emptyCalls('ce jour-là') : hasFilters ? 'Aucun affichage ce mois-ci avec ces filtres.' : 'Aucun affichage ce mois-ci.' }}</p>
+            <table v-else-if="modal.kind === 'hour'" class="ui-table">
+                <thead><tr><th class="l">Heure</th><th v-for="c in HOUR_COLS" :key="c.k" :class="c.gs && 'gs'">{{ c.label }}</th></tr></thead>
+                <tbody>
+                    <tr class="r-total">
+                        <td class="l"><span class="lbl">Journée</span></td>
+                        <td v-for="(c, i) in modal.total" :key="i" :class="[c.gs && 'gs', c.strong && 'strong', isNil(c.v) && 'zero']"><div class="v">{{ c.v }}</div><div class="d" :class="c.dir">{{ c.c }}</div></td>
+                    </tr>
+                    <tr v-for="r in modal.rows" :key="r.key" class="r-plain">
+                        <td class="l dim-l">{{ r.label }}</td>
+                        <td v-for="(c, i) in r.cells" :key="i" :class="[c.gs && 'gs', c.strong && 'strong', isNil(c.v) && 'zero']" :title="c.tip"><div class="v">{{ c.v }}</div><div class="d" :class="c.dir">{{ c.c }}</div></td>
+                    </tr>
+                </tbody>
+            </table>
+            <table v-else class="ui-table">
+                <thead><tr><th class="l">Date</th><th v-for="c in modal.cols" :key="c.k" :class="c.gs && 'gs'" :title="c.tip">{{ c.label }}</th></tr></thead>
+                <tbody>
+                    <!-- Rangée du mois en tête, comme Jour par jour -->
+                    <tr class="r-total">
+                        <td class="l"><span class="lbl">{{ modal.total.label }}</span><div class="sub">{{ modal.total.sub }}</div></td>
+                        <td v-for="c in modal.cols" :key="c.k" :class="[modal.total.c[c.k].gs && 'gs', isNil(modal.total.c[c.k].v) && 'zero']" :title="modal.total.c[c.k].tip"><div class="v">{{ modal.total.c[c.k].v }}</div><div class="d" :class="modal.total.c[c.k].dir">{{ modal.total.c[c.k].c }}</div></td>
+                    </tr>
+                    <tr v-for="r in modal.rows" :key="r.key" class="r-plain" :class="r.sun && 'sun'">
+                        <td class="l"><span class="wd">{{ r.wd }}</span><span class="dn">{{ r.d }}</span></td>
+                        <td v-for="c in modal.cols" :key="c.k" :class="[r.c[c.k].gs && 'gs', isNil(r.c[c.k].v) && 'zero']" :title="r.c[c.k].tip"><div class="v">{{ r.c[c.k].v }}</div><div class="d" :class="r.c[c.k].dir">{{ r.c[c.k].c }}</div></td>
+                    </tr>
+                </tbody>
+            </table>
+        </DetailDialog>
     </AppLayout>
 </template>
+
+<style scoped>
+.cols { position: relative; }
+.wd { display: inline-block; width: 34px; color: var(--tx-3); }
+.dn { color: var(--tx); }
+.sun .dn { color: var(--tx-3); }
+.dim-l { color: var(--tx-2); }
+.dlg-msg { padding: 18px 20px; }
+/* Période d'une semaine sur une ligne (téléphone compris) : toutes les rangées gardent la même hauteur */
+.r-week .sub, .r-total .sub { white-space: nowrap; }
+/* Squelette d'une case : la largeur d'une valeur type, texte invisible */
+.ui-sk.ph { display: inline-block; height: 14px; color: transparent; font-size: 13.5px; line-height: 14px; vertical-align: top; user-select: none; }
+/* Libellé de la ligne du mois : la largeur de son sous-titre (12 px), le plus long de la colonne */
+.ui-sk.ph.sm { font-size: 12px; }
+.rank { display: inline-block; width: 26px; color: var(--tx-4); }
+.sort-i { display: inline-block; margin-left: 3px; vertical-align: -1px; }
+.tm-head { display: flex; align-items: center; gap: 16px; font-size: 12.5px; }
+.tm-legend { margin-left: auto; display: flex; gap: 14px; color: var(--tx-2); white-space: nowrap; }
+.lg-item { display: inline-flex; align-items: center; gap: 6px; }
+.lg-item i { width: 12px; height: 12px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--line-2); }
+@media (max-width: 1320px) {
+    .tm-head { flex-direction: column; align-items: flex-start; gap: 8px; }
+    .tm-legend { margin-left: 0; }
+}
+</style>

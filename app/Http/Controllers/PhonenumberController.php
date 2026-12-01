@@ -3,471 +3,484 @@
 namespace App\Http\Controllers;
 
 use App\Jobs\DashboardRoutePhoneNumber;
+use App\Models\AssignmentHistory;
 use App\Models\Company;
 use App\Models\Phonenumber;
 use App\Models\Provider;
+use App\Models\RoutingLog;
 use App\Models\Source;
+use App\Support\PhoneNumber as FrNumber;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
+/**
+ * Page Numéros : le parc (vue Parc), avec en vues de la même page les journaux d'assignations et de routage
+ * (AssignmentHistoryController, RoutingLogController) et l'audit RSVA (RsvaAuditController).
+ */
 class PhonenumberController extends Controller
 {
+    /**
+     * Captures seulement (en local, jamais en production) : un cookie « ui_now » fixe « maintenant » pour lire la copie de la
+     * base, qui s'arrête au 19/10, comme un jour d'activité (Répartition et « Assignations 30 j » avec des données, revue O5,
+     * finition 3). Le cookie est posé par le script de mesure, jamais par la page. Appelé au début des lectures seulement (liste,
+     * répartition) : la session et l'authentification gardent l'heure réelle.
+     */
+    private static function captureNow(): void
+    {
+        if (app()->environment('local') && isset($_COOKIE['ui_now']) && preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $_COOKIE['ui_now'])) {
+            \Illuminate\Support\Carbon::setTestNow(\Illuminate\Support\Carbon::parse($_COOKIE['ui_now'], 'Europe/Paris'));
+        }
+    }
+
     public function index(): Response
     {
-        return Inertia::render('Phonenumbers');
-    }
-
-    public function create(): Response
-    {
-        return Inertia::render('PhonenumberForm', [
-            'phonenumber' => null,
-            'companies' => $this->getCompanies(),
-            'providers' => $this->getProviders(),
-            'sources' => $this->getSources(),
-            'providersCompanies' => $this->getProvidersCompanies(),
-            'sourcesProvidersCompanies' => $this->getSourcesProvidersCompanies(),
+        return Inertia::render('Phonenumbers', [
+            'today' => now('Europe/Paris')->format('Y-m-d'),
+            'options' => [
+                'companies' => Company::orderBy('name')->get(['id', 'name'])->map(fn ($c) => ['value' => $c->id, 'label' => $c->name]),
+                'providers' => Provider::orderBy('name')->get(['id', 'name'])->map(fn ($p) => ['value' => $p->id, 'label' => $p->name]),
+                'sources' => Source::orderBy('name')->get(['id', 'name'])->map(fn ($s) => ['value' => $s->id, 'label' => $s->name]),
+                // Couples company-provider et sources qui y ont droit : listes des fenêtres Ajouter et Modifier
+                'pairs' => DB::table('providers_companies')->get(['id', 'provider_id', 'company_id']),
+                'pairSources' => DB::table('sources_providers_companies')->get(['source_id', 'providers_companies_id']),
+            ],
         ]);
     }
 
-    public function store(Request $request)
-    {
-        $validated = $request->validate([
-            'phonenumber' => ['required', 'string', 'regex:/^\+33[1-9]\d{8}$/'],
-            'company_id' => 'required|exists:companies,id',
-            'provider_id' => 'required|exists:providers,id',
-            'only_source_id' => 'nullable|exists:sources,id',
-            'source_id' => 'nullable|exists:sources,id',
-            'custom_routing_data' => 'nullable|string|max:255',
-            'telon_routing_id' => 'nullable|string|max:255',
-            'assigned_at' => 'nullable|date',
-            'display_expires_at' => 'nullable|date',
-            'real_expires_at' => 'nullable|date',
-        ]);
+    // ─── Lecture ─────────────────────────────────────────────────────────────
 
-        $phonenumber = Phonenumber::create($validated);
-
-        // Dispatcher le job de routing
-        DashboardRoutePhoneNumber::dispatch($phonenumber->id);
-
-        return redirect()->route('phonenumbers.index')
-            ->with('success', 'Numéro créé avec succès. Le routing est en cours.');
-    }
-
-    public function edit(Phonenumber $phonenumber): Response
-    {
-        return Inertia::render('PhonenumberForm', [
-            'phonenumber' => $phonenumber,
-            'companies' => $this->getCompanies(),
-            'providers' => $this->getProviders(),
-            'sources' => $this->getSources(),
-            'providersCompanies' => $this->getProvidersCompanies(),
-            'sourcesProvidersCompanies' => $this->getSourcesProvidersCompanies(),
-        ]);
-    }
-
-    public function update(Request $request, Phonenumber $phonenumber)
-    {
-        $validated = $request->validate([
-            'phonenumber' => ['required', 'string', 'regex:/^\+33[1-9]\d{8}$/'],
-            'company_id' => 'required|exists:companies,id',
-            'provider_id' => 'required|exists:providers,id',
-            'only_source_id' => 'nullable|exists:sources,id',
-            'source_id' => 'nullable|exists:sources,id',
-            'custom_routing_data' => 'nullable|string|max:255',
-            'telon_routing_id' => 'nullable|string|max:255',
-            'assigned_at' => 'nullable|date',
-            'display_expires_at' => 'nullable|date',
-            'real_expires_at' => 'nullable|date',
-        ]);
-
-        $phonenumber->update($validated);
-
-        return redirect()->route('phonenumbers.index')
-            ->with('success', 'Numéro modifié avec succès.');
-    }
-
+    /** Liste du parc (vue Parc, bloc Numéros), paginée côté serveur. */
     public function data(Request $request): JsonResponse
     {
-        $query = Phonenumber::with(['company', 'provider', 'onlySource', 'source']);
+        self::captureNow();
+        $since30 = now()->subDays(30);
+        $query = Phonenumber::query()->filter($request->all())
+            ->with(['company:id,name', 'provider:id,name,driver', 'onlySource:id,name', 'source:id,name'])
+            ->withCount(['assignments as assign_30' => fn ($q) => $q->where('start_at', '>=', $since30)]);
 
-        // Mêmes filtres que l'Audit RSVA (Phonenumber::scopeFilter)
-        $query->filter($request->all());
+        $sorts = [
+            'number' => 'phonenumber', 'company' => 'company_name', 'provider' => 'provider_name', 'assigned' => 'assigned_at',
+            'assign_30' => 'assign_30', 'total' => 'total_assignments', 'calls' => 'total_calls', 'calls_dur' => 'total_duration', 'created' => 'created_at', 'deleted' => 'deleted_at', 'routed' => 'last_routed_at',
+        ];
+        $sort = $sorts[$request->input('sort')] ?? 'phonenumber';
+        $dir = $request->input('dir') === 'desc' ? 'desc' : 'asc';
+        if ($sort === 'company_name') {
+            // Colonne « Company · Provider » : par company, puis par provider
+            $query->addSelect(['company_name' => Company::select('name')->whereColumn('companies.id', 'phonenumbers.company_id'),
+                'provider_name' => Provider::select('name')->whereColumn('providers.id', 'phonenumbers.provider_id')]);
+            $query->orderBy('company_name', $dir)->orderBy('provider_name', $dir);
+        } elseif ($sort === 'provider_name') {
+            $query->addSelect(['provider_name' => Provider::select('name')->whereColumn('providers.id', 'phonenumbers.provider_id')]);
+        }
+        $query->orderBy($sort, $dir)->orderBy('phonenumber');
 
-        // Tri
-        $sortable = ['id', 'phonenumber', 'company_id', 'provider_id', 'assigned_at', 'created_at', 'total_assignments', 'total_duration'];
-        $sort = in_array($request->sort, $sortable) ? $request->sort : 'id';
-        $dir = $request->dir === 'desc' ? 'desc' : 'asc';
-
-        $perPage = min($request->input('per_page', 50), 1000);
-        $paginator = $query->orderBy($sort, $dir)->paginate($perPage);
+        $perPage = in_array((int) $request->input('per_page'), [50, 100, 250, 500, 1000], true) ? (int) $request->input('per_page') : 50;
+        $page = $query->paginate($perPage);
+        $items = collect($page->items());
+        $last = $this->lastLogs($items->pluck('id')->all());
 
         return response()->json([
-            'items' => collect($paginator->items())->map(fn ($p) => [...$p->toArray(), 'platform_state' => $p->platformState()]),
-            'total' => $paginator->total(),
-            'current_page' => $paginator->currentPage(),
-            'last_page' => $paginator->lastPage(),
-            'per_page' => $paginator->perPage(),
+            'items' => $items->map(fn (Phonenumber $p) => $this->row($p, $last[$p->id] ?? null)),
+            'total' => $page->total(),
+            'page' => $page->currentPage(),
+            'last_page' => $page->lastPage(),
+            'per_page' => $perPage,
+            // Tout le parc actif (sous-titre « 12 numéros sur 526 » quand un filtre est actif)
+            'parc' => Phonenumber::count(),
         ]);
     }
 
-    public function stats(): JsonResponse
+    /** Bloc « À corriger » : les numéros dont le routage est à corriger, avec leur dernier routage. */
+    public function issues(): JsonResponse
     {
+        $list = Phonenumber::query()->where(fn ($q) => Phonenumber::issueConstraint($q))
+            ->with(['company:id,name', 'provider:id,name,driver', 'source:id,name'])->get();
+        $last = $this->lastLogs($list->pluck('id')->all());
+
         return response()->json([
-            'total' => Phonenumber::count(),
-            'active' => Phonenumber::active()->count(),
-            'deleted' => Phonenumber::onlyTrashed()->count(),
-            'assigned' => Phonenumber::assigned()->count(),
-            'unassigned' => Phonenumber::unassigned()->count(),
-            'with_routing_error' => Phonenumber::withRoutingError()->count(),
+            'items' => $list->map(fn (Phonenumber $p) => $this->row($p, $last[$p->id] ?? null))
+                ->sortBy(fn ($r) => $r['issue']['since'] ?? '')->values(),
+            'checked_at' => now()->toIso8601String(),
         ]);
     }
 
+    /**
+     * Bloc « Affichés maintenant » (relu toutes les 7 s) : les numéros attribués dont la fin réelle est à venir (même règle que
+     * « Affichés » de Répartition), fin d'affichage la plus proche d'abord, avec les appels reçus depuis le début de l'assignation
+     * (hors tests, rapprochés par le numéro appelé, N2) et ceux en cours (règle d'Appels : durée totale pas encore écrite, appel
+     * commencé il y a moins de 30 min). phonenumbers n'a pas d'index sur real_expires_at, mais la table est petite (un peu plus
+     * de 1 000 lignes, suppressions comprises) ; les appels sont lus par l'index calls.called_at, sur la seule durée des
+     * assignations en cours.
+     */
+    public function live(): JsonResponse
+    {
+        $now = now();
+        $list = Phonenumber::query()->whereNotNull('assigned_at')->where('real_expires_at', '>', $now)
+            ->with(['company:id,name,color', 'provider:id,name,driver,color', 'source:id,name'])
+            ->orderBy('display_expires_at')->orderBy('phonenumber')->get();
+        $calls = $list->isEmpty() ? collect() : DB::table('calls')
+            ->join('phonenumbers as p', 'p.phonenumber', '=', 'calls.called')
+            ->whereIn('p.id', $list->pluck('id'))
+            ->whereBetween('calls.called_at', [$list->min('assigned_at'), $now])
+            ->whereColumn('calls.called_at', '>=', 'p.assigned_at')
+            ->where('calls.is_test', 0)
+            ->groupBy('p.id')
+            ->selectRaw('p.id, count(*) as n, max(calls.called_at) as last_at')
+            ->selectRaw('sum(coalesce(calls.total_duration, 0) = 0 and calls.called_at >= ?) as ongoing', [$now->copy()->subMinutes(30)->utc()->format('Y-m-d H:i:s')])
+            ->get()->keyBy('id');
+        $iso = fn ($d) => $d ? \Illuminate\Support\Carbon::parse($d, 'UTC')->format(DATE_ATOM) : null;
+
+        return response()->json([
+            'items' => $list->map(function (Phonenumber $p) use ($calls, $iso) {
+                $issue = $p->issue();
+                $c = $calls[$p->id] ?? null;
+
+                return [
+                    'id' => $p->id,
+                    'number' => $p->phonenumber,
+                    'source' => $p->source?->name,
+                    'company' => $p->company ? ['name' => $p->company->name, 'color' => $p->company->color] : null,
+                    'provider' => $p->provider ? ['name' => $p->provider->name, 'color' => $p->provider->color] : null,
+                    'platform' => $p->platformState(),
+                    'expected' => $p->expectedPlatform(),
+                    'issue' => $issue ? [...$issue, 'since' => $iso($issue['since']), 'cause' => RoutingLogController::cause($issue['message'] ?? null)] : null,
+                    'assigned_at' => $iso($p->assigned_at),
+                    'display_end' => $iso($p->display_expires_at),
+                    'real_end' => $iso($p->real_expires_at),
+                    'will_be_deleted' => (bool) $p->will_be_deleted,
+                    'calls' => (int) ($c->n ?? 0),
+                    'ongoing' => (int) ($c->ongoing ?? 0),
+                    'last_call' => $iso($c->last_at ?? null),
+                ];
+            })->values(),
+            'at' => $now->toIso8601String(),
+        ]);
+    }
+
+    /** Pastille du menu : même règle que le bloc « À corriger ». */
     public function hasInvalidRouting(): JsonResponse
     {
-        // Check for numbers with explicit routing errors
-        $hasErrors = Phonenumber::whereNotNull('routing_error')->exists();
+        $count = Phonenumber::query()->where(fn ($q) => Phonenumber::issueConstraint($q))->count();
 
-        if (!$hasErrors) {
-            // Check for numbers NEVER assigned (no assigned_at) NOT pointing to scr.sip.twilio.com
-            $hasErrors = Phonenumber::whereNull('assigned_at')
-                ->where(function ($query) {
-                    $query->whereNull('current_endpoint')
-                          ->orWhere('current_endpoint', '!=', 'scr.sip.twilio.com');
-                })
-                ->exists();
+        return response()->json(['has_invalid_routing' => $count > 0, 'count' => $count]);
+    }
+
+    /**
+     * Répartition du parc par couple company-provider (numéros actifs) : affichés maintenant, source dédiée,
+     * et sur 30 jours : assignations, maximum de numéros affichés en même temps, numéros sans aucune assignation,
+     * appels et numéros sans appel.
+     */
+    public function breakdown(): JsonResponse
+    {
+        self::captureNow();
+        $since = now()->subDays(30);
+        $pairs = Phonenumber::query()
+            ->selectRaw('company_id, provider_id, count(*) as numbers')
+            ->selectRaw('sum(assigned_at is not null and (real_expires_at is null or real_expires_at > ?)) as displayed', [now()])
+            ->selectRaw('sum(only_source_id is not null) as dedicated')
+            ->selectRaw('sum(not exists (select 1 from assignment_history a where a.phonenumber_id = phonenumbers.id and a.start_at >= ?)) as idle', [$since])
+            ->groupBy('company_id', 'provider_id')->get();
+
+        // Assignations des 30 jours (numéros supprimés compris : ils ont été affichés) et maximum simultané par couple.
+        // Une assignation sans fin (end_at nul : 20 lignes jamais fermées, la plus vieille du 05/03) ne compte comme en cours
+        // que si son numéro est encore affiché à cette source (même règle que « Affichés maintenant ») ; sinon elle est ignorée.
+        $shownNow = Phonenumber::whereNotNull('assigned_at')->where('real_expires_at', '>', now())->pluck('source_id', 'id');
+        $rows = AssignmentHistory::query()->where(fn ($q) => $q->where('start_at', '>=', $since)->orWhere('end_at', '>=', $since)->orWhereNull('end_at'))
+            ->where('start_at', '<=', now())
+            ->get(['phonenumber_id', 'source_id', 'company_id', 'provider_id', 'start_at', 'end_at']);
+        $assign = [];
+        $events = [];
+        foreach ($rows as $a) {
+            $k = "{$a->company_id}-{$a->provider_id}";
+            if ($a->start_at >= $since) {
+                $assign[$k] = ($assign[$k] ?? 0) + 1;
+            }
+            if ($a->end_at === null && ($shownNow[$a->phonenumber_id] ?? null) !== $a->source_id) {
+                continue;
+            }
+            $start = max($a->start_at->getTimestamp(), $since->getTimestamp());
+            $end = $a->end_at ? min($a->end_at->getTimestamp(), now()->getTimestamp()) : now()->getTimestamp();
+            if ($end > $start) {
+                $events[$k][] = [$start, 1];
+                $events[$k][] = [$end, -1];
+            }
+        }
+        // Tout le parc : même balayage sur l'ensemble des couples (ligne Total)
+        $events['all'] = array_merge(...array_values($events ?: [[]]));
+        $peak = [];
+        foreach ($events as $k => $ev) {
+            // Fins avant débuts à la même seconde : un numéro rendu et repris aussitôt ne compte pas deux fois
+            usort($ev, fn ($a, $b) => $a[0] <=> $b[0] ?: $a[1] <=> $b[1]);
+            $cur = $max = 0;
+            foreach ($ev as [, $d]) {
+                $cur += $d;
+                $max = max($max, $cur);
+            }
+            $peak[$k] = $max;
         }
 
-        if (!$hasErrors) {
-            // Check for ASSIGNED numbers (not expired) pointing to scr.sip.twilio.com
-            $hasErrors = Phonenumber::whereNotNull('assigned_at')
-                ->where(function ($query) {
-                    $query->whereNull('real_expires_at')
-                          ->orWhere('real_expires_at', '>', now());
-                })
-                ->where('current_endpoint', 'scr.sip.twilio.com')
-                ->exists();
-        }
+        // Appels des 30 jours (hors tests), rapprochés par le numéro appelé (calls.called = phonenumbers.phonenumber, N2) :
+        // les numéros actifs seulement (un numéro en double, supprimé et vivant, compte pour le vivant)
+        $calls = DB::table('calls')->join('phonenumbers as p', fn ($j) => $j->on('p.phonenumber', '=', 'calls.called')->whereNull('p.deleted_at'))
+            ->where('calls.called_at', '>=', $since)->where('calls.is_test', 0)
+            ->groupBy('p.company_id', 'p.provider_id')
+            ->selectRaw('p.company_id, p.provider_id, count(*) as calls, count(distinct p.id) as used')
+            ->get()->keyBy(fn ($r) => "{$r->company_id}-{$r->provider_id}");
 
-        if (!$hasErrors) {
-            // Check for numbers expired for more than 2 minutes but NOT pointing to scr.sip.twilio.com
-            $twoMinutesAgo = now()->subMinutes(2);
-            $hasErrors = Phonenumber::whereNotNull('real_expires_at')
-                ->where('real_expires_at', '<', $twoMinutesAgo)
-                ->where(function ($query) {
-                    $query->whereNull('current_endpoint')
-                          ->orWhere('current_endpoint', '!=', 'scr.sip.twilio.com');
-                })
-                ->exists();
+        $names = fn ($m) => $m::pluck('name', 'id');
+        [$companies, $providers] = [$names(Company::class), $names(Provider::class)];
+
+        $list = $pairs->map(function ($p) use ($assign, $peak, $calls, $companies, $providers) {
+            $k = "{$p->company_id}-{$p->provider_id}";
+
+            return [
+                'company_id' => $p->company_id, 'provider_id' => $p->provider_id,
+                'company' => $companies[$p->company_id] ?? null, 'provider' => $providers[$p->provider_id] ?? null,
+                'numbers' => (int) $p->numbers, 'displayed' => (int) $p->displayed, 'dedicated' => (int) $p->dedicated, 'idle' => (int) $p->idle,
+                'assign' => $assign[$k] ?? 0,
+                'peak' => $peak[$k] ?? 0,
+                'calls' => (int) ($calls[$k]->calls ?? 0),
+                'no_call' => (int) $p->numbers - (int) ($calls[$k]->used ?? 0),
+            ];
+        })->sortByDesc('numbers')->values();
+
+        return response()->json(['rows' => $list, 'peak_all' => $peak['all'] ?? 0]);
+    }
+
+    /** Fiche d'un numéro (supprimé compris) : faits, dernières assignations, derniers routages. */
+    public function sheet(int $id): JsonResponse
+    {
+        $p = Phonenumber::withTrashed()->with(['company:id,name', 'provider:id,name,driver', 'onlySource:id,name', 'source:id,name'])
+            ->withCount(['assignments as assign_30' => fn ($q) => $q->where('start_at', '>=', now()->subDays(30))])->find($id);
+        if (! $p) {
+            return response()->json(['message' => 'Ce numéro n\'existe pas.'], 404);
+        }
+        // Lignes identiques dans la même minute, celle qui s'affiche (même motif, résultat, plateforme : réactivations en rafale,
+        // question 20 à voxnode118) : une seule ligne « ×6 » ; les 10 derniers routages après regroupement
+        $logs = RoutingLog::where('phonenumber_id', $id)->orderByDesc('id')->limit(200)->with('source:id,name')->get();
+        $routings = [];
+        foreach ($logs as $l) {
+            $item = RoutingLogController::item($l);
+            $prev = $routings ? $routings[count($routings) - 1] : null;
+            $sig = fn ($x) => [substr((string) $x['at'], 0, 16), $x['reason'], $x['ok'], $x['endpoint'], $x['message']];
+            if ($prev && $sig($prev) === $sig($item)) {
+                $routings[count($routings) - 1]['repeat']++;
+
+                continue;
+            }
+            if (count($routings) === 10) {
+                break;
+            }
+            $routings[] = [...$item, 'repeat' => 1];
         }
 
         return response()->json([
-            'has_invalid_routing' => $hasErrors,
+            ...$this->row($p, $logs->first()),
+            'endpoint' => $p->current_endpoint,
+            'target' => $p->target,
+            'assignments' => AssignmentHistory::where('phonenumber_id', $id)->orderByDesc('start_at')->limit(10)->with('source:id,name')->get()
+                ->map(fn ($a) => ['start' => $a->start_at?->toIso8601String(), 'end' => $a->end_at?->toIso8601String(), 'source' => $a->source?->name,
+                    'platform' => RoutingLogController::platform($a->endpoint), 'endpoint' => $a->endpoint,
+                    // en cours : fin réelle à venir, ou sans fin et numéro encore affiché à cette source (sinon : fin inconnue)
+                    'ongoing' => ($a->end_at && $a->end_at->isFuture()) || (! $a->end_at && $p->assigned_at && $p->real_expires_at?->isFuture() && $p->source_id === $a->source_id)]),
+            'routings' => $routings,
         ]);
     }
 
-    // Actions en masse
-    public function bulkDelete(Request $request): JsonResponse
+    // ─── Actions (sur des identifiants, ou sur tous les numéros d'un filtre) ────
+
+    /** Numéros visés : « ids » (liste) ou « filter » (mêmes clés que la liste, état compris). */
+    private function targets(Request $request): Builder
     {
-        $validated = $request->validate([
-            'ids' => 'required|array',
-            'ids.*' => 'required|exists:phonenumbers,id',
-        ]);
-
-        // Séparer les numéros assignés des non-assignés
-        $assignedNumbers = Phonenumber::whereIn('id', $validated['ids'])
-            ->whereNotNull('assigned_at')
-            ->get();
-
-        $unassignedNumbers = Phonenumber::whereIn('id', $validated['ids'])
-            ->whereNull('assigned_at')
-            ->get();
-
-        // Pour les numéros assignés, on marque will_be_deleted = true
-        $markedCount = 0;
-        foreach ($assignedNumbers as $number) {
-            $number->update(['will_be_deleted' => true]);
-            $markedCount++;
+        $request->validate(['ids' => 'array', 'ids.*' => 'integer', 'filter' => 'array']);
+        if ($request->has('filter')) {
+            return Phonenumber::query()->filter($request->input('filter'));
         }
 
-        // Pour les numéros non-assignés, on supprime vraiment
-        $deletedCount = 0;
-        foreach ($unassignedNumbers as $number) {
-            $number->delete();
-            $deletedCount++;
-        }
-
-        $message = [];
-        if ($markedCount > 0) {
-            $message[] = "{$markedCount} numéro(s) marqué(s) pour suppression";
-        }
-        if ($deletedCount > 0) {
-            $message[] = "{$deletedCount} numéro(s) supprimé(s)";
-        }
-
-        return response()->json([
-            'success' => true,
-            'message' => implode(', ', $message) . '.',
-            'marked' => $markedCount,
-            'deleted' => $deletedCount,
-        ]);
-    }
-
-    public function bulkRestore(Request $request): JsonResponse
-    {
-        $validated = $request->validate([
-            'ids' => 'required|array',
-            'ids.*' => 'required|exists:phonenumbers,id',
-        ]);
-
-        $count = Phonenumber::whereIn('id', $validated['ids'])->withTrashed()->restore();
-
-        return response()->json([
-            'success' => true,
-            'message' => "{$count} numéro(s) restauré(s) avec succès.",
-            'count' => $count,
-        ]);
-    }
-
-    public function bulkUpdate(Request $request): JsonResponse
-    {
-        $validated = $request->validate([
-            'ids' => 'required|array',
-            'ids.*' => 'required|exists:phonenumbers,id',
-            'updates' => 'required|array',
-            'updates.company_id' => 'sometimes|exists:companies,id',
-            'updates.provider_id' => 'sometimes|exists:providers,id',
-            'updates.only_source_id' => 'sometimes|nullable|exists:sources,id',
-            'updates.source_id' => 'sometimes|nullable|exists:sources,id',
-        ]);
-
-        $count = Phonenumber::whereIn('id', $validated['ids'])->update($validated['updates']);
-
-        return response()->json([
-            'success' => true,
-            'message' => "{$count} numéro(s) modifié(s) avec succès.",
-            'count' => $count,
-        ]);
-    }
-
-    public function bulkAssign(Request $request): JsonResponse
-    {
-        $validated = $request->validate([
-            'ids' => 'required|array',
-            'ids.*' => 'required|exists:phonenumbers,id',
-            'source_id' => 'required|exists:sources,id',
-        ]);
-
-        $count = Phonenumber::whereIn('id', $validated['ids'])->update([
-            'source_id' => $validated['source_id'],
-            'assigned_at' => now(),
-            'last_assigned_at' => now(),
-        ]);
-
-        Phonenumber::whereIn('id', $validated['ids'])->increment('total_assignments');
-
-        return response()->json([
-            'success' => true,
-            'message' => "{$count} numéro(s) assigné(s) avec succès.",
-            'count' => $count,
-        ]);
-    }
-
-    public function bulkUpdateSource(Request $request): JsonResponse
-    {
-        $validated = $request->validate([
-            'ids' => 'required|array',
-            'ids.*' => 'required|exists:phonenumbers,id',
-            'source_id' => 'nullable|exists:sources,id',
-        ]);
-
-        $count = Phonenumber::whereIn('id', $validated['ids'])->update([
-            'only_source_id' => $validated['source_id'],
-        ]);
-
-        return response()->json([
-            'success' => true,
-            'message' => "{$count} numéro(s) modifié(s) avec succès.",
-            'count' => $count,
-        ]);
+        return Phonenumber::withTrashed()->whereIn('id', $request->input('ids', []));
     }
 
     public function manualRoute(Request $request): JsonResponse
     {
-        $validated = $request->validate([
-            'ids' => 'required|array',
-            'ids.*' => 'required|exists:phonenumbers,id',
-        ]);
-
-        // Dispatcher les jobs de routing pour tous les numéros
-        foreach ($validated['ids'] as $phonenumberId) {
-            DashboardRoutePhoneNumber::dispatch($phonenumberId);
+        $ids = $this->targets($request)->whereNull('deleted_at')->pluck('id');
+        foreach ($ids as $id) {
+            DashboardRoutePhoneNumber::dispatch($id);
         }
 
-        $count = count($validated['ids']);
+        return response()->json(['count' => $ids->count(), 'ids' => $ids, 'at' => now()->toIso8601String()]);
+    }
 
-        return response()->json([
-            'success' => true,
-            'message' => "{$count} numéro(s) en cours de routing. Le processus se fait en arrière-plan.",
-            'count' => $count,
+    /** Numéro libre : supprimé tout de suite. Numéro affiché : marqué, il part à la fin de son affichage. */
+    public function bulkDelete(Request $request): JsonResponse
+    {
+        $list = $this->targets($request)->whereNull('deleted_at')->get();
+        $marked = 0;
+        $deleted = 0;
+        foreach ($list as $p) {
+            if ($p->assigned_at !== null) {
+                $p->update(['will_be_deleted' => true]);
+                $marked++;
+            } else {
+                $p->delete();
+                $deleted++;
+            }
+        }
+
+        return response()->json(['marked' => $marked, 'deleted' => $deleted]);
+    }
+
+    public function bulkRestore(Request $request): JsonResponse
+    {
+        // Numéros relevés avant la restauration : un filtre recalculé après ne viserait plus les mêmes (« Router ces numéros »)
+        $ids = $this->targets($request)->whereNotNull('deleted_at')->pluck('id');
+        $count = $ids->isEmpty() ? 0 : Phonenumber::onlyTrashed()->whereIn('id', $ids)->restore();
+
+        return response()->json(['count' => $count, 'ids' => $ids]);
+    }
+
+    /** Company, provider, source dédiée d'un ou plusieurs numéros (seuls les champs envoyés changent). */
+    public function bulkUpdate(Request $request): JsonResponse
+    {
+        $v = $request->validate([
+            'updates' => 'required|array',
+            'updates.company_id' => 'sometimes|exists:companies,id',
+            'updates.provider_id' => 'sometimes|exists:providers,id',
+            'updates.only_source_id' => 'sometimes|nullable|exists:sources,id',
         ]);
+        // Numéros relevés avant la modification : un filtre recalculé après ne viserait plus les mêmes (« Router ces numéros »)
+        $ids = $this->targets($request)->pluck('id');
+        $count = $ids->isEmpty() ? 0 : Phonenumber::withTrashed()->whereIn('id', $ids)->update($v['updates']);
+
+        return response()->json(['count' => $count, 'ids' => $ids]);
     }
 
     public function cancelDeletion(Request $request): JsonResponse
     {
-        $validated = $request->validate([
-            'id' => 'required|exists:phonenumbers,id',
-        ]);
+        $request->validate(['id' => 'required|integer']);
+        Phonenumber::findOrFail($request->input('id'))->update(['will_be_deleted' => false]);
 
-        $phonenumber = Phonenumber::find($validated['id']);
-        $phonenumber->update(['will_be_deleted' => false]);
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Suppression annulée.',
-        ]);
+        return response()->json(['ok' => true]);
     }
 
     public function forceDelete(Request $request): JsonResponse
     {
-        $validated = $request->validate([
-            'id' => 'required|exists:phonenumbers,id',
-        ]);
+        $request->validate(['id' => 'required|integer']);
+        $p = Phonenumber::findOrFail($request->input('id'));
+        $p->will_be_deleted = false;
+        $p->save();
+        $p->delete();
 
-        $phonenumber = Phonenumber::find($validated['id']);
-        $phonenumber->will_be_deleted = false;
-        $phonenumber->save();
-        $phonenumber->delete();
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Numéro supprimé.',
-        ]);
+        return response()->json(['ok' => true]);
     }
 
+    /**
+     * Ajout d'une liste de numéros (08… ou +33…, espaces et points acceptés). Avec « check », rien n'est créé :
+     * la réponse dit, ligne par ligne, ce qui serait ajouté, ce qui est déjà dans le parc, ce qui est illisible.
+     */
     public function bulkImport(Request $request): JsonResponse
     {
-        $validated = $request->validate([
-            'numbers' => 'required|array',
-            'numbers.*.phonenumber' => 'required|string',
-            'numbers.*.company_id' => 'required|exists:companies,id',
-            'numbers.*.provider_id' => 'required|exists:providers,id',
-            'numbers.*.only_source_id' => 'nullable|exists:sources,id',
+        $v = $request->validate([
+            'lines' => 'required|array|max:5000',
+            'lines.*' => 'nullable|string|max:100',
+            'check' => 'boolean',
+            'company_id' => 'required_unless:check,true|nullable|exists:companies,id',
+            'provider_id' => 'required_unless:check,true|nullable|exists:providers,id',
+            'only_source_id' => 'nullable|exists:sources,id',
         ]);
-
-        $created = 0;
-        $skipped = 0;
-        $errors = [];
-        $processedNumbers = [];
-        $createdIds = [];
-
-        // Regex pour valider le format E.164 français uniquement
-        $e164Regex = '/^\+33[1-9]\d{8}$/';
-
-        DB::transaction(function () use ($validated, &$created, &$skipped, &$errors, &$processedNumbers, &$createdIds, $e164Regex) {
-            foreach ($validated['numbers'] as $index => $number) {
-                $phonenumber = $number['phonenumber'];
-
-                // Vérifier le format E.164 français
-                if (!preg_match($e164Regex, $phonenumber)) {
-                    $skipped++;
-                    continue; // Ignorer les numéros mal formatés
-                }
-
-                // Vérifier si c'est un doublon dans le lot actuel
-                if (in_array($phonenumber, $processedNumbers)) {
-                    $skipped++;
-                    continue; // Ignorer les doublons dans le lot
-                }
-
-                // Vérifier si le numéro existe déjà en base
-                if (Phonenumber::where('phonenumber', $phonenumber)->exists()) {
-                    $skipped++;
-                    continue; // Ignorer les doublons en base
-                }
-
-                try {
-                    $phonenumberModel = Phonenumber::create($number);
-                    $processedNumbers[] = $phonenumber;
-                    $createdIds[] = $phonenumberModel->id;
-                    $created++;
-                } catch (\Exception $e) {
-                    $errors[] = "Ligne " . ($index + 1) . ": " . $e->getMessage();
-                }
+        $numbers = [];
+        $unreadable = [];
+        $duplicates = [];
+        foreach ($v['lines'] as $line) {
+            $line = trim((string) $line);
+            if ($line === '') {
+                continue;
             }
-        });
+            $n = FrNumber::normalizeFr($line);
+            if ($n && isset($numbers[$n])) {
+                $duplicates[] = $n;
+            }
+            $n ? $numbers[$n] = true : $unreadable[] = $line;
+        }
+        $numbers = array_keys($numbers);
+        // Un numéro présent deux fois (supprimé puis remis dans le parc, N2) : une seule ligne, « déjà dans le parc »
+        // Avec sa company, son provider et sa fiche (le numéro actif, sinon le dernier supprimé) : une erreur d'import se voit (revue O9)
+        $existing = Phonenumber::withTrashed()->with(['company:id,name', 'provider:id,name'])->whereIn('phonenumber', $numbers)
+            ->get(['id', 'phonenumber', 'deleted_at', 'company_id', 'provider_id'])
+            ->groupBy('phonenumber')
+            ->map(function ($g, $n) {
+                $p = $g->firstWhere('deleted_at', null) ?? $g->sortByDesc('deleted_at')->first();
 
-        // Dispatcher les jobs de routing pour tous les numéros créés
-        foreach ($createdIds as $phonenumberId) {
-            DashboardRoutePhoneNumber::dispatch($phonenumberId);
+                return ['number' => $n, 'deleted' => $p->deleted_at !== null, 'id' => $p->id, 'company' => $p->company?->name, 'provider' => $p->provider?->name];
+            })->values();
+        $new = array_values(array_diff($numbers, $existing->pluck('number')->all()));
+
+        if ($request->boolean('check')) {
+            return response()->json(['new' => $new, 'existing' => $existing, 'unreadable' => $unreadable, 'duplicates' => $duplicates]);
+        }
+        $ids = DB::transaction(fn () => collect($new)->map(fn ($n) => Phonenumber::create([
+            'phonenumber' => $n, 'company_id' => $v['company_id'], 'provider_id' => $v['provider_id'], 'only_source_id' => $v['only_source_id'] ?? null,
+        ])->id));
+        foreach ($ids as $id) {
+            DashboardRoutePhoneNumber::dispatch($id);
         }
 
-        return response()->json([
-            'success' => count($errors) === 0,
-            'message' => "{$created} numéro(s) importé(s) avec succès" . ($skipped > 0 ? ", {$skipped} ignoré(s) (doublons ou format invalide)" : "") . ". Le routing est en cours.",
-            'created' => $created,
-            'skipped' => $skipped,
-            'errors' => $errors,
-        ]);
+        return response()->json(['created' => $ids->count(), 'ids' => $ids, 'existing' => $existing->count(), 'unreadable' => count($unreadable)]);
     }
 
-    public function filterOptions(): JsonResponse
+    // ─── Outils ──────────────────────────────────────────────────────────────
+
+    /** Dernier routage de chaque numéro donné (une requête). */
+    private function lastLogs(array $ids): array
     {
-        return response()->json([
-            'companies' => $this->getCompanies(),
-            'providers' => $this->getProviders(),
-            'sources' => $this->getSources(),
-        ]);
+        if (! $ids) {
+            return [];
+        }
+        $maxIds = RoutingLog::whereIn('phonenumber_id', $ids)->groupBy('phonenumber_id')->selectRaw('max(id) as id')->pluck('id');
+
+        return RoutingLog::whereIn('id', $maxIds)->get()->keyBy('phonenumber_id')->all();
     }
 
-    private function getCompanies(): array
+    private function row(Phonenumber $p, ?RoutingLog $last): array
     {
-        return Company::orderBy('name')
-            ->get()
-            ->map(fn($c) => ['value' => (string)$c->id, 'label' => $c->name])
-            ->toArray();
-    }
+        $iso = fn (?\DateTimeInterface $d) => $d?->format(DATE_ATOM);
+        $issue = $p->issue();
+        // Affiché : attribué et fin réelle à venir (assigned_at peut rester rempli après la fin, sans retour sur la ligne libre)
+        $shown = $p->assigned_at !== null && ($p->real_expires_at === null || $p->real_expires_at->isFuture()) && ! $p->trashed();
 
-    private function getProviders(): array
-    {
-        return Provider::orderBy('name')
-            ->get()
-            ->map(fn($p) => ['value' => (string)$p->id, 'label' => $p->name])
-            ->toArray();
-    }
-
-    private function getSources(): array
-    {
-        return Source::orderBy('name')
-            ->get()
-            ->map(fn($s) => ['value' => (string)$s->id, 'label' => $s->name])
-            ->toArray();
-    }
-
-    private function getProvidersCompanies(): array
-    {
-        return DB::table('providers_companies')
-            ->select('id', 'provider_id', 'company_id')
-            ->get()
-            ->map(fn($pc) => [
-                'id' => (int)$pc->id,
-                'provider_id' => (string)$pc->provider_id,
-                'company_id' => (string)$pc->company_id,
-            ])
-            ->toArray();
-    }
-
-    private function getSourcesProvidersCompanies(): array
-    {
-        return DB::table('sources_providers_companies')
-            ->select('source_id', 'providers_companies_id')
-            ->get()
-            ->map(fn($spc) => [
-                'source_id' => (string)$spc->source_id,
-                'providers_companies_id' => (int)$spc->providers_companies_id,
-            ])
-            ->toArray();
+        return [
+            'id' => $p->id,
+            'number' => $p->phonenumber,
+            'company' => $p->company?->name,
+            'provider' => $p->provider?->name,
+            'company_id' => $p->company_id,
+            'provider_id' => $p->provider_id,
+            'dedicated' => $p->onlySource?->name,
+            'dedicated_id' => $p->only_source_id,
+            'source' => $shown ? $p->source?->name : null,
+            'last_source' => $p->source?->name,
+            'assigned_at' => $iso($p->assigned_at),
+            'display_end' => $iso($p->display_expires_at),
+            'real_end' => $iso($p->real_expires_at),
+            'platform' => $p->platformState(),
+            // Cause lisible du message du provider ; « Numéro inconnu chez le provider » : relancer le routage échouerait encore
+            'issue' => $issue ? [...$issue, 'since' => $iso($issue['since']),
+                'cause' => RoutingLogController::cause($issue['message'] ?? null),
+                'unknown' => trim((string) ($issue['message'] ?? '')) === 'Phonenumber does not exist'] : null,
+            'assign_30' => $p->assign_30 ?? null,
+            'total_assignments' => $p->total_assignments,
+            // Compteurs du numéro (CountCallsToPhoneNumbers, voxnode118), affichés tels quels comme sur l'ancienne page (décision du propriétaire, 01/12)
+            'total_calls' => (int) $p->total_calls,
+            'total_duration' => (int) $p->total_duration,
+            'created_at' => $iso($p->created_at),
+            'deleted_at' => $iso($p->deleted_at),
+            'will_be_deleted' => (bool) $p->will_be_deleted && ! $p->trashed(),
+            'sip_registered' => (bool) $p->sip_registered,
+            'last_routed_at' => $iso($p->last_routed_at),
+            'last_log' => $last ? RoutingLogController::item($last) : null,
+        ];
     }
 }

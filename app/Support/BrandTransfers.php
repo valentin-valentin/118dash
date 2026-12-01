@@ -1,0 +1,130 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Call;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Transferts des 30 derniers jours vers des fiches : une seule règle pour le tableau des Marques, la palette et les
+ * candidates des Marques demandées (A6, règle A12 du plan ; A1 et A3 du tour 2 de la page réelle).
+ *   - appels transférés (duration_transfer > 0) **arrivés à la marque** : brand_phonenumber non vide et différent du
+ *     service interne (BACKUP, RIGHT(brand_phonenumber, 9) = BrandPhone::BACKUP_TAIL), tests exclus ; la même base que
+ *     la durée (durations) ;
+ *   - attribués par clé de nom (BrandName::key) : « FNAC » sur l'appel compte pour la fiche « Fnac », « Booking » pour
+ *     « Booking.com » ; les fiches de même clé sont les fiches jumelles ;
+ *   - une fiche seule sous sa clé : tous les transferts de cette clé ;
+ *   - plusieurs fiches de même clé : par clé et numéro normalisé ; si plusieurs ont aussi le même numéro, les transferts
+ *     leur sont communs (shared = nombre de fiches qui se les partagent).
+ * Renvoie [id => ['n', 'last', 'shared']].
+ */
+final class BrandTransfers
+{
+    public const DAYS = 30;
+
+    /** Pour quelques fiches (une page du tableau, les candidates d'un dossier). $brands : [{id, name, phonenumber}]. */
+    public static function forBrands(iterable $brands): array
+    {
+        [$brands, $twins, $names] = self::prepare($brands);
+        if (!$names) {
+            return [];
+        }
+
+        return self::compute($brands, self::query()->whereIn('brand_name', $names)->get(), $twins);
+    }
+
+    /**
+     * Durée des transferts arrivés à la marque, moyenne et médiane en secondes, avec la même attribution aux fiches que
+     * les comptes : [id => ['avg', 'median']] (fiches sans transfert absentes).
+     */
+    public static function durations(iterable $brands): array
+    {
+        [$brands, $twins, $names] = self::prepare($brands);
+        if (!$names) {
+            return [];
+        }
+        $calls = self::arrived()->whereIn('brand_name', $names)->get(['brand_name', 'brand_phonenumber', 'duration_transfer'])
+            ->groupBy(fn ($r) => BrandName::key($r->brand_name));
+        $out = [];
+        foreach ($brands as $b) {
+            $mine = self::mine($b, $calls, $twins);
+            $v = $mine->pluck('duration_transfer')->map(fn ($x) => (int) $x)->sort()->values();
+            $n = $v->count();
+            if ($n) {
+                $out[$b->id] = ['avg' => (int) round($v->avg()), 'median' => (int) round($n % 2 ? $v[intdiv($n, 2)] : ($v[$n / 2 - 1] + $v[$n / 2]) / 2)];
+            }
+        }
+
+        return $out;
+    }
+
+    /** Pour toutes les fiches (palette), gardé 5 min. */
+    public static function all(): array
+    {
+        return Cache::remember('brand-transfers:30:all:v2', 300, function () {
+            $all = self::normalize(DB::table('brands')->get(['id', 'name', 'phonenumber']));
+
+            return self::compute($all, self::query()->get(), $all->groupBy('key'));
+        });
+    }
+
+    /** Fiches demandées, leurs fiches jumelles (même clé de nom, toutes les fiches) et les noms à chercher sur les appels. */
+    private static function prepare(iterable $brands): array
+    {
+        $brands = self::normalize($brands);
+        $keys = $brands->pluck('key')->filter()->unique()->flip();
+        $twins = self::normalize(DB::table('brands')->get(['id', 'name', 'phonenumber']))->filter(fn ($b) => isset($keys[$b->key]))->groupBy('key');
+        $names = $twins->flatten(1)->pluck('name')->concat($brands->pluck('name'))->unique()->values()->all();
+
+        return [$brands, $twins, $names];
+    }
+
+    private static function normalize(iterable $brands): Collection
+    {
+        return collect($brands)->map(fn ($b) => (object) ['id' => (int) $b->id, 'name' => (string) $b->name, 'phonenumber' => $b->phonenumber, 'key' => BrandName::key($b->name)]);
+    }
+
+    /** Transferts arrivés à la marque : jamais ceux renvoyés au service interne (BACKUP). */
+    private static function arrived()
+    {
+        return Call::excludeTests(DB::table('calls'))->where('called_at', '>=', now()->subDays(self::DAYS))->where('duration_transfer', '>', 0)
+            ->whereNotNull('brand_name')->where('brand_phonenumber', '!=', '')->whereRaw("RIGHT(brand_phonenumber, 9) <> '" . BrandPhone::BACKUP_TAIL . "'");
+    }
+
+    private static function query()
+    {
+        return self::arrived()->groupBy('brand_name', 'brand_phonenumber')->selectRaw('brand_name, brand_phonenumber, COUNT(*) AS n, MAX(called_at) AS last');
+    }
+
+    /** Lignes d'appels d'une fiche : celles de sa clé ; avec des fiches jumelles, seulement celles de son numéro. */
+    private static function mine(object $b, $byKey, $twins): Collection
+    {
+        $mine = $byKey[$b->key] ?? collect();
+        if (($twins[$b->key] ?? collect())->count() > 1) {
+            $norm = BrandPhone::normalize($b->phonenumber);
+            $mine = $norm ? $mine->filter(fn ($r) => BrandPhone::normalize($r->brand_phonenumber) === $norm) : collect();
+        }
+
+        return $mine;
+    }
+
+    private static function compute($brands, $rows, $twins): array
+    {
+        $byKey = $rows->groupBy(fn ($r) => BrandName::key($r->brand_name));
+        $out = [];
+        foreach ($brands as $b) {
+            $mine = $b->key === '' ? collect() : self::mine($b, $byKey, $twins);
+            $shared = 1;
+            $same = $twins[$b->key] ?? collect();
+            if ($same->count() > 1 && ($norm = BrandPhone::normalize($b->phonenumber))) {
+                $shared = $same->filter(fn ($t) => BrandPhone::normalize($t->phonenumber) === $norm)->count();
+            }
+            $last = $mine->max('last');
+            $out[(int) $b->id] = ['n' => (int) $mine->sum('n'), 'last' => $last ? \Carbon\Carbon::parse($last, 'UTC')->toIso8601String() : null, 'shared' => max(1, $shared)];
+        }
+
+        return $out;
+    }
+}

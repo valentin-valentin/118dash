@@ -15,6 +15,93 @@ class DashboardController extends Controller
     // « % 30mn » : appels d'au moins 29 min 45 s de durée totale
     private const LONG_CALL = 1785;
 
+    // Le CA et le reverse d'un appel sont calculés à partir de 45 min après lui (voxnode118 V3) : une période qui contient
+    // aujourd'hui s'arrête à maintenant − 45 min, tous les chiffres compris (glossaire, « Comparaisons », comme Centres)
+    private const AMOUNT_DELAY_MINUTES = 45;
+
+    /** Fin des chiffres d'une période en cours (heure de Paris). */
+    private function cutoff(): \Carbon\Carbon
+    {
+        return \Carbon\Carbon::now('Europe/Paris')->subMinutes(self::AMOUNT_DELAY_MINUTES);
+    }
+
+    /** Début du mois demandé (YYYY-MM), à Paris ; le mois en cours sinon. */
+    private function monthStart(Request $request): \Carbon\Carbon
+    {
+        if ($request->filled('month')) {
+            [$year, $month] = explode('-', $request->month);
+
+            return \Carbon\Carbon::createFromDate((int) $year, (int) $month, 1, 'Europe/Paris')->startOfMonth();
+        }
+
+        return \Carbon\Carbon::now('Europe/Paris')->startOfMonth();
+    }
+
+    /**
+     * Bornes UTC d'un mois de Paris et de sa période comparée : le mois précédent au même rang de jour (borné à sa fin) ;
+     * si le mois contient aujourd'hui, les deux s'arrêtent à maintenant − 45 min, au même jour et à la même heure.
+     * Une seule règle pour Jour par jour, Par company, Marques et Qualité.
+     *
+     * @return array{0: array, 1: array, 2: ?\Carbon\Carbon} [mois, mois précédent, coupe (null pour un mois passé)]
+     */
+    private function monthWindows(\Carbon\Carbon $start): array
+    {
+        $cut = $this->cutoff();
+        $end = $start->copy()->endOfMonth();
+        $current = $cut->between($start, $end);
+        $prevStart = $start->copy()->subMonthNoOverflow()->startOfMonth();
+        if ($current) {
+            $prevEnd = $prevStart->copy()->day(min($cut->day, $prevStart->daysInMonth))->setTime($cut->hour, $cut->minute, $cut->second);
+        } else {
+            $prevEnd = $prevStart->copy()->day(min($start->daysInMonth, $prevStart->daysInMonth))->endOfDay();
+        }
+        $curEnd = $current ? $cut : $end->copy()->min(\Carbon\Carbon::now('Europe/Paris'));
+
+        return [
+            [$start->copy()->utc(), $curEnd->copy()->utc()],
+            [$prevStart->copy()->utc(), $prevEnd->copy()->utc()],
+            $current ? $cut : null,
+        ];
+    }
+
+    /**
+     * Filtre Centre : par le nom de l'agent (config/callcenters.php, comme centerLabel), jamais par calls.callcenter_id (périmé).
+     * Valeurs : clés de la config (madagascar, lamia, maroc). Noms exacts d'un centre, puis préfixes ; un préfixe ne prend pas
+     * les noms exacts ni les préfixes plus longs d'un autre centre.
+     */
+    public static function applyCenters($query, array $keys, string $col = 'calls.agent_name')
+    {
+        $conf = collect(config('callcenters'))->reject(fn ($c) => !empty($c['optional']));
+        $query->where(function ($q) use ($conf, $keys, $col) {
+            $q->whereRaw('1 = 0');
+            foreach ($keys as $key) {
+                $c = $conf->get($key);
+                if (!$c) {
+                    continue;
+                }
+                $others = $conf->except($key);
+                $otherAgents = $others->flatMap(fn ($o) => $o['agents'] ?? [])->values()->all();
+                if (!empty($c['agents'])) {
+                    $q->orWhereIn($col, $c['agents']);
+                }
+                foreach ($c['prefixes'] ?? [] as $prefix) {
+                    $longer = $others->flatMap(fn ($o) => $o['prefixes'] ?? [])->filter(fn ($p) => strlen($p) > strlen($prefix) && str_starts_with($p, $prefix))->values()->all();
+                    $q->orWhere(function ($w) use ($col, $prefix, $longer, $otherAgents) {
+                        $w->where($col, 'like', addcslashes($prefix, '%_\\') . '%');
+                        if ($otherAgents) {
+                            $w->whereNotIn($col, $otherAgents);
+                        }
+                        foreach ($longer as $p) {
+                            $w->where($col, 'not like', addcslashes($p, '%_\\') . '%');
+                        }
+                    });
+                }
+            }
+        });
+
+        return $query;
+    }
+
     /**
      * Hero KPIs avec comparaisons multiples (hier + même jour semaine dernière)
      */
@@ -144,14 +231,17 @@ class DashboardController extends Controller
      */
     public function audioQualityReport(Request $request): JsonResponse
     {
-        if ($request->filled('month')) {
-            [$year, $month] = explode('-', $request->month);
-            $start = \Carbon\Carbon::createFromDate($year, $month, 1, 'Europe/Paris')->startOfMonth();
-        } else {
-            $start = now('Europe/Paris')->startOfMonth();
-        }
-        $end = $start->copy()->endOfMonth()->min(now('Europe/Paris'));
+        // Mois de Paris jusqu'à maintenant (la qualité ne dépend pas du calcul des montants : pas de coupe à − 45 min) ;
+        // comparé au mois précédent au même rang de jour et à la même heure (même règle que le Dashboard)
+        $start = $this->monthStart($request);
+        $now = \Carbon\Carbon::now('Europe/Paris');
+        $end = $start->copy()->endOfMonth()->min($now);
         $range = [$start->copy()->utc(), $end->copy()->utc()];
+        $prevStart = $start->copy()->subMonthNoOverflow()->startOfMonth();
+        $prevEnd = $now->between($start, $start->copy()->endOfMonth())
+            ? $prevStart->copy()->day(min($now->day, $prevStart->daysInMonth))->setTime($now->hour, $now->minute, $now->second)
+            : $prevStart->copy()->day(min($start->daysInMonth, $prevStart->daysInMonth))->endOfDay();
+        $prevRange = [$prevStart->copy()->utc(), $prevEnd->copy()->utc()];
 
         // Requête de base : appels du mois avec les filtres de la page
         $base = fn () => $this->filterCalls($request, Call::query())->whereBetween('calls.called_at', $range);
@@ -198,6 +288,18 @@ class DashboardController extends Controller
             ];
         }
 
+        // Mois précédent : score moyen et appels dégradés par plateforme, pour l'écart
+        $prev = $this->filterCalls($request, Call::query())->whereBetween('calls.called_at', $prevRange)
+            ->whereNotNull('calls.audio_quality')
+            ->selectRaw("$platform AS quality_platform, COUNT(*) AS measured, SUM(calls.audio_quality) AS total, SUM(calls.audio_quality < 3.1) AS bad")
+            ->groupByRaw($platform)
+            ->get()
+            ->keyBy('quality_platform');
+        foreach (['voxnode', 'selfhosted'] as $key) {
+            $r = $prev->get($key);
+            $platforms[$key]['prev'] = ['measured' => (int) ($r->measured ?? 0), 'sum' => (float) ($r->total ?? 0), 'bad' => (int) ($r->bad ?? 0)];
+        }
+
         // Derniers appels dégradés, avec leur détail réseau
         $degraded = $base()->where('calls.audio_quality', '<', 3.1)
             ->leftJoin('call_quality', 'call_quality.call_id', '=', 'calls.id')
@@ -223,21 +325,27 @@ class DashboardController extends Controller
 
         // Agents avec le plus d'appels dégradés (rapportés à leurs appels mesurés)
         $agents = $base()->whereNotNull('calls.audio_quality')->whereNotNull('calls.agent_name')
-            ->selectRaw('calls.agent_name AS agent, COUNT(*) AS measured, SUM(calls.audio_quality < 3.1) AS degraded')
+            ->selectRaw('calls.agent_name AS agent, COUNT(*) AS measured, SUM(calls.audio_quality) AS total, SUM(calls.audio_quality < 3.1) AS degraded')
             ->groupBy('calls.agent_name')
             ->havingRaw('degraded > 0')
+            // Ex aequo : la plus forte part de dégradés, puis le nom (sinon l'ordre de la base décide)
             ->orderByDesc('degraded')
+            ->orderByRaw('degraded / measured DESC')
+            ->orderBy('agent')
             ->limit(5)
             ->get()
             ->map(fn ($a) => [
                 'agent' => $a->agent,
                 'center' => $this->centerLabel($a->agent),
                 'measured' => (int) $a->measured,
+                // Score moyen de l'agent sur ses appels mesurés (2 décimales, comme Par plateforme)
+                'mos' => $a->measured ? round($a->total / $a->measured, 2) : null,
                 'degraded' => (int) $a->degraded,
             ]);
 
         return response()->json([
             'month' => $start->format('Y-m'),
+            'prev_month' => $prevStart->format('Y-m'),
             'platforms' => $platforms,
             'degraded_calls' => $degraded,
             'agents' => $agents,
@@ -368,8 +476,8 @@ class DashboardController extends Controller
         if ($request->filled('agent_name')) {
             $query->whereIn('calls.agent_name', $this->parseMultiSelect($request->agent_name));
         }
-        if ($request->filled('callcenter_id')) {
-            $query->whereIn('calls.callcenter_id', array_map('intval', $this->parseMultiSelect($request->callcenter_id)));
+        if ($request->filled('center')) {
+            $this->applyCenters($query, $this->parseMultiSelect($request->center));
         }
         if ($request->filled('carrier')) {
             $query->whereIn('calls.carrier', $this->parseMultiSelect($request->carrier));
@@ -417,6 +525,8 @@ class DashboardController extends Controller
             'long_calls' => $long,
             'long_pct' => $pct,
             'prev_long_pct' => $prevPct,
+            // Nombres d'appels longs : la semaine fait le rapport des sommes (pas des parts arrondies)
+            'prev_long_calls' => $prev ? (int) $prev->long_calls : null,
             'long_pct_diff' => $pct !== null && $prevPct !== null ? round($pct - $prevPct, 1) : null,
         ];
     }
@@ -437,6 +547,7 @@ class DashboardController extends Controller
             'displayed_calls' => $calls,
             'prev_displayed_total' => $prevTotal,
             'prev_displayed_avg' => $prevAvg,
+            'prev_displayed_calls' => $prev && isset($prev->displayed_calls) ? (int) $prev->displayed_calls : null,
             'displayed_total_var' => $prevTotal ? round(($total - $prevTotal) / $prevTotal * 100, 1) : null,
             'displayed_avg_var' => $prevAvg ? round(($avg - $prevAvg) / $prevAvg * 100, 1) : null,
         ];
@@ -492,9 +603,8 @@ class DashboardController extends Controller
                 $query->whereIn('agent_name', $agents);
             }
 
-            if ($request->filled('callcenter_id')) {
-                $callcenters = array_map('intval', $this->parseMultiSelect($request->callcenter_id));
-                $query->whereIn('callcenter_id', $callcenters);
+            if ($request->filled('center')) {
+                $this->applyCenters($query, $this->parseMultiSelect($request->center), 'agent_name');
             }
 
             if ($request->filled('carrier')) {
@@ -603,71 +713,13 @@ class DashboardController extends Controller
      */
     public function brandDistribution(Request $request): JsonResponse
     {
-        // Parse month filter (format: YYYY-MM)
-        if ($request->filled('month')) {
-            [$year, $month] = explode('-', $request->month);
-            $start = \Carbon\Carbon::createFromDate($year, $month, 1)->startOfMonth();
-            $end = \Carbon\Carbon::createFromDate($year, $month, 1)->endOfMonth();
-        } else {
-            $start = now()->startOfMonth();
-            $end = now()->endOfMonth();
-        }
+        // Mêmes appels que Jour par jour : mois de Paris (coupé à maintenant − 45 min s'il est en cours), mêmes filtres,
+        // « Appels de 10 s et plus » compris
+        [[$start, $end]] = $this->monthWindows($this->monthStart($request));
+        $query = $this->filterCalls($request, Call::query());
 
-        $query = Call::query();
-
-        // Appliquer les mêmes filtres
-        if ($request->filled('brand_name')) {
-            $brands = $this->parseMultiSelect($request->brand_name);
-            $query->whereIn('brand_name', $brands);
-        }
-
-        if ($request->filled('agent_name')) {
-            $agents = $this->parseMultiSelect($request->agent_name);
-            $query->whereIn('agent_name', $agents);
-        }
-
-        if ($request->filled('callcenter_id')) {
-            $callcenters = array_map('intval', $this->parseMultiSelect($request->callcenter_id));
-            $query->whereIn('callcenter_id', $callcenters);
-        }
-
-        if ($request->filled('carrier')) {
-            $carriers = $this->parseMultiSelect($request->carrier);
-            $query->whereIn('carrier', $carriers);
-        }
-        // Plateforme : selfhosted = notre serveur ; NULL ou voxnode = Voxnode
-        if ($request->filled('platform')) {
-            $request->platform === 'selfhosted'
-                ? $query->where('platform', 'selfhosted')
-                : $query->where(fn ($q) => $q->whereNull('platform')->orWhere('platform', '!=', 'selfhosted'));
-        }
-
-        if ($request->filled('provider_id')) {
-            $providers = array_map('intval', $this->parseMultiSelect($request->provider_id));
-            $query->whereHas('phonenumber', function ($q) use ($providers) {
-                $q->withTrashed()->whereIn('provider_id', $providers);
-            });
-        }
-
-        if ($request->filled('company_id')) {
-            $companies = array_map('intval', $this->parseMultiSelect($request->company_id));
-            $query->whereHas('phonenumber', function ($q) use ($companies) {
-                $q->withTrashed()->whereIn('company_id', $companies);
-            });
-        }
-
-        if ($request->filled('source_id')) {
-            $sources = array_map('intval', $this->parseMultiSelect($request->source_id));
-            $query->where(function ($q) use ($sources) {
-                $q->whereIn('source_id', $sources)
-                  ->orWhere(function ($sq) use ($sources) {
-                      $sq->whereNull('source_id')
-                         ->whereHas('phonenumber', function ($psq) use ($sources) {
-                             $psq->withTrashed()->whereIn('source_id', $sources);
-                         });
-                  });
-            });
-        }
+        // Tous les appels de la période (avec ou sans marque) : base de la part des appels et du texte vide
+        $callsTotal = (clone $query)->whereBetween('called_at', [$start, $end])->count();
 
         // Compter toutes les marques avec au moins un appel (pour le compteur)
         $totalBrandsCount = (clone $query)->whereBetween('called_at', [$start, $end])
@@ -712,6 +764,7 @@ class DashboardController extends Controller
         return response()->json([
             'brands' => $brands,
             'total_count' => $totalBrandsCount,
+            'calls_total' => $callsTotal,
         ]);
     }
 
@@ -720,20 +773,10 @@ class DashboardController extends Controller
      */
     public function dailyBreakdown(Request $request): JsonResponse
     {
-        // Parse month filter (format: YYYY-MM)
-        // Interpréter les dates en timezone Europe/Paris
-        if ($request->filled('month')) {
-            [$year, $month] = explode('-', $request->month);
-            $start = \Carbon\Carbon::createFromDate($year, $month, 1, 'Europe/Paris')->startOfMonth();
-            $end = \Carbon\Carbon::createFromDate($year, $month, 1, 'Europe/Paris')->endOfMonth();
-            $previousMonthStart = \Carbon\Carbon::createFromDate($year, $month, 1, 'Europe/Paris')->subMonth()->startOfMonth();
-            $previousMonthEnd = \Carbon\Carbon::createFromDate($year, $month, 1, 'Europe/Paris')->subMonth()->endOfMonth();
-        } else {
-            $start = now('Europe/Paris')->startOfMonth();
-            $end = now('Europe/Paris')->endOfMonth();
-            $previousMonthStart = now('Europe/Paris')->subMonth()->startOfMonth();
-            $previousMonthEnd = now('Europe/Paris')->subMonth()->endOfMonth();
-        }
+        // Mois de Paris ; mois en cours : aujourd'hui et le mois s'arrêtent à maintenant − 45 min (glossaire, « Comparaisons »)
+        $start = $this->monthStart($request);
+        $end = $start->copy()->endOfMonth();
+        [, $prevWindow, $cut] = $this->monthWindows($start);
 
         // Créer une closure pour appliquer les filtres (réutilisable)
         $applyFilters = function($query) use ($request) {
@@ -747,9 +790,8 @@ class DashboardController extends Controller
                 $query->whereIn('agent_name', $agents);
             }
 
-            if ($request->filled('callcenter_id')) {
-                $callcenters = array_map('intval', $this->parseMultiSelect($request->callcenter_id));
-                $query->whereIn('callcenter_id', $callcenters);
+            if ($request->filled('center')) {
+                $this->applyCenters($query, $this->parseMultiSelect($request->center), 'agent_name');
             }
 
             if ($request->filled('carrier')) {
@@ -799,7 +841,7 @@ class DashboardController extends Controller
         };
 
         $today = \Carbon\Carbon::now('Europe/Paris');
-        $now = \Carbon\Carbon::now('Europe/Paris');
+        $now = $this->cutoff();
 
         // Générer les jours du mois jusqu'à aujourd'hui (pas au-delà)
         $lastDay = $today->lt($end) ? $today : $end;
@@ -822,7 +864,7 @@ class DashboardController extends Controller
             $dayQuery = Call::query();
             $applyFilters($dayQuery);
 
-            // Si c'est aujourd'hui, limiter à maintenant
+            // Si c'est aujourd'hui, limiter à maintenant − 45 min (rien si la coupe tombe la veille)
             if ($date->isSameDay($today)) {
                 $dayStart = $date->copy()->startOfDay()->utc();
                 $dayEnd = $now->copy()->utc();
@@ -882,16 +924,17 @@ class DashboardController extends Controller
             $prevQuery = Call::query();
             $applyFilters($prevQuery);
 
-            // Si c'est aujourd'hui, comparer jusqu'à la même heure (convertir en UTC)
-            if ($currentDate->isToday()) {
+            // Si c'est aujourd'hui, comparer jusqu'à la même heure (maintenant − 45 min, 7 jours avant) ; bornes en UTC
+            if ($currentDate->isSameDay($today)) {
                 $prevQuery->whereBetween('called_at', [
                     $previousWeekDate->copy()->startOfDay()->utc(),
-                    $previousWeekDate->copy()->setTime($now->hour, $now->minute, $now->second)                ]);
+                    $now->copy()->subDays(7)->utc(),
+                ]);
             } else {
-                // Jour complet (convertir en UTC)
                 $prevQuery->whereBetween('called_at', [
                     $previousWeekDate->copy()->startOfDay()->utc(),
-                    $previousWeekDate->copy()->endOfDay()                ]);
+                    $previousWeekDate->copy()->endOfDay()->utc(),
+                ]);
             }
 
             $prevData = $prevQuery->selectRaw('
@@ -1002,16 +1045,11 @@ class DashboardController extends Controller
         // Moyenne de tous les appels du mois (comme le mois précédent), pas la moyenne des moyennes de chaque jour
         $avgDuration = $totalCalls > 0 ? round($totalDuration / $totalCalls) : 0;
 
-        // Calculer les totaux du mois précédent à la même période (jusqu'au même jour du mois)
-        $previousMonthStart = $start->copy()->subMonth();
-        $dayOfMonth = $today->day;
-        $daysInPreviousMonth = $previousMonthStart->copy()->endOfMonth()->day;
-        $previousMonthEnd = $previousMonthStart->copy()->addDays(min($dayOfMonth, $daysInPreviousMonth) - 1)->endOfDay();
-
+        // Mois précédent au même rang de jour (à la même heure si le mois est en cours), bornes en UTC (monthWindows)
         $prevMonthQuery = Call::query();
         $applyFilters($prevMonthQuery);
 
-        $prevMonthData = $prevMonthQuery->whereBetween('called_at', [$previousMonthStart, $previousMonthEnd])
+        $prevMonthData = $prevMonthQuery->whereBetween('called_at', $prevWindow)
             ->selectRaw('
                 COUNT(*) as calls,
                 COALESCE(SUM(payout), 0) as ca,
@@ -1079,6 +1117,8 @@ class DashboardController extends Controller
         return response()->json([
             'items' => $daily,
             'totals' => $totals,
+            // Mois en cours : chiffres jusqu'à cette heure de Paris (« HH:MM »)
+            'cutoff' => $cut?->format('H:i'),
         ]);
     }
 
@@ -1100,98 +1140,18 @@ class DashboardController extends Controller
      */
     public function companyBreakdown(Request $request): JsonResponse
     {
-        // Parse month filter (format: YYYY-MM) — timezone Europe/Paris
-        if ($request->filled('month')) {
-            [$year, $month] = explode('-', $request->month);
-            $start = \Carbon\Carbon::createFromDate($year, $month, 1, 'Europe/Paris')->startOfMonth();
-            $end = \Carbon\Carbon::createFromDate($year, $month, 1, 'Europe/Paris')->endOfMonth();
-        } else {
-            $start = now('Europe/Paris')->startOfMonth();
-            $end = now('Europe/Paris')->endOfMonth();
-        }
+        // Même fenêtre que Jour par jour (monthWindows) et mêmes filtres (filterCalls)
+        [$curWindow, $prevWindow] = $this->monthWindows($this->monthStart($request));
 
-        $today = \Carbon\Carbon::now('Europe/Paris');
-        $now = \Carbon\Carbon::now('Europe/Paris');
-
-        // Si le mois sélectionné est le mois en cours, on s'arrête à maintenant
-        $currentEnd = ($today->between($start, $end)) ? $now : $end;
-
-        // Mois précédent, même fenêtre (jusqu'au même jour si on est dans le mois en cours)
-        $previousMonthStart = $start->copy()->subMonth();
-        $dayOfMonth = $today->day;
-        $daysInPreviousMonth = $previousMonthStart->copy()->endOfMonth()->day;
-        $previousMonthEnd = $previousMonthStart->copy()->addDays(min($dayOfMonth, $daysInPreviousMonth) - 1)->endOfDay();
-
-        // Filtres adaptés à la version "jointe" (colonnes qualifiées)
-        $applyFilters = function ($query) use ($request) {
-            if ($request->filled('brand_name')) {
-                $brands = $this->parseMultiSelect($request->brand_name);
-                $query->whereIn('calls.brand_name', $brands);
-            }
-
-            if ($request->filled('agent_name')) {
-                $agents = $this->parseMultiSelect($request->agent_name);
-                $query->whereIn('calls.agent_name', $agents);
-            }
-
-            if ($request->filled('callcenter_id')) {
-                $callcenters = array_map('intval', $this->parseMultiSelect($request->callcenter_id));
-                $query->whereIn('calls.callcenter_id', $callcenters);
-            }
-
-            if ($request->filled('carrier')) {
-                $carriers = $this->parseMultiSelect($request->carrier);
-                $query->whereIn('calls.carrier', $carriers);
-            }
-            // Plateforme : selfhosted = notre serveur ; NULL ou voxnode = Voxnode
-            if ($request->filled('platform')) {
-                $request->platform === 'selfhosted'
-                    ? $query->where('calls.platform', 'selfhosted')
-                    : $query->where(fn ($q) => $q->whereNull('calls.platform')->orWhere('calls.platform', '!=', 'selfhosted'));
-            }
-
-            if ($request->filled('provider_id')) {
-                $providers = array_map('intval', $this->parseMultiSelect($request->provider_id));
-                $query->whereIn('phonenumbers.provider_id', $providers);
-            }
-
-            if ($request->filled('company_id')) {
-                $companies = array_map('intval', $this->parseMultiSelect($request->company_id));
-                $query->whereIn('phonenumbers.company_id', $companies);
-            }
-
-            if ($request->filled('source_id')) {
-                $sources = array_map('intval', $this->parseMultiSelect($request->source_id));
-                $query->where(function ($q) use ($sources) {
-                    $q->whereIn('calls.source_id', $sources)
-                      ->orWhere(function ($sq) use ($sources) {
-                          $sq->whereNull('calls.source_id')
-                             ->whereIn('phonenumbers.source_id', $sources);
-                      });
-                });
-            }
-
-            if ($request->filled('min_duration') && $request->min_duration == 'true') {
-                $query->where('calls.total_duration', '>=', 10);
-            }
-
-            return $query;
-        };
-
-        // Agrégation par company sur une période donnée
-        $aggregate = function ($from, $to) use ($applyFilters) {
-            $query = Call::query()
-                ->from('calls')
-                ->leftJoin('phonenumbers', 'phonenumbers.phonenumber', '=', 'calls.called')
-                ->leftJoin('companies', 'companies.id', '=', 'phonenumbers.company_id');
-
-            $applyFilters($query);
-
-            return $query
-                ->whereBetween('calls.called_at', [$from, $to])
-                ->whereNotNull('phonenumbers.company_id')
+        // Agrégation par company sur une période : la company de l'appel (calls.company_id), jamais une jointure sur le numéro
+        // appelé (un numéro présent deux fois dans phonenumbers, dont un supprimé, comptait ses appels deux fois)
+        $aggregate = function (array $window) use ($request) {
+            return $this->filterCalls($request, Call::query())
+                ->leftJoin('companies', 'companies.id', '=', 'calls.company_id')
+                ->whereBetween('calls.called_at', $window)
+                ->whereNotNull('calls.company_id')
                 ->selectRaw('
-                    phonenumbers.company_id as company_id,
+                    calls.company_id as company_id,
                     companies.name as company_name,
                     companies.color as company_color,
                     COUNT(*) as calls,
@@ -1201,13 +1161,13 @@ class DashboardController extends Controller
                     COALESCE(SUM(calls.total_duration), 0) as total_duration,
                     COALESCE(AVG(calls.total_duration), 0) as avg_duration
                 ')
-                ->groupBy('phonenumbers.company_id', 'companies.name', 'companies.color')
+                ->groupBy('calls.company_id', 'companies.name', 'companies.color')
                 ->get()
                 ->keyBy('company_id');
         };
 
-        $currentByCompany = $aggregate($start, $currentEnd);
-        $previousByCompany = $aggregate($previousMonthStart, $previousMonthEnd);
+        $currentByCompany = $aggregate($curWindow);
+        $previousByCompany = $aggregate($prevWindow);
 
         // Union des company_id présents dans l'une ou l'autre période
         $companyIds = $currentByCompany->keys()->merge($previousByCompany->keys())->unique();
@@ -1339,9 +1299,8 @@ class DashboardController extends Controller
                 $query->whereIn('agent_name', $agents);
             }
 
-            if ($request->filled('callcenter_id')) {
-                $callcenters = array_map('intval', $this->parseMultiSelect($request->callcenter_id));
-                $query->whereIn('callcenter_id', $callcenters);
+            if ($request->filled('center')) {
+                $this->applyCenters($query, $this->parseMultiSelect($request->center), 'agent_name');
             }
 
             if ($request->filled('carrier')) {
@@ -1390,6 +1349,10 @@ class DashboardController extends Controller
             return $query;
         };
 
+        // Aujourd'hui : chaque heure et la journée s'arrêtent à maintenant − 45 min, J-7 au même moment (glossaire, « Comparaisons »)
+        $cut = $currentDate->isSameDay(\Carbon\Carbon::now('Europe/Paris')) ? $this->cutoff() : null;
+        $clip = fn (\Carbon\Carbon $end, int $daysBack = 0) => $cut ? $end->copy()->min($cut->copy()->subDays($daysBack)->utc()) : $end;
+
         // Générer les heures de 8h à 21h (heures d'ouverture)
         $hours = range(8, 21);
         $hourlyData = [];
@@ -1398,7 +1361,7 @@ class DashboardController extends Controller
             // Période actuelle (heure spécifique du jour sélectionné)
             // Créer les dates en Europe/Paris puis convertir en UTC pour la requête
             $hourStart = $currentDate->copy()->setTime($hour, 0, 0)->utc();
-            $hourEnd = $currentDate->copy()->setTime($hour, 59, 59)->utc();
+            $hourEnd = $clip($currentDate->copy()->setTime($hour, 59, 59)->utc());
 
             $currentQuery = Call::query();
             $applyFilters($currentQuery);
@@ -1415,7 +1378,7 @@ class DashboardController extends Controller
 
             // Même heure, 7 jours avant (convertir en UTC)
             $prevHourStart = $previousWeekDate->copy()->setTime($hour, 0, 0)->utc();
-            $prevHourEnd = $previousWeekDate->copy()->setTime($hour, 59, 59)->utc();
+            $prevHourEnd = $clip($previousWeekDate->copy()->setTime($hour, 59, 59)->utc(), 7);
 
             $prevQuery = Call::query();
             $applyFilters($prevQuery);
@@ -1478,7 +1441,7 @@ class DashboardController extends Controller
         // Calculer les totaux de la journée (0h-23h59) en interrogeant directement la base
         // Convertir en UTC pour la requête
         $dayStart = $currentDate->copy()->startOfDay()->utc();
-        $dayEnd = $currentDate->copy()->endOfDay()->utc();
+        $dayEnd = $clip($currentDate->copy()->endOfDay()->utc());
 
         $totalQuery = Call::query();
         $applyFilters($totalQuery);
@@ -1502,7 +1465,7 @@ class DashboardController extends Controller
 
         // Totaux semaine précédente (0h-23h59) - convertir en UTC
         $prevDayStart = $previousWeekDate->copy()->startOfDay()->utc();
-        $prevDayEnd = $previousWeekDate->copy()->endOfDay()->utc();
+        $prevDayEnd = $clip($previousWeekDate->copy()->endOfDay()->utc(), 7);
 
         $prevTotalQuery = Call::query();
         $applyFilters($prevTotalQuery);
@@ -1545,6 +1508,8 @@ class DashboardController extends Controller
             'comparison_date' => $previousWeekDate->format('Y-m-d'),
             'comparison_label' => $prevDayName . ' ' . $previousWeekDate->format('d/m/Y'),
             'current_hour' => $currentHour,
+            // Aujourd'hui : chiffres jusqu'à cette heure de Paris
+            'cutoff' => $cut?->format('H:i'),
             'items' => $hourlyData,
             'totals' => [
                 'calls' => $totalCalls,
@@ -1574,8 +1539,11 @@ class DashboardController extends Controller
      */
     public function filterOptions(): JsonResponse
     {
-        return response()->json(\Cache::remember('dashboard_filter_options', 3600, function () {
+        return response()->json(\Cache::remember('dashboard_filter_options_v2', 3600, function () {
             return [
+                // Centres d'après le nom de l'agent (config/callcenters.php), comme les centres affichés sur les pages
+                'centers' => collect(config('callcenters'))->reject(fn ($c) => !empty($c['optional']))
+                    ->map(fn ($c, $key) => ['value' => $key, 'label' => $c['label']])->values()->toArray(),
                 'brands' => Call::select('brand_name')
                     ->distinct()
                     ->whereNotNull('brand_name')

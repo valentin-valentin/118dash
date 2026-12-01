@@ -1,560 +1,235 @@
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { Head, Link, useForm } from '@inertiajs/vue3'
+import { ChevronLeft, Plus } from 'lucide-vue-next'
 import AppLayout from '@/layouts/AppLayout.vue'
-import PageHeader from '@/components/PageHeader.vue'
-import ColorPicker from '@/components/ColorPicker.vue'
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Button } from '@/components/ui/button'
-import { Switch } from '@/components/ui/switch'
-import { ArrowLeft, Plus, Trash2, AlertCircle } from 'lucide-vue-next'
+import ColorSwatches from '@/components/kit/ColorSwatches.vue'
+import FormRow from '@/components/kit/FormRow.vue'
+import SelectField from '@/components/kit/SelectField.vue'
+import TextField from '@/components/kit/TextField.vue'
+import Toggle from '@/components/kit/Toggle.vue'
+import { TELON_TIP, minutes, nf, partnerBase, sharedWith } from '@/lib/sources'
+import { declareStates, until } from '@/lib/sourcesStates'
 
+/**
+ * Création et modification d'une source : identité, reverse, durées et options de l'API d'attribution, répartition des
+ * numéros par Provider · Company (poids). Tous les champs de l'ancien formulaire, avec les mots du métier (plan Sources §6).
+ * La limite de numéros simultanés reste visible même si l'identifiant du visiteur n'est pas exigé (la valeur existe en base),
+ * grisée et dite sans effet (réponse S8). Colonne « Tarif CA » (€/h) : notre chiffre d'affaires, pas un reverse (réponse S10).
+ */
 const props = defineProps({
-    source: {
-        type: Object,
-        default: null,
-    },
-    availableProviderCompanies: {
-        type: Array,
-        required: true,
-    },
-    defaultDisplayDuration: {
-        type: Number,
-        required: true,
-    },
-    defaultRealDuration: {
-        type: Number,
-        required: true,
-    },
+    source: { type: Object, default: null },
+    pcs: { type: Array, required: true },
+    defaults: { type: Object, required: true },
+    names: { type: Array, default: () => [] },
 })
-
-const isEdit = computed(() => !!props.source)
-
-// Préparer les associations existantes
-const initialAssociations = props.source?.source_provider_companies?.map(spc => ({
-    providers_companies_id: spc.providers_companies_id,
-    weight: spc.weight,
-    payout: spc.payout || '',
-})) || []
-
-const enableMaxConcurrent = ref(!!props.source?.max_concurrent_numbers)
-
+const editing = computed(() => !!props.source)
+const s = props.source ?? {}
+const dec = (v) => (v == null || v === '' ? '' : String(v).replace('.', ','))
 const form = useForm({
-    name: props.source?.name || '',
-    api_key: props.source?.api_key || '',
-    fingerprint: props.source?.fingerprint ?? false,
-    only_dedicated_phonenumber: props.source?.only_dedicated_phonenumber ?? false,
-    color: props.source?.color || 'cyan',
-    max_concurrent_numbers: props.source?.max_concurrent_numbers || null,
-    payout_call: props.source?.payout_call || '',
-    payout_minute: props.source?.payout_minute || '',
-    display_duration_minutes: props.source?.display_duration_minutes || '',
-    real_duration_minutes: props.source?.real_duration_minutes || '',
-    associations: initialAssociations.length > 0 ? initialAssociations : [],
+    name: s.name ?? '',
+    api_key: s.api_key ?? '',
+    color: s.color ?? 'cyan',
+    payout_call: dec(s.payout_call),
+    payout_minute: dec(s.payout_minute),
+    display_duration_minutes: s.display_duration_minutes ?? '',
+    real_duration_minutes: s.real_duration_minutes ?? '',
+    fingerprint: !!s.fingerprint,
+    max_concurrent_numbers: s.max_concurrent_numbers ?? '',
+    only_dedicated_phonenumber: !!s.only_dedicated_phonenumber,
+    associations: (s.associations ?? []).map((a) => ({ providers_companies_id: a.providers_companies_id, weight: String(a.weight), payout: dec(a.payout) })),
 })
 
-// Raccourcis de durée (en minutes)
-const durationShortcuts = [
-    { label: '2h', value: 120 },
-    { label: '4h', value: 240 },
-    { label: '8h', value: 480 },
-    { label: '12h', value: 720 },
-    { label: '24h', value: 1440 },
-    { label: '6j', value: 8640 },
-]
-
-function setDuration(field, minutes) {
-    form[field] = minutes
+const SHORTCUTS = [120, 240, 480, 720, 1440, 8640]
+// Valeur illisible (« 3,5x ») : envoyée telle quelle, le serveur la refuse avec son message (sinon NaN partait en null et
+// effaçait le réglage sans rien dire)
+const num = (v) => {
+    if (v === '' || v == null) return null
+    const n = Number(String(v).trim().replace(',', '.'))
+    return Number.isNaN(n) ? String(v) : n
 }
-
-// Formater les minutes en format lisible pour les placeholders
-function formatDurationForPlaceholder(minutes) {
-    if (!minutes) return ''
-
-    const days = Math.floor(minutes / 1440)
-    const hours = Math.floor((minutes % 1440) / 60)
-    const mins = minutes % 60
-
-    const parts = []
-    if (days > 0) parts.push(`${days}j`)
-    if (hours > 0) parts.push(`${hours}h`)
-    if (mins > 0 && days === 0) parts.push(`${mins}m`)
-
-    return parts.length > 0 ? parts.join(' ') : ''
-}
-
-const displayDurationPlaceholder = computed(() =>
-    `Défaut: ${formatDurationForPlaceholder(props.defaultDisplayDuration)} (${props.defaultDisplayDuration} min)`
-)
-
-const realDurationPlaceholder = computed(() =>
-    `Défaut: ${formatDurationForPlaceholder(props.defaultRealDuration)} (${props.defaultRealDuration} min)`
-)
-
-// Calculer le total des weights
-const totalWeight = computed(() => {
-    return form.associations.reduce((sum, assoc) => sum + (parseInt(assoc.weight) || 0), 0)
+const pcById = computed(() => Object.fromEntries(props.pcs.map((p) => [p.id, p])))
+const totalWeight = computed(() => form.associations.reduce((a, x) => a + (Number(x.weight) > 0 ? Number(x.weight) : 0), 0))
+const pcOptions = (i) => props.pcs.map((p) => ({ value: p.id, label: p.label, disabled: form.associations.some((a, j) => j !== i && a.providers_companies_id === p.id) }))
+const err = (k) => form.errors[k] ?? ''
+// « avec … » des libres (infobulle, revue N5 de la finition 2) ; sans objet pour les numéros dédiés à la source
+// Libres du Provider · Company choisi ; 0 en gris comme partout (TelOn : 0, revue O2 du tour 3)
+const freeOf = (a) => (a.providers_companies_id ? (form.only_dedicated_phonenumber ? pcById.value[a.providers_companies_id]?.free_dedicated : pcById.value[a.providers_companies_id]?.free) ?? null : null)
+const shared = (a) => (a.providers_companies_id && !form.only_dedicated_phonenumber && pcById.value[a.providers_companies_id]?.free ? sharedWith(pcById.value[a.providers_companies_id]?.shared) : '')
+const partnerOf = computed(() => {
+    const b = partnerBase(form.name)
+    if (!b) return ''
+    const mates = props.names.filter((n) => n !== s.name && n !== form.name.trim() && partnerBase(n) === b)
+    return mates.length ? `Regroupée avec ${mates.join(', ')} (même nom sans chiffre final).` : ''
 })
 
-// Calculer le pourcentage pour chaque association
-function getPercentage(weight) {
-    if (totalWeight.value === 0) return 0
-    return ((parseInt(weight) || 0) / totalWeight.value * 100).toFixed(1)
+function add() {
+    form.associations.push({ providers_companies_id: null, weight: '1', payout: '' })
 }
-
-// Obtenir le label d'un provider-company
-function getProviderCompanyLabel(id) {
-    const pc = props.availableProviderCompanies.find(pc => pc.id === id)
-    return pc ? pc.label : 'Sélectionnez...'
-}
-
-// Obtenir la couleur pour la barre de progression
-function getColor(index) {
-    const colors = [
-        'bg-blue-500',
-        'bg-green-500',
-        'bg-yellow-500',
-        'bg-purple-500',
-        'bg-pink-500',
-        'bg-indigo-500',
-        'bg-red-500',
-        'bg-orange-500',
-    ]
-    return colors[index % colors.length]
-}
-
-// Vérifier si un provider-company est déjà sélectionné (sauf pour l'index courant)
-function isProviderCompanySelected(pcId, currentIndex) {
-    return form.associations.some((assoc, index) =>
-        index !== currentIndex && assoc.providers_companies_id === pcId
-    )
-}
-
-function addAssociation() {
-    form.associations.push({
-        providers_companies_id: null,
-        weight: 1,
-        payout: '',
-    })
-}
-
-function removeAssociation(index) {
-    form.associations.splice(index, 1)
-}
-
-// Quand enableMaxConcurrent est décoché, mettre max_concurrent_numbers à null
-watch(enableMaxConcurrent, (newValue) => {
-    if (!newValue) {
-        form.max_concurrent_numbers = null
-    } else if (form.max_concurrent_numbers === null) {
-        form.max_concurrent_numbers = 1
-    }
-})
-
 function submit() {
-    // S'assurer que max_concurrent_numbers est null si désactivé
-    if (!enableMaxConcurrent.value) {
-        form.max_concurrent_numbers = null
-    } else if (form.max_concurrent_numbers) {
-        form.max_concurrent_numbers = parseInt(form.max_concurrent_numbers, 10)
-    }
-
-    // Convertir payout_call : soit null si vide, soit float si rempli
-    if (!form.payout_call || form.payout_call === '') {
-        form.payout_call = null
-    } else {
-        form.payout_call = parseFloat(form.payout_call)
-    }
-
-    // Convertir payout_minute : soit null si vide, soit float si rempli
-    if (!form.payout_minute || form.payout_minute === '') {
-        form.payout_minute = null
-    } else {
-        form.payout_minute = parseFloat(form.payout_minute)
-    }
-
-    // Convertir les durées : soit null si vide, soit integer si rempli
-    if (!form.display_duration_minutes || form.display_duration_minutes === '' || form.display_duration_minutes === 0) {
-        form.display_duration_minutes = null
-    } else {
-        form.display_duration_minutes = parseInt(form.display_duration_minutes, 10)
-    }
-
-    if (!form.real_duration_minutes || form.real_duration_minutes === '' || form.real_duration_minutes === 0) {
-        form.real_duration_minutes = null
-    } else {
-        form.real_duration_minutes = parseInt(form.real_duration_minutes, 10)
-    }
-
-    if (isEdit.value) {
-        form.put(`/sources/${props.source.id}`)
-    } else {
-        form.post('/sources')
-    }
+    form.transform((d) => ({
+        ...d,
+        payout_call: num(d.payout_call),
+        payout_minute: num(d.payout_minute),
+        display_duration_minutes: num(d.display_duration_minutes),
+        real_duration_minutes: num(d.real_duration_minutes),
+        max_concurrent_numbers: num(d.max_concurrent_numbers),
+        associations: d.associations.map((a) => ({ providers_companies_id: a.providers_companies_id, weight: num(a.weight), payout: num(a.payout) })),
+    }))
+    if (editing.value) form.put(`/sources/${s.id}`, { preserveScroll: true })
+    else form.post('/sources', { preserveScroll: true })
 }
+const firstError = computed(() => Object.values(form.errors)[0] ?? '')
+// Le pied collant ne cache pas le champ qui prend le focus (Tab) ni un bloc amené à l'écran : marge de défilement en bas de la
+// hauteur du pied (revue N11, finition 2)
+onMounted(() => (document.documentElement.style.scrollPaddingBottom = '72px'))
+onBeforeUnmount(() => (document.documentElement.style.scrollPaddingBottom = ''))
+
+// ─── États déclarés (captures et contrôles, développement seulement : lib/sourcesStates.js) ──────────────────
+// « erreurs » : envoi réel d'un formulaire sans nom et avec une ligne sans Provider · Company ; la validation du serveur le
+// refuse avant tout enregistrement, ses messages s'affichent sous les champs et dans le pied.
+declareStates({
+    erreurs: async () => {
+        form.name = ''
+        add()
+        // Les erreurs passent par la session : des captures parallèles du même utilisateur peuvent les prendre ; on renvoie
+        for (let i = 0; i < 4 && !Object.keys(form.errors).length; i++) {
+            submit()
+            await until(() => !form.processing)
+            await new Promise((r) => setTimeout(r, 200))
+        }
+        await until(() => Object.keys(form.errors).length, 2000)
+    },
+    enregistrement: () => { form.processing = true },
+    'ligne-ajoutee': () => add(),
+    visiteur: () => { form.fingerprint = !form.fingerprint },
+    'dedies-seuls': () => { form.only_dedicated_phonenumber = !form.only_dedicated_phonenumber },
+    raccourci: () => { form.display_duration_minutes = '240' },
+})
 </script>
 
 <template>
-    <Head :title="isEdit ? 'Modifier Source' : 'Nouvelle Source'" />
+    <Head :title="editing ? `Modifier ${s.name}` : 'Nouvelle source'" />
+    <AppLayout>
+        <div class="ui-page">
+            <div class="ui-head">
+                <div class="ttl">
+                    <Link :href="editing ? `/sources/${s.id}` : '/sources'" class="ui-more"><ChevronLeft :size="14" :stroke-width="2" />{{ editing ? s.name : 'Sources' }}</Link>
+                    <h1 class="ui-h1">{{ editing ? `Modifier ${s.name}` : 'Nouvelle source' }}</h1>
+                </div>
+            </div>
 
-    <AppLayout width="form">
-        <div class="space-y-6 p-6">
-            <!-- En-tête -->
-            <PageHeader
-                :breadcrumbs="[
-                    { title: 'Dashboard', href: '/' },
-                    { title: 'Sources', href: '/sources' },
-                    { title: isEdit ? `Modifier ${source.name}` : 'Nouvelle' }
-                ]"
-            >
-                <template #actions>
-                    <Button variant="outline" size="sm" as-child>
-                        <Link href="/sources">
-                            <ArrowLeft class="mr-2 h-4 w-4" />
-                            Retour
-                        </Link>
-                    </Button>
-                </template>
-            </PageHeader>
+            <form class="frm" novalidate @submit.prevent="submit">
+                <section class="ui-block">
+                    <div class="ui-sec"><h2 class="ui-h2">Source</h2></div>
+                    <div class="ui-card pad rows">
+                        <FormRow label="Nom" :error="err('name')" :hint="partnerOf">
+                            <TextField v-model="form.name" label="Nom" width="320px" :invalid="!!err('name')" />
+                        </FormRow>
+                        <FormRow label="Clé API" :error="err('api_key')" hint="Donnée au partenaire avec la documentation ; unique.">
+                            <TextField v-model="form.api_key" label="Clé API" mono width="320px" :invalid="!!err('api_key')" />
+                        </FormRow>
+                        <FormRow label="Couleur" :error="err('color')">
+                            <ColorSwatches v-model="form.color" />
+                        </FormRow>
+                    </div>
+                </section>
 
-            <form @submit.prevent="submit" class="space-y-6">
-                <!-- Informations de base -->
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Configuration</CardTitle>
-                    </CardHeader>
-                    <CardContent class="space-y-4">
-                        <div class="grid gap-4 md:grid-cols-2">
-                            <div class="space-y-2">
-                                <Label for="name">Nom *</Label>
-                                <Input
-                                    id="name"
-                                    v-model="form.name"
-                                    type="text"
-                                    required
-                                    :class="{ 'border-red-500': form.errors.name }"
-                                />
-                                <p v-if="form.errors.name" class="text-sm text-red-600">
-                                    {{ form.errors.name }}
-                                </p>
+                <section class="ui-block">
+                    <div class="ui-sec"><h2 class="ui-h2">Réglages</h2></div>
+                    <div class="ui-card pad rows">
+                        <FormRow label="Reverse par appel" :error="err('payout_call')" hint="Reverse d'un appel : par appel, plus durée en minutes × par minute.">
+                            <TextField v-model="form.payout_call" label="Reverse par appel" inputmode="decimal" suffix="€/appel" width="140px" :invalid="!!err('payout_call')" />
+                        </FormRow>
+                        <FormRow label="Reverse par minute" :error="err('payout_minute')">
+                            <TextField v-model="form.payout_minute" label="Reverse par minute" inputmode="decimal" suffix="€/min" width="140px" :invalid="!!err('payout_minute')" />
+                        </FormRow>
+                        <FormRow v-for="d in [{ k: 'display_duration_minutes', label: 'Durée d\'affichage', def: defaults.display }, { k: 'real_duration_minutes', label: 'Durée réelle', def: defaults.real }]" :key="d.k" :label="d.label" :error="err(d.k)" :hint="d.def != null ? `Vide : ${minutes(d.def)}, le défaut de l'API d'attribution.` : 'Vide : le défaut de l\'API d\'attribution (indisponible en ce moment).'">
+                            <div class="dur">
+                                <div class="dur-f"><TextField v-model="form[d.k]" :label="d.label" inputmode="numeric" suffix="min" width="120px" :placeholder="d.def != null ? String(d.def) : ''" :invalid="!!err(d.k)" /></div>
+                                <div class="dur-s"><button v-for="m in SHORTCUTS" :key="m" type="button" class="ui-btn chip" :class="Number(form[d.k]) === m && 'on'" @click="form[d.k] = String(m)">{{ minutes(m) }}</button></div>
                             </div>
+                        </FormRow>
+                        <FormRow label="Visiteur" hint="Empreinte du navigateur ou adresse IP : un numéro par visiteur ; sinon le même numéro pour tous.">
+                            <Toggle v-model="form.fingerprint">Identifiant du visiteur exigé</Toggle>
+                        </FormRow>
+                        <FormRow label="Limite de numéros" :error="err('max_concurrent_numbers')" :hint="form.fingerprint ? 'Numéros affichés en même temps pour la source, au plus ; vide : sans limite.' : 'Sans effet tant que l\'identifiant du visiteur n\'est pas exigé ; vide : sans limite.'">
+                            <TextField v-model="form.max_concurrent_numbers" label="Limite de numéros" inputmode="numeric" width="120px" :invalid="!!err('max_concurrent_numbers')" :class="!form.fingerprint && 'off-lim'" />
+                        </FormRow>
+                        <FormRow label="Numéros dédiés">
+                            <Toggle v-model="form.only_dedicated_phonenumber">Seulement ses numéros dédiés</Toggle>
+                        </FormRow>
+                    </div>
+                </section>
 
-                            <div class="space-y-2">
-                                <Label for="api_key">Clé API *</Label>
-                                <Input
-                                    id="api_key"
-                                    v-model="form.api_key"
-                                    type="text"
-                                    required
-                                    :class="{ 'border-red-500': form.errors.api_key }"
-                                />
-                                <p v-if="form.errors.api_key" class="text-sm text-red-600">
-                                    {{ form.errors.api_key }}
-                                </p>
-                            </div>
+                <section class="ui-block">
+                    <div class="ui-sec">
+                        <h2 class="ui-h2">Répartition des numéros</h2>
+                        <span class="ui-sec-sub">tirage par poids entre ses Provider · Company</span>
+                    </div>
+                    <div class="ui-card">
+                        <div class="ui-tscroll">
+                            <table class="ui-table rep-t">
+                                <thead>
+                                    <tr>
+                                        <th class="l">Provider · Company</th>
+                                        <th title="Ordre d'essai pondéré : un Provider · Company sans numéro libre passe au suivant (1 au moins)">Poids</th>
+                                        <th title="Poids / somme des poids">Part</th>
+                                        <th title="Numéros libres de ce Provider · Company (ni attribués, ni dédiés à une autre source) ; « avec … » : les mêmes numéros servent aussi une source d'un autre partenaire">Libres</th>
+                                        <th title="Notre chiffre d'affaires par heure de communication sur ce Provider · Company, pour cette source ; vide : celui du Provider · Company, puis du Provider. Sans effet sur le reverse versé à la source">Tarif CA</th>
+                                        <th v-if="form.associations.length" class="x" />
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr v-if="!form.associations.length"><td colspan="5" class="l empty">Aucun Provider · Company : la source ne recevra pas de numéro.</td></tr>
+                                    <tr v-for="(a, i) in form.associations" :key="i" class="r-plain">
+                                        <td class="l"><SelectField v-model="a.providers_companies_id" :options="pcOptions(i)" placeholder="Choisir" label="Provider · Company" :invalid="!!err(`associations.${i}.providers_companies_id`)" /></td>
+                                        <td class="num"><TextField v-model="a.weight" label="Poids" inputmode="numeric" width="72px" :invalid="!!err(`associations.${i}.weight`)" /></td>
+                                        <td class="ro"><div class="v">{{ totalWeight && Number(a.weight) > 0 ? `${nf((Number(a.weight) / totalWeight) * 100, 0)} %` : '—' }}</div></td>
+                                        <td class="ro" :class="freeOf(a) === 0 && 'zero'" :title="pcById[a.providers_companies_id]?.telon ? TELON_TIP : shared(a) ? `Partagés avec ${pcById[a.providers_companies_id].shared.join(', ')}` : undefined"><div class="v">{{ a.providers_companies_id ? nf(freeOf(a)) : '—' }}</div></td>
+                                        <td><TextField v-model="a.payout" label="Tarif CA par heure" inputmode="decimal" suffix="€/h" width="120px" :placeholder="pcById[a.providers_companies_id]?.payout != null ? nf(pcById[a.providers_companies_id].payout, 2) : ''" /></td>
+                                        <td class="x"><button type="button" class="ui-btn" :aria-label="`Retirer la ligne ${i + 1}`" @click="form.associations.splice(i, 1)">Retirer</button></td>
+                                    </tr>
+                                </tbody>
+                            </table>
                         </div>
+                        <div class="add"><button type="button" class="ui-btn" @click="add"><Plus :size="14" :stroke-width="2" />Ajouter un Provider · Company</button></div>
+                    </div>
+                </section>
 
-                        <div class="flex gap-6">
-                            <div class="flex items-center space-x-2">
-                                <Switch
-                                    id="fingerprint"
-                                    v-model:checked="form.fingerprint"
-                                />
-                                <Label for="fingerprint">Fingerprint</Label>
-                            </div>
-
-                            <div class="flex items-center space-x-2">
-                                <Switch
-                                    id="only_dedicated_phonenumber"
-                                    v-model:checked="form.only_dedicated_phonenumber"
-                                />
-                                <Label for="only_dedicated_phonenumber">Numéro dédié uniquement</Label>
-                            </div>
-                        </div>
-
-                        <!-- Max concurrent numbers (uniquement si fingerprint activé) -->
-                        <div v-if="form.fingerprint" class="space-y-3 rounded-lg border border-gray-200 bg-gray-50 p-4">
-                            <div class="flex items-center space-x-2">
-                                <Switch
-                                    id="enable_max_concurrent"
-                                    v-model:checked="enableMaxConcurrent"
-                                />
-                                <Label for="enable_max_concurrent">Limiter le nombre de numéros simultanés</Label>
-                            </div>
-
-                            <div v-if="enableMaxConcurrent" class="space-y-2">
-                                <Label for="max_concurrent_numbers">Nombre maximum de numéros simultanés</Label>
-                                <Input
-                                    id="max_concurrent_numbers"
-                                    v-model.number="form.max_concurrent_numbers"
-                                    type="number"
-                                    min="1"
-                                    placeholder="Ex: 5"
-                                    :class="{ 'border-red-500': form.errors.max_concurrent_numbers }"
-                                />
-                                <p class="text-xs text-gray-500">
-                                    Nombre maximum de numéros pouvant être assignés simultanément à cette source
-                                </p>
-                                <p v-if="form.errors.max_concurrent_numbers" class="text-sm text-red-600">
-                                    {{ form.errors.max_concurrent_numbers }}
-                                </p>
-                            </div>
-                        </div>
-
-                        <div class="grid gap-4 md:grid-cols-2">
-                            <div class="space-y-2">
-                                <Label for="payout_call">Payout par appel</Label>
-                                <Input
-                                    id="payout_call"
-                                    v-model="form.payout_call"
-                                    type="number"
-                                    step="0.01"
-                                    placeholder="0.00"
-                                    :class="{ 'border-red-500': form.errors.payout_call }"
-                                />
-                                <p v-if="form.errors.payout_call" class="text-sm text-red-600">
-                                    {{ form.errors.payout_call }}
-                                </p>
-                            </div>
-
-                            <div class="space-y-2">
-                                <Label for="payout_minute">Payout par minute</Label>
-                                <Input
-                                    id="payout_minute"
-                                    v-model="form.payout_minute"
-                                    type="number"
-                                    step="0.01"
-                                    placeholder="0.00"
-                                    :class="{ 'border-red-500': form.errors.payout_minute }"
-                                />
-                                <p v-if="form.errors.payout_minute" class="text-sm text-red-600">
-                                    {{ form.errors.payout_minute }}
-                                </p>
-                            </div>
-                        </div>
-
-                        <!-- Durées d'affichage et d'expiration -->
-                        <div class="grid gap-4 md:grid-cols-2">
-                            <div class="space-y-2">
-                                <Label for="display_duration_minutes">Durée d'affichage (minutes)</Label>
-                                <Input
-                                    id="display_duration_minutes"
-                                    v-model="form.display_duration_minutes"
-                                    type="number"
-                                    min="1"
-                                    :placeholder="displayDurationPlaceholder"
-                                    :class="{ 'border-red-500': form.errors.display_duration_minutes }"
-                                />
-                                <div class="flex flex-wrap gap-1">
-                                    <button
-                                        v-for="shortcut in durationShortcuts"
-                                        :key="shortcut.value"
-                                        type="button"
-                                        @click="setDuration('display_duration_minutes', shortcut.value)"
-                                        class="rounded border border-gray-300 px-2 py-1 text-xs hover:bg-gray-100"
-                                    >
-                                        {{ shortcut.label }}
-                                    </button>
-                                </div>
-                                <p class="text-xs text-gray-500">
-                                    Si vide, utilise la valeur par défaut: {{ displayDurationPlaceholder }}
-                                </p>
-                                <p v-if="form.errors.display_duration_minutes" class="text-sm text-red-600">
-                                    {{ form.errors.display_duration_minutes }}
-                                </p>
-                            </div>
-
-                            <div class="space-y-2">
-                                <Label for="real_duration_minutes">Durée réelle d'expiration (minutes)</Label>
-                                <Input
-                                    id="real_duration_minutes"
-                                    v-model="form.real_duration_minutes"
-                                    type="number"
-                                    min="1"
-                                    :placeholder="realDurationPlaceholder"
-                                    :class="{ 'border-red-500': form.errors.real_duration_minutes }"
-                                />
-                                <div class="flex flex-wrap gap-1">
-                                    <button
-                                        v-for="shortcut in durationShortcuts"
-                                        :key="shortcut.value"
-                                        type="button"
-                                        @click="setDuration('real_duration_minutes', shortcut.value)"
-                                        class="rounded border border-gray-300 px-2 py-1 text-xs hover:bg-gray-100"
-                                    >
-                                        {{ shortcut.label }}
-                                    </button>
-                                </div>
-                                <p class="text-xs text-gray-500">
-                                    Si vide, utilise la valeur par défaut: {{ realDurationPlaceholder }}
-                                </p>
-                                <p v-if="form.errors.real_duration_minutes" class="text-sm text-red-600">
-                                    {{ form.errors.real_duration_minutes }}
-                                </p>
-                            </div>
-                        </div>
-
-                        <div class="space-y-2">
-                            <Label>Couleur</Label>
-                            <ColorPicker v-model="form.color" />
-                        </div>
-                    </CardContent>
-                </Card>
-
-                <!-- Répartition Provider-Company -->
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Répartition Provider - Company</CardTitle>
-                        <!-- <CardDescription>
-                            Gérez les weights pour répartir le trafic entre les différentes combinaisons provider-company
-                        </CardDescription> -->
-                    </CardHeader>
-                    <CardContent class="space-y-6">
-                        <!-- Indicateur du total -->
-                        <div class="rounded-lg border border-gray-200 bg-gray-50 p-4">
-                            <div class="mb-2 flex items-center justify-between">
-                                <span class="text-sm font-medium text-gray-700">Total des weights</span>
-                                <span class="text-2xl font-bold text-gray-900">{{ totalWeight }}</span>
-                            </div>
-
-                            <!-- Barre de progression visuelle -->
-                            <div v-if="form.associations.length > 0" class="space-y-2">
-                                <div class="flex h-6 overflow-hidden rounded-md bg-gray-200">
-                                    <div
-                                        v-for="(assoc, index) in form.associations"
-                                        :key="index"
-                                        :class="getColor(index)"
-                                        :style="{ width: getPercentage(assoc.weight) + '%' }"
-                                        class="flex items-center justify-center text-xs font-medium text-white transition-all"
-                                    >
-                                        <span v-if="getPercentage(assoc.weight) > 5">
-                                            {{ getPercentage(assoc.weight) }}%
-                                        </span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Liste des associations -->
-                        <div v-if="form.associations.length === 0" class="rounded-lg border-2 border-dashed border-gray-300 p-8 text-center">
-                            <AlertCircle class="mx-auto h-12 w-12 text-gray-400" />
-                            <p class="mt-2 text-sm text-gray-500">Aucune association configurée</p>
-                            <p class="text-xs text-gray-400">Cliquez sur "Ajouter une association" pour commencer</p>
-                        </div>
-
-                        <div v-else class="space-y-4">
-                            <div
-                                v-for="(assoc, index) in form.associations"
-                                :key="index"
-                                class="rounded-lg border border-gray-200 bg-white p-4"
-                            >
-                                <div class="mb-3 flex items-center justify-between">
-                                    <div class="flex items-center gap-2">
-                                        <div
-                                            :class="getColor(index)"
-                                            class="h-3 w-3 rounded-full"
-                                        ></div>
-                                        <span class="font-medium text-gray-700">Association {{ index + 1 }}</span>
-                                        <span
-                                            class="rounded-full bg-gray-100 px-2 py-1 text-xs font-medium text-gray-700"
-                                        >
-                                            {{ getPercentage(assoc.weight) }}%
-                                        </span>
-                                    </div>
-                                    <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="sm"
-                                        @click="removeAssociation(index)"
-                                        class="text-red-600 hover:text-red-700"
-                                    >
-                                        <Trash2 class="h-4 w-4" />
-                                    </Button>
-                                </div>
-
-                                <div class="grid gap-4 md:grid-cols-3">
-                                    <div class="space-y-2">
-                                        <Label :for="`pc_${index}`">Provider - Company *</Label>
-                                        <select
-                                            :id="`pc_${index}`"
-                                            v-model="assoc.providers_companies_id"
-                                            required
-                                            class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
-                                            :class="{ 'border-red-500': form.errors[`associations.${index}.providers_companies_id`] }"
-                                        >
-                                            <option :value="null" disabled>Sélectionnez...</option>
-                                            <option
-                                                v-for="pc in availableProviderCompanies"
-                                                :key="pc.id"
-                                                :value="pc.id"
-                                                :disabled="isProviderCompanySelected(pc.id, index)"
-                                            >
-                                                {{ pc.label }}{{ isProviderCompanySelected(pc.id, index) ? ' (déjà sélectionné)' : '' }}
-                                            </option>
-                                        </select>
-                                        <p v-if="form.errors[`associations.${index}.providers_companies_id`]" class="text-sm text-red-600">
-                                            {{ form.errors[`associations.${index}.providers_companies_id`] }}
-                                        </p>
-                                    </div>
-
-                                    <div class="space-y-2">
-                                        <Label :for="`weight_${index}`">Weight *</Label>
-                                        <Input
-                                            :id="`weight_${index}`"
-                                            v-model="assoc.weight"
-                                            type="number"
-                                            min="1"
-                                            required
-                                            :class="{ 'border-red-500': form.errors[`associations.${index}.weight`] }"
-                                        />
-                                        <p v-if="form.errors[`associations.${index}.weight`]" class="text-sm text-red-600">
-                                            {{ form.errors[`associations.${index}.weight`] }}
-                                        </p>
-                                    </div>
-
-                                    <div class="space-y-2">
-                                        <Label :for="`payout_${index}`">Payout (optionnel)</Label>
-                                        <Input
-                                            :id="`payout_${index}`"
-                                            v-model="assoc.payout"
-                                            type="number"
-                                            step="0.01"
-                                            placeholder="0.00"
-                                            :class="{ 'border-red-500': form.errors[`associations.${index}.payout`] }"
-                                        />
-                                        <p v-if="form.errors[`associations.${index}.payout`]" class="text-sm text-red-600">
-                                            {{ form.errors[`associations.${index}.payout`] }}
-                                        </p>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Bouton ajouter association -->
-                        <Button
-                            type="button"
-                            variant="outline"
-                            @click="addAssociation"
-                            class="w-full"
-                        >
-                            <Plus class="mr-2 h-4 w-4" />
-                            Ajouter une association
-                        </Button>
-                    </CardContent>
-                </Card>
-
-                <!-- Actions -->
-                <div class="flex justify-end gap-4">
-                    <Button type="button" variant="outline" as-child>
-                        <Link href="/sources">Annuler</Link>
-                    </Button>
-                    <Button type="submit" :disabled="form.processing">
-                        {{ form.processing ? 'Enregistrement...' : isEdit ? 'Modifier' : 'Créer' }}
-                    </Button>
+                <div class="foot">
+                    <p v-if="firstError" class="ferr" role="alert">{{ firstError }}</p>
+                    <Link :href="editing ? `/sources/${s.id}` : '/sources'" class="ui-btn">Annuler</Link>
+                    <button type="submit" class="ui-btn primary" :disabled="form.processing">{{ form.processing ? 'Enregistrement…' : editing ? 'Enregistrer' : 'Créer la source' }}</button>
                 </div>
             </form>
         </div>
     </AppLayout>
 </template>
+
+<style scoped>
+.ttl { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+/* Lien de retour : celui de la fiche d'appel et de la fiche de source (.ui-more ; revue D4, finition 1) */
+.ttl > .ui-more { align-self: flex-start; }
+.frm { display: flex; flex-direction: column; gap: 44px; max-width: 820px; }
+.rows { gap: 16px; }
+.dur { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dur { gap: 6px 12px; }
+.dur-s { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Raccourcis : .ui-btn et son état .on du thème, seulement plus étroits (revue D5, finition 3) */
+.chip { padding: 0 9px; }
+.rep-t td { vertical-align: middle; padding-top: 7px; padding-bottom: 7px; }
+.rep-t td.l { min-width: 260px; }
+.rep-t td.ro .v { line-height: 30px; }
+/* « avec … » : dans l'infobulle du nombre seulement ; une rangée de champs reste sur une ligne, chiffre sur la ligne de base des
+   champs (T7). Écrit à côté, il avait une autre forme que dans la liste et la fiche ; dessous, il décalait le chiffre de 7 px
+   (revue N5, finition 2) */
+/* Poids : chiffre aligné à droite, comme l'en-tête et la colonne Part (revue D11) */
+.rep-t td.num :deep(input) { text-align: right; }
+.rep-t td.x { width: 1%; }
+.add { padding: 12px 20px; border-top: 1px solid var(--line); }
+/* Pied d'actions collant : Annuler / Enregistrer visibles sans descendre au bas d'un formulaire de ~1 300 px (revue D11) */
+.foot { position: sticky; bottom: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: -32px; padding: 12px 0; border-top: 1px solid var(--line); background: var(--bg); }
+.frm .off-lim :deep(input) { color: var(--tx-4); }
+.ferr { flex: 1 1 300px; margin: 0; font-size: 12.5px; color: var(--neg); }
+</style>

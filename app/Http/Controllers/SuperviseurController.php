@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Carbon;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Throwable;
@@ -85,6 +87,22 @@ class SuperviseurController extends Controller
             : response()->json(['error' => $data['error']], 502);
 
         return $response->header('Access-Control-Allow-Origin', '*')->header('Cache-Control', 'no-store');
+    }
+
+    /**
+     * Données du moment pour la page Live du panel (/data/live) : les mêmes que le Superviseur (même cache de 5 s),
+     * sans ce que la page n'affiche pas (journal d'événements, derniers appels, listes par marque, source…),
+     * pour ne pas relire près de 500 Ko toutes les 5 s. Les appels d'un agent se lisent à part (/superviseur/data?agent=&date=).
+     */
+    public function live(): JsonResponse
+    {
+        $data = $this->supervisorData();
+        if (!$data['ok']) {
+            return response()->json(['error' => $data['error']], 502);
+        }
+        $keep = ['date', 'generatedAt', 'service', 'platforms', 'day', 'yesterdaySameTime', 'hours', 'byHour', 'centers', 'teams', 'agentsSummary', 'agents'];
+
+        return response()->json(array_intersect_key($data['data'], array_flip($keep)))->header('Cache-Control', 'no-store');
     }
 
     /**
@@ -170,43 +188,283 @@ class SuperviseurController extends Controller
     }
 
     // ─── Réglages (page du panel) ─────────────────────────────────────────────────
+    // Plan et décisions : docs/refonte/superviseur/plan.md. Le fichier en ligne, le fichier d'avant (un seul, pour revenir
+    // en arrière) et la clé. Toutes les dates sont envoyées en heure de Paris (ISO 8601).
+
+    private const FUNCTIONS = ['live' => 'updateDashboard', 'history' => 'updateDashboardHistory', 'agentCalls' => 'updateDashboardAgentCalls'];
 
     public function settings(): Response
     {
-        $html = $this->setting('superviseur_html');
-
         return Inertia::render('SuperviseurSettings', [
-            'accessKey' => $this->key(),
-            'customKey' => $this->setting('superviseur_key') !== null,
-            'htmlSize' => strlen($html ?? $this->defaultHtml()),
-            'htmlIsDefault' => $html === null,
-            'htmlUpdatedAt' => DB::table('settings')->where('key', 'superviseur_html')->value('updated_at'),
-            'guide' => $this->guide(),
+            'file' => $this->fileInfo(),
+            'previous' => $this->previousInfo(),
+            'access' => $this->accessInfo(),
+            'maxBytes' => self::MAX_HTML_BYTES,
+            // Lus après l'affichage, chacun de son côté (l'API met jusqu'à 10 s à répondre)
+            'direct' => Inertia::defer(fn () => $this->directInfo(), 'direct'),
+            'guide' => Inertia::defer(fn () => $this->guideInfo(), 'guide'),
         ]);
     }
 
+    /** Fichier en ligne, en téléchargement : superviseur-AAAA-MM-JJ.html (date de mise en ligne, Paris) ou superviseur-livre.html. */
+    public function downloadHtml(): HttpResponse
+    {
+        $stored = $this->setting('superviseur_html');
+        $at = $stored === null ? null : DB::table('settings')->where('key', 'superviseur_html')->value('updated_at');
+        $name = $at ? 'superviseur-' . Carbon::parse($at, 'UTC')->setTimezone('Europe/Paris')->format('Y-m-d') . '.html' : 'superviseur-livre.html';
+
+        return response($stored ?? $this->defaultHtml(), 200, [
+            'Content-Type' => 'text/html; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="' . $name . '"',
+            'Cache-Control' => 'no-store',
+        ]);
+    }
+
+    /**
+     * Mise en ligne d'un fichier (multipart, champ « html » : le fichier choisi ou le texte collé), envoyé tel quel.
+     * Mêmes règles que la fenêtre : 950 Ko au plus, <html ou <body, définition de updateDashboard. Le fichier remplacé
+     * devient le fichier d'avant.
+     */
     public function updateHtml(Request $request): JsonResponse
     {
-        $validated = $request->validate(['html' => 'required|string']);
-        abort_if(strlen($validated['html']) > self::MAX_HTML_BYTES, 422, 'Fichier trop gros (950 Ko maximum).');
-        abort_unless(stripos($validated['html'], '<html') !== false || stripos($validated['html'], '<body') !== false, 422, "Ce fichier ne ressemble pas à une page HTML.");
+        $file = $request->file('html');
+        if (!$file || !$file->isValid()) {
+            return response()->json(['message' => 'Aucun fichier reçu.'], 422);
+        }
+        $html = (string) file_get_contents($file->getRealPath());
+        if ($refused = $this->refusal($html)) {
+            return response()->json(['message' => $refused], 422);
+        }
 
-        $this->saveSetting('superviseur_html', $validated['html']);
-        Log::info('[Superviseur] Nouvelle page HTML (' . strlen($validated['html']) . ' octets)', ['user' => auth()->user()?->email]);
+        // Un fichier identique au fichier en ligne est refusé : l'envoyer écraserait le fichier d'avant (le seul gardé) par une copie du fichier en ligne
+        $same = DB::transaction(function () use ($html) {
+            $current = DB::table('settings')->where('key', 'superviseur_html')->lockForUpdate()->first();
+            $online = $this->asPrevious($current)['html'] ?? $this->defaultHtml();
+            if (hash_equals(hash('sha256', $online), hash('sha256', $html))) {
+                return true;
+            }
+            $this->saveJson('superviseur_html_previous', $this->asPrevious($current));
+            $this->saveSetting('superviseur_html', $html);
+            $this->saveSetting('superviseur_html_by', (string) auth()->user()?->email);
+            DB::table('settings')->where('key', 'superviseur_html_restored')->delete();
 
-        return response()->json(['size' => strlen($validated['html'])]);
+            return false;
+        });
+        if ($same) {
+            return response()->json(['message' => "C'est déjà le fichier en ligne."], 422);
+        }
+        Log::info('[Superviseur] Nouveau fichier (' . strlen($html) . ' octets)', ['user' => auth()->user()?->email]);
+
+        return response()->json(['size' => strlen($html)]);
+    }
+
+    /**
+     * Remise en ligne du fichier d'avant : les deux fichiers s'échangent (le fichier livré avec le panel compris). Mêmes
+     * contrôles qu'une mise en ligne. Un fichier garde son nom (date et auteur de sa mise en ligne d'origine) ; la remise
+     * est notée à part (superviseur_html_restored), effacée par la mise en ligne suivante.
+     */
+    public function restorePrevious(): JsonResponse
+    {
+        return DB::transaction(function () {
+            $current = DB::table('settings')->where('key', 'superviseur_html')->lockForUpdate()->first();
+            $previous = $this->previousRaw();
+            if ($previous === null) {
+                return response()->json(['message' => "Il n'y a pas de fichier d'avant."], 422);
+            }
+            $html = is_string($previous['html'] ?? null) ? $previous['html'] : null;
+            if ($refused = $this->refusal($html ?? $this->defaultHtml())) {
+                return response()->json(['message' => $refused], 422);
+            }
+
+            $this->saveJson('superviseur_html_previous', $this->asPrevious($current));
+            if ($html === null) {
+                DB::table('settings')->whereIn('key', ['superviseur_html', 'superviseur_html_by'])->delete();
+            } else {
+                $this->saveSetting('superviseur_html', $html);
+                $this->saveSetting('superviseur_html_by', (string) ($previous['by'] ?? ''));
+                DB::table('settings')->where('key', 'superviseur_html')->update(['updated_at' => $previous['at'] ?? now()]);
+            }
+            $this->saveJson('superviseur_html_restored', ['at' => now()->toDateTimeString(), 'by' => (string) auth()->user()?->email]);
+            Log::info("[Superviseur] Fichier d'avant remis en ligne", ['user' => auth()->user()?->email]);
+
+            return response()->json(['ok' => true]);
+        });
     }
 
     public function updateKey(Request $request): JsonResponse
     {
         $validated = $request->validate(['key' => ['required', 'string', 'min:16', 'max:128', 'regex:/^[A-Za-z0-9_-]+$/']], [
+            'key.required' => 'Saisissez une clé.',
             'key.min' => 'La clé doit faire au moins 16 caractères.',
-            'key.regex' => 'Lettres, chiffres, tirets et soulignés uniquement.',
+            'key.max' => 'La clé doit faire au plus 128 caractères.',
+            'key.regex' => 'Lettres, chiffres, - et _ seulement.',
         ]);
-        $this->saveSetting('superviseur_key', $validated['key']);
+        $key = $validated['key'];
+        if (hash_equals(self::DEFAULT_KEY, $key)) {
+            throw ValidationException::withMessages(['key' => 'Cette clé est celle livrée avec le panel.']);
+        }
+        if (hash_equals($this->key(), $key)) {
+            throw ValidationException::withMessages(['key' => "C'est déjà la clé en cours."]);
+        }
+        DB::transaction(function () use ($key) {
+            $this->saveSetting('superviseur_key', $key);
+            $this->saveSetting('superviseur_key_by', (string) auth()->user()?->email);
+        });
         Log::info('[Superviseur] Nouvelle clé d’accès', ['user' => auth()->user()?->email]);
 
-        return response()->json(['key' => $validated['key']]);
+        return response()->json(['access' => $this->accessInfo()]);
+    }
+
+    /**
+     * Fonctions du contrat (guide § 1.2, 1.3, 1.3 bis) que le HTML **définit** : une affectation (`N =`, `N:`) ou une
+     * déclaration (`function N(`), pas un simple appel ni une comparaison. Même règle dans le navigateur
+     * (resources/js/lib/superviseur.js). Limite connue : une définition écrite dans un commentaire est comptée.
+     *
+     * @return array{live: bool, history: bool, agentCalls: bool}
+     */
+    public static function definedFunctions(string $html): array
+    {
+        $out = [];
+        foreach (self::FUNCTIONS as $k => $name) {
+            $n = preg_quote($name, '/');
+            $out[$k] = (bool) preg_match('/\b' . $n . '\s*(?:=(?![=>])|:)|\bfunction\s+' . $n . '\s*\(/', $html);
+        }
+
+        return $out;
+    }
+
+    /** Raison du refus d'un fichier, ou null s'il peut être mis en ligne. */
+    /**
+     * Titre du fichier (balise <title>, qui porte en général sa version : « VOXNODE — Supervision Live V3.5.1 »), espaces
+     * resserrées, ou null s'il n'en a pas. Même règle dans le navigateur (resources/js/lib/superviseur.js, htmlTitle).
+     */
+    public static function htmlTitle(string $html): ?string
+    {
+        if (!preg_match('~<title\b[^>]*>(.*?)</title>~is', $html, $m)) {
+            return null;
+        }
+        $title = trim((string) preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($m[1]), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+
+        return $title === '' ? null : mb_substr($title, 0, 160);
+    }
+
+    private function refusal(string $html): ?string
+    {
+        $bytes = strlen($html);
+        if ($bytes === 0) {
+            return 'Le fichier est vide.';
+        }
+        if ($bytes > self::MAX_HTML_BYTES) {
+            return 'Fichier trop gros : ' . number_format((int) ceil($bytes / 1024), 0, ',', ' ') . ' Ko (950 Ko au plus).';
+        }
+        if (stripos($html, '<html') === false && stripos($html, '<body') === false) {
+            return "Ce n'est pas un fichier HTML (ni <html ni <body).";
+        }
+        if (!self::definedFunctions($html)['live']) {
+            return "Ce fichier ne définit pas updateDashboard : la supervision n'afficherait aucune donnée.";
+        }
+
+        return null;
+    }
+
+    /** Le fichier en ligne (ligne superviseur_html, verrouillée par l'appelant) sous la forme du fichier d'avant. */
+    private function asPrevious(?object $row): array
+    {
+        $html = $row ? json_decode((string) $row->value, true) : null;
+
+        return is_string($html) && $html !== ''
+            ? ['html' => $html, 'at' => $row->updated_at, 'by' => $this->setting('superviseur_html_by')]
+            : ['html' => null, 'at' => null, 'by' => null];
+    }
+
+    /** @return array{html: ?string, at: ?string, by: ?string}|null */
+    private function previousRaw(): ?array
+    {
+        $value = DB::table('settings')->where('key', 'superviseur_html_previous')->value('value');
+        $decoded = $value === null ? null : json_decode($value, true);
+
+        return is_array($decoded) ? $decoded : null;
+    }
+
+    private function fileInfo(): array
+    {
+        $stored = $this->setting('superviseur_html');
+        $html = $stored ?? $this->defaultHtml();
+
+        return [
+            'isDefault' => $stored === null,
+            'size' => strlen($html),
+            'sha256' => hash('sha256', $html),
+            'title' => self::htmlTitle($html),
+            'functions' => self::definedFunctions($html),
+            'updatedAt' => $stored === null ? null : $this->paris(DB::table('settings')->where('key', 'superviseur_html')->value('updated_at')),
+            'by' => $stored === null ? null : $this->setting('superviseur_html_by'),
+            'restored' => $this->restoredInfo(),
+        ];
+    }
+
+    /** Dernière remise en ligne du fichier en ligne (date de Paris, auteur), ou null s'il a été mis en ligne tel quel. */
+    private function restoredInfo(): ?array
+    {
+        $value = DB::table('settings')->where('key', 'superviseur_html_restored')->value('value');
+        $r = $value === null ? null : json_decode($value, true);
+
+        return is_array($r) && !empty($r['at']) ? ['at' => $this->paris($r['at']), 'by' => ($r['by'] ?? null) ?: null] : null;
+    }
+
+    private function previousInfo(): ?array
+    {
+        $previous = $this->previousRaw();
+        if ($previous === null) {
+            return null;
+        }
+        $stored = is_string($previous['html'] ?? null) ? $previous['html'] : null;
+        $html = $stored ?? $this->defaultHtml();
+
+        return [
+            'isDefault' => $stored === null,
+            'size' => strlen($html),
+            'title' => self::htmlTitle($html),
+            'functions' => self::definedFunctions($html),
+            'updatedAt' => $stored === null ? null : $this->paris($previous['at'] ?? null),
+            'by' => $stored === null ? null : ($previous['by'] ?? null ?: null),
+        ];
+    }
+
+    private function accessInfo(): array
+    {
+        $key = $this->key();
+        $isDefault = hash_equals(self::DEFAULT_KEY, $key);
+
+        return [
+            'key' => $key,
+            'isDefault' => $isDefault,
+            'updatedAt' => $isDefault ? null : $this->paris(DB::table('settings')->where('key', 'superviseur_key')->value('updated_at')),
+            'by' => $isDefault ? null : $this->setting('superviseur_key_by'),
+        ];
+    }
+
+    /**
+     * Le direct, vu par le relais du panel (même source et même cache de 5 s que Live) : heure d'assemblage de la réponse
+     * par voxnode118 (generatedAt) et heure de cette lecture, ou la raison de l'échec.
+     */
+    private function directInfo(): array
+    {
+        $data = $this->supervisorData();
+        if (!$data['ok']) {
+            return ['error' => $data['error']];
+        }
+        $generated = $data['data']['generatedAt'] ?? null;
+
+        return is_string($generated) && $generated !== ''
+            ? ['generatedAt' => Carbon::parse($generated)->setTimezone('Europe/Paris')->toIso8601String(), 'readAt' => Carbon::now('Europe/Paris')->toIso8601String()]
+            : ['error' => 'Réponse inattendue'];
+    }
+
+    /** Date UTC de la base → ISO 8601, heure de Paris. */
+    private function paris(?string $utc): ?string
+    {
+        return $utc ? Carbon::parse($utc, 'UTC')->setTimezone('Europe/Paris')->toIso8601String() : null;
     }
 
     // ─── Interne ─────────────────────────────────────────────────────────────────
@@ -237,31 +495,35 @@ class SuperviseurController extends Controller
     }
 
     /**
-     * Guide des données pour Fred (markdown), écrit par voxnode118 ; il évolue avec l'API : 5 min de cache.
-     * null si indisponible (route absente, erreur).
+     * Guide des données (markdown), écrit par voxnode118 ; il évolue avec l'API : 5 min de cache, échecs non gardés
+     * (chaque ouverture réessaie). {markdown} ou {error} avec la raison.
      */
-    private function guide(): ?string
+    private function guideInfo(): array
     {
+        $cached = Cache::get('superviseur:guide');
+        if (is_string($cached)) {
+            return ['markdown' => $cached];
+        }
         $url = config('services.telephony_api.url');
         $token = config('services.telephony_api.token');
         if (!$url || !$token) {
-            return null;
-        }
-        $cached = Cache::get('superviseur:guide');
-        if (is_string($cached)) {
-            return $cached;
+            return ['error' => 'API téléphonie non configurée'];
         }
         try {
-            $markdown = Http::withToken($token)->acceptJson()->timeout(5)->get($url . '/supervisor/guide')->json('markdown');
+            $response = Http::withToken($token)->acceptJson()->timeout(5)->get($url . '/supervisor/guide');
         } catch (Throwable) {
-            return null;
+            return ['error' => 'API téléphonie injoignable'];
         }
-        if (!is_string($markdown) || $markdown === '') {
-            return null;
+        if (!$response->successful()) {
+            return ['error' => "Erreur HTTP {$response->status()}"];
+        }
+        $markdown = $response->json('markdown');
+        if (!is_string($markdown) || trim($markdown) === '') {
+            return ['error' => 'Réponse inattendue'];
         }
         Cache::put('superviseur:guide', $markdown, 300);
 
-        return $markdown;
+        return ['markdown' => $markdown];
     }
 
     /** @return array{ok: bool, data?: mixed, error?: string} */
@@ -274,7 +536,8 @@ class SuperviseurController extends Controller
                 return ['ok' => false, 'error' => 'API téléphonie non configurée'];
             }
             try {
-                $response = Http::withToken($token)->acceptJson()->timeout(5)->get($url . '/supervisor');
+                // voxnode118 met 2 à 5 s à répondre : 10 s avant d'abandonner (relu au plus toutes les 5 s, cache partagé)
+                $response = Http::withToken($token)->acceptJson()->timeout(10)->get($url . '/supervisor');
             } catch (Throwable) {
                 return ['ok' => false, 'error' => 'API téléphonie injoignable'];
             }
@@ -385,7 +648,13 @@ HTML;
 
     private function saveSetting(string $key, string $value): void
     {
-        $encoded = json_encode($value, JSON_UNESCAPED_UNICODE);
+        $this->saveJson($key, $value);
+    }
+
+    /** settings.value est une colonne json (json_valid en prod) : chaîne ou objet encodés en JSON. */
+    private function saveJson(string $key, mixed $value): void
+    {
+        $encoded = json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $updated = DB::table('settings')->where('key', $key)->update(['value' => $encoded, 'updated_at' => now()]);
         if (!$updated && !DB::table('settings')->where('key', $key)->exists()) {
             DB::table('settings')->insert(['key' => $key, 'value' => $encoded, 'created_at' => now(), 'updated_at' => now()]);

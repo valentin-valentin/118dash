@@ -1,0 +1,110 @@
+/**
+ * Inventaire des styles réellement utilisés dans <main> (exécuté dans le navigateur par ui-check).
+ * Une page propre n'utilise que quelques valeurs, toutes venues des variables de theme.css.
+ * Signale, sans s'appuyer sur une liste de défauts connus :
+ *   - couleurs de texte, de fond et de bordure hors des variables du thème ;
+ *   - tailles de texte et graisses : chaque valeur avec ses exemples, valeurs rares signalées ;
+ *   - titres de blocs (h2/h3) : x de départ, taille, graisse, espace au-dessus (doivent être identiques) ;
+ *   - retraits horizontaux des cellules de tableaux et hauteurs de rangées : valeurs rares signalées.
+ * Renvoie { problems (échecs), warnings (valeurs isolées, à regarder une par une), inventory }.
+ */
+export function styleAudit() {
+    const root = document.querySelector('main') || document.body
+    const tokens = new Set()
+    const cs = getComputedStyle(document.documentElement)
+    const probe = document.createElement('div')
+    root.appendChild(probe)
+    for (const sheet of document.styleSheets) {
+        let rules
+        try { rules = sheet.cssRules } catch { continue }
+        for (const r of rules) {
+            const st = r.style
+            if (!st || !(r.selectorText || '').match(/:root|html/)) continue
+            for (let i = 0; i < st.length; i++) {
+                const p = st[i]
+                if (!p.startsWith('--')) continue
+                probe.style.color = `var(${p})`
+                const c = getComputedStyle(probe).color
+                if (c && c !== 'rgba(0, 0, 0, 0)') tokens.add(c)
+            }
+        }
+    }
+    probe.remove()
+    tokens.add('rgba(0, 0, 0, 0)')
+    const label = (el) => (el.innerText || el.tagName).replace(/\s+/g, ' ').trim().slice(0, 40)
+    const visible = (el) => el.offsetParent !== null && !el.closest('[data-ui-ok], [data-sidebar]')
+    const bucket = () => new Map()
+    const add = (m, k, el) => { if (!m.has(k)) m.set(k, []); m.get(k).push(label(el)) }
+    const fg = bucket(), bg = bucket(), bd = bucket(), fs = bucket(), fw = bucket(), padX = bucket(), rowH = bucket()
+    const els = [...root.querySelectorAll('*')].filter(visible)
+    for (const el of els) {
+        const s = getComputedStyle(el)
+        const hasText = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())
+        if (hasText) { add(fg, s.color, el); if (el.tagName !== 'H1') add(fs, s.fontSize, el); add(fw, s.fontWeight, el) }
+        if (s.backgroundColor !== 'rgba(0, 0, 0, 0)') add(bg, s.backgroundColor, el)
+        for (const side of ['Top', 'Right', 'Bottom', 'Left']) if (parseFloat(s[`border${side}Width`]) >= 1 && s[`border${side}Style`] !== 'none') add(bd, s[`border${side}Color`], el)
+        if (el.tagName === 'TD' && el.closest('table.ui-table') && el.colSpan === 1 && !/\bin2?\b/.test(el.className)) { add(padX, `${s.paddingLeft} / ${s.paddingRight}`, el) }
+        if (el.tagName === 'TR' && el.closest('tbody') && el.closest('table.ui-table')) add(rowH, `${Math.round(el.getBoundingClientRect().height)}px`, el)
+    }
+    const problems = [], warnings = []
+    const offToken = (m, what) => { for (const [k, v] of m) if (!tokens.has(k) && !/ui-ramp/.test(k)) problems.push(`${what} hors thème ${k} (${v.length}×, ex. « ${v[0]} »)`) }
+    offToken(fg, 'couleur de texte')
+    offToken(bd, 'couleur de bordure')
+    const rare = (m, what, max) => {
+        const total = [...m.values()].reduce((a, v) => a + v.length, 0)
+        for (const [k, v] of m) if (m.size > 1 && v.length <= max && v.length / total < 0.05) warnings.push(`${what} isolé(e) ${k} (${v.length}×, ex. « ${v[0]} »)`)
+    }
+    rare(fs, 'taille de texte', 2)
+    rare(fw, 'graisse', 2)
+    rare(padX, 'retrait de cellule', 3)
+    // Un seul jeu de retraits : au-delà de la référence du Dashboard (5 combinaisons), c'est du cas par cas
+    if (padX.size > 6) problems.push(`${padX.size} combinaisons de retraits de cellules (Dashboard : 5) → ${[...padX.keys()].join(' ; ')}`)
+    // Rangées d'un même tableau : hauteurs qui diffèrent d'un pixel (arrondi, bordure ou contenu différent)
+    for (const t of root.querySelectorAll('table.ui-table')) {
+        if (!visible(t)) continue
+        const hs = [...t.querySelectorAll('tbody tr')].filter(visible).map((r) => r.getBoundingClientRect().height - (parseFloat(getComputedStyle(r.children[0] || r).borderBottomWidth) || 0))
+        const odd = hs.filter((h) => hs.some((k) => Math.abs(k - h) > 0.2 && Math.abs(k - h) < 1.5))
+        if (odd.length) problems.push(`rangées de hauteurs presque égales (${[...new Set(hs.map((h) => h.toFixed(1)))].join(', ')} px) dans « ${label(t.querySelector('thead') || t)} »`)
+    }
+    // Titres de blocs : même x, même taille, même graisse, même espace au-dessus
+    const heads = [...root.querySelectorAll('h2, h3')].filter(visible).filter((h) => !h.closest('[role=dialog], .ui-card'))
+    const sig = (h) => { const s = getComputedStyle(h), r = h.getBoundingClientRect(); return { x: Math.round(r.left), f: `${s.fontSize} ${s.fontWeight}`, t: label(h) } }
+    const hs = heads.map(sig)
+    for (const k of ['x', 'f']) {
+        const vals = new Map()
+        hs.forEach((h) => add(vals, h[k], { innerText: h.t, tagName: 'H' }))
+        if (vals.size > 1) problems.push(`titres de blocs : ${k === 'x' ? 'départ x' : 'style'} différent → ${[...vals].map(([v, l]) => `${v} (${l.join(', ')})`).join(' ; ')}`)
+    }
+    // Dans chaque fenêtre ouverte : titres de section au même x
+    for (const d of document.querySelectorAll('[role=dialog]')) {
+        const xs = new Map()
+        d.querySelectorAll('h3, h4, .ui-h').forEach((h) => visible(h) && add(xs, Math.round(h.getBoundingClientRect().left), h))
+        if (xs.size > 1) problems.push(`fenêtre : titres de section à des x différents → ${[...xs].map(([v, l]) => `${v} (${l.join(', ')})`).join(' ; ')}`)
+    }
+    // Une seule forme d'apostrophe dans la page (droite, comme le reste de l'application)
+    const curly = [...root.querySelectorAll('*')].filter(visible).filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.includes('\u2019')))
+    if (curly.length) problems.push(`apostrophe typographique ’ (le reste de l'application utilise ') : ${curly.slice(0, 5).map((el) => `« ${label(el)} »`).join(', ')}`)
+    // Contrôles d'une même rangée : même hauteur et même centre vertical (boutons, filtres, sélecteurs)
+    const ctrls = [...root.querySelectorAll('button, select, input:not([type=checkbox]):not([type=radio]), .ui-seg, .pill')].filter(visible)
+        .filter((el) => !el.closest('table, [role=dialog], .ui-pop, .ui-seg button') || el.matches('.ui-seg'))
+        .filter((el) => !el.parentElement.closest('.pill'))
+    const rows = new Map()
+    for (const el of ctrls) {
+        const r = el.getBoundingClientRect()
+        if (r.height < 16) continue
+        const row = el.parentElement.closest('div, header, nav, section')
+        const key = row
+        if (!rows.has(key)) rows.set(key, [])
+        rows.get(key).push({ el, h: Math.round(r.height), c: Math.round(r.top + r.height / 2) })
+    }
+    for (const items of rows.values()) {
+        const byLine = new Map()
+        for (const it of items) { const k = [...byLine.keys()].find((c) => Math.abs(c - it.c) <= 8) ?? it.c; if (!byLine.has(k)) byLine.set(k, []); byLine.get(k).push(it) }
+        for (const line of byLine.values()) {
+            const hs = new Set(line.map((x) => x.h))
+            if (line.length > 1 && hs.size > 1) problems.push(`contrôles de hauteurs différentes sur une même rangée : ${line.map((x) => `« ${label(x.el)} » ${x.h}px`).join(', ')}`)
+        }
+    }
+    const dump = (m) => Object.fromEntries([...m].map(([k, v]) => [k, v.length]))
+    return { problems, warnings, inventory: { texte: dump(fg), taille: dump(fs), graisse: dump(fw), bordure: dump(bd), fond: dump(bg), retraitCellule: dump(padX), hauteurRangée: dump(rowH) } }
+}

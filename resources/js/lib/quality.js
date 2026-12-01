@@ -26,7 +26,7 @@ export function qualityLevel(mos) {
 // Couleur du texte : neutre si c'est bon, orange si médiocre, rouge si mauvais
 export function qualityClass(mos) {
     if (mos === null || mos === undefined || mos >= 3.6) return ''
-    return mos >= DEGRADED_MOS ? 'text-amber-700' : 'text-red-600'
+    return mos >= DEGRADED_MOS ? 'text-[var(--warn)]' : 'text-[var(--neg)]'
 }
 
 export const QUALITY_SCALE = [

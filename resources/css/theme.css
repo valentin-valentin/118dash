@@ -1,0 +1,564 @@
+/*
+ * Nouveau style du panel : couleurs des deux thèmes et éléments partagés par les pages refaites.
+ * Thème sombre : classe « dark » sur <html>, posée seulement sur les pages refaites (config/ui.php, useTheme).
+ * Une seule famille de gris ; l'accent (violet) ne sert qu'aux états : élément actif, filtre choisi, lien, focus.
+ */
+:root {
+    --bg: #ffffff; --bg-side: #f7f8fa; --bg-sub: #f8f9fa; --bg-muted: #f2f3f5; --bg-hover: #f7f8fa; --row-hover: rgba(17, 24, 39, 0.05);
+    --line: #edeff2; --line-2: #e1e4e8; --line-3: #c8cdd4;
+    /* Fond de la rangée Total */
+    --bg-total: #f8f9fa;
+    --tx: #1a1c21; --tx-2: #4d535c; --tx-3: #6a717b; --tx-4: #9ca2ab;
+    --acc: #5048e5; --acc-bg: #f0f0fe; --acc-line: #cfd0fb; --acc-ink: #4038c8;
+    --pos: #0f7b4f; --neg: #c0362c; --warn: #995804; --badge: #c0362c;
+    --overlay: rgba(15, 17, 21, 0.42);
+    --shadow-1: 0 1px 2px rgba(20, 24, 32, 0.05);
+    --shadow-card: 0 0 0 1px rgba(20, 24, 32, 0.07), 0 1px 3px rgba(20, 24, 32, 0.04);
+    --shadow-pop: 0 0 0 1px rgba(20, 24, 32, 0.07), 0 10px 28px -6px rgba(20, 24, 32, 0.18);
+    /* Rentabilité (mosaïque des marques) : une seule teinte, du clair (moins) au foncé (plus) */
+    --rk-0: #eceefe; --rk-1: #cdd0fb; --rk-2: #9fa3f3; --rk-3: #5c57d8; --rk-4: #3f37b8;
+    --rk-0-ink: #2e2a6e; --rk-1-ink: #27226b; --rk-2-ink: #1d1857; --rk-3-ink: #fff; --rk-4-ink: #fff;
+    /* Rampe d'un nombre par case (grilles, colonnes à fond) : l'accent mêlé au fond, du plus clair au plus soutenu.
+       Contraste du texte ≥ 4,5:1 sur chaque niveau (clair : 14,7 · 12,2 · 9,0 · 5,9 · 6,2 ; sombre : 12,2 · 9,6 · 7,4 · 5,4 · 4,8) */
+    --ramp-1: color-mix(in srgb, var(--acc) 10%, var(--bg)); --ramp-2: color-mix(in srgb, var(--acc) 22%, var(--bg)); --ramp-3: color-mix(in srgb, var(--acc) 40%, var(--bg));
+    --ramp-4: color-mix(in srgb, var(--acc) 62%, var(--bg)); --ramp-5: var(--acc); --ramp-4-ink: var(--tx); --ramp-5-ink: #fff;
+    /* Police du nouveau style : le cadre et les pages refaites (les anciennes pages gardent la leur jusqu'à leur refonte) */
+    --ui-font: Inter, ui-sans-serif, system-ui, sans-serif;
+    --side-w: 200px;
+    --top-h: 56px;
+}
+html.dark {
+    --bg: #0f1115; --bg-side: #0b0d10; --bg-sub: #15181e; --bg-muted: #1c2027; --bg-hover: #171a20; --row-hover: rgba(255, 255, 255, 0.055);
+    --line: #20242b; --line-2: #2a2f37; --line-3: #3b414b;
+    /* Rangée Total : un palier au-dessus du fond (luminance ×1,09), sous le survol (--bg-muted) */
+    --bg-total: #181b22;
+    --tx: #eceef1; --tx-2: #aeb4bd; --tx-3: #868d97; --tx-4: #767c86;
+    --acc: #8d87ff; --acc-bg: #1d1c3a; --acc-line: #3a3770; --acc-ink: #aaa5ff;
+    --pos: #4fc28b; --neg: #f07f70; --warn: #e3a853; --badge: #c23a30;
+    --overlay: rgba(0, 0, 0, 0.66);
+    --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-card: 0 0 0 1px #22262d;
+    --shadow-pop: 0 0 0 1px #2a2f37, 0 12px 30px -6px rgba(0, 0, 0, 0.65);
+    /* Rampe sombre : même rapport de contraste d'un niveau au suivant (×1,32), le niveau 1 compris contre le fond */
+    --ramp-1: color-mix(in srgb, var(--acc) 26%, var(--bg)); --ramp-2: color-mix(in srgb, var(--acc) 36%, var(--bg)); --ramp-3: color-mix(in srgb, var(--acc) 47%, var(--bg));
+    --ramp-4: color-mix(in srgb, var(--acc) 60%, var(--bg)); --ramp-5: color-mix(in srgb, var(--acc) 74%, var(--bg)); --ramp-4-ink: var(--tx); --ramp-5-ink: #fff;
+    --rk-0: #1f2133; --rk-1: #2b2c57; --rk-2: #3d3b84; --rk-3: #5650b8; --rk-4: #7a74e8;
+    --rk-0-ink: #c9cbe8; --rk-1-ink: #d6d6f5; --rk-2-ink: #e4e3ff; --rk-3-ink: #fff; --rk-4-ink: #13113a;
+}
+
+/* Texte des pastilles colorées (.ui-ctag) : couleur enregistrée d'un Provider ou d'une company, mêlée au texte du thème
+   (règles à part : des variables du thème, relues par ui:check) */
+:root { --ct-slate: color-mix(in srgb, #64748b 66%, #1a1c21); --ct-gray: color-mix(in srgb, #6b7280 66%, #1a1c21); --ct-zinc: color-mix(in srgb, #71717a 66%, #1a1c21); --ct-red: color-mix(in srgb, #dc2626 66%, #1a1c21); --ct-orange: color-mix(in srgb, #ea580c 66%, #1a1c21); --ct-amber: color-mix(in srgb, #d97706 66%, #1a1c21); --ct-yellow: color-mix(in srgb, #ca8a04 66%, #1a1c21); --ct-lime: color-mix(in srgb, #65a30d 66%, #1a1c21); --ct-green: color-mix(in srgb, #16a34a 66%, #1a1c21); --ct-emerald: color-mix(in srgb, #059669 66%, #1a1c21); --ct-teal: color-mix(in srgb, #0d9488 66%, #1a1c21); --ct-cyan: color-mix(in srgb, #0891b2 66%, #1a1c21); --ct-sky: color-mix(in srgb, #0284c7 66%, #1a1c21); --ct-blue: color-mix(in srgb, #2563eb 66%, #1a1c21); --ct-indigo: color-mix(in srgb, #4f46e5 66%, #1a1c21); --ct-violet: color-mix(in srgb, #7c3aed 66%, #1a1c21); --ct-purple: color-mix(in srgb, #9333ea 66%, #1a1c21); --ct-fuchsia: color-mix(in srgb, #c026d3 66%, #1a1c21); --ct-pink: color-mix(in srgb, #db2777 66%, #1a1c21); --ct-rose: color-mix(in srgb, #e11d48 66%, #1a1c21); }
+html.dark { --ct-slate: color-mix(in srgb, #64748b 40%, #eceef1); --ct-gray: color-mix(in srgb, #6b7280 40%, #eceef1); --ct-zinc: color-mix(in srgb, #71717a 40%, #eceef1); --ct-red: color-mix(in srgb, #dc2626 40%, #eceef1); --ct-orange: color-mix(in srgb, #ea580c 40%, #eceef1); --ct-amber: color-mix(in srgb, #d97706 40%, #eceef1); --ct-yellow: color-mix(in srgb, #ca8a04 40%, #eceef1); --ct-lime: color-mix(in srgb, #65a30d 40%, #eceef1); --ct-green: color-mix(in srgb, #16a34a 40%, #eceef1); --ct-emerald: color-mix(in srgb, #059669 40%, #eceef1); --ct-teal: color-mix(in srgb, #0d9488 40%, #eceef1); --ct-cyan: color-mix(in srgb, #0891b2 40%, #eceef1); --ct-sky: color-mix(in srgb, #0284c7 40%, #eceef1); --ct-blue: color-mix(in srgb, #2563eb 40%, #eceef1); --ct-indigo: color-mix(in srgb, #4f46e5 40%, #eceef1); --ct-violet: color-mix(in srgb, #7c3aed 40%, #eceef1); --ct-purple: color-mix(in srgb, #9333ea 40%, #eceef1); --ct-fuchsia: color-mix(in srgb, #c026d3 40%, #eceef1); --ct-pink: color-mix(in srgb, #db2777 40%, #eceef1); --ct-rose: color-mix(in srgb, #e11d48 40%, #eceef1); }
+
+@layer components {
+    /* ─── Page ─── */
+    .ui-page { padding: 28px 32px 80px; display: flex; flex-direction: column; gap: 44px; color: var(--tx); font-family: var(--ui-font); font-size: 13.5px; line-height: 1.45; font-feature-settings: 'cv11' 1; }
+    .ui-head { display: flex; align-items: center; gap: 16px; margin-bottom: -28px; }
+    .ui-h1 { margin: 0; font-size: 26px; line-height: 34px; font-weight: 600; letter-spacing: -0.022em; }
+    /* Contrôles de l'en-tête de page : la hauteur des choix de période (34 px, kit) */
+    .ui-head .ui-seg { height: 34px; }
+    .ui-head-aside { margin-left: auto; display: flex; align-items: center; gap: 8px; min-height: 30px; }
+    /* Heure d'actualisation dans l'en-tête (« Actualisé il y a 12 s ») ; .err : actualisation impossible, chiffres gardés */
+    .ui-fresh { font-size: 12.5px; color: var(--tx-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .ui-fresh.err { color: var(--neg); }
+    .ui-block { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+    .ui-sec { display: flex; align-items: center; gap: 12px; min-height: 30px; }
+    .ui-h2 { margin: 0; font-size: 16px; line-height: 22px; font-weight: 600; letter-spacing: -0.012em; }
+    .ui-sec-sub { font-size: 13px; color: var(--tx-3); }
+    .ui-sec-tools { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+    .ui-note { margin: 0; font-size: 12.5px; color: var(--tx-3); }
+    .ui-more { display: inline-flex; align-items: center; gap: 2px; color: var(--acc); font-size: 13px; font-weight: 500; text-decoration: none; }
+    .ui-more:hover { color: var(--acc-ink); }
+    /* Lien qui est un bouton : sans cadre ni fond (copié dans Service et Quality jusqu'ici) */
+    button.ui-more { padding: 0; border: 0; background: transparent; font-family: inherit; line-height: inherit; cursor: pointer; white-space: nowrap; }
+    button.ui-more:focus-visible { outline: 2px solid var(--acc-line); outline-offset: 2px; border-radius: 3px; }
+    /* Identifiant technique (identifiant d'appel, clé) */
+    .ui-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+    /* Lien dans une rangée d'outils : même hauteur que les contrôles voisins (30 px) */
+    .ui-sec-tools > .ui-more { min-height: 30px; }
+    .ui-muted { color: var(--tx-3); }
+    .ui-neg { color: var(--neg); }
+    .ui-dim { opacity: 0.55; transition: opacity 0.15s; }
+    .ui-sk { height: 14px; margin: 6px 0; border-radius: 5px; background: var(--bg-muted); animation: ui-sk 1.2s ease-in-out infinite; }
+    @keyframes ui-sk { 50% { opacity: 0.5; } }
+    /* Fondu des sous-vues qui défilent (.ui-views sous 900 px) : présent tant qu'il reste des onglets à droite */
+    @keyframes ui-views-fade { 0%, 99% { mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); } 100% { mask-image: none; } }
+
+    /* ─── Cartes ─── */
+    .ui-card { border-radius: 10px; background: var(--bg); box-shadow: var(--shadow-card); overflow: clip; }
+    .ui-card.pad { padding: 16px; display: flex; flex-direction: column; gap: 12px; overflow: visible; }
+    .ui-card.fit { align-self: flex-start; max-width: 100%; }
+    .ui-card.fit .ui-table { width: auto; }
+    .ui-card.fit .ui-table:not(.grouped) th:not(.l), .ui-card.fit .ui-table:not(.grouped) td:not(.l) { padding-left: 32px; }
+
+    /* ─── Boutons, choix, étiquettes ─── */
+    .ui-btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; box-sizing: border-box; border: 1px solid var(--line-2); border-radius: 7px; background: var(--bg); color: var(--tx-2); font-weight: 500; font-size: 13px; white-space: nowrap; box-shadow: var(--shadow-1); }
+    .ui-btn:hover { color: var(--tx); border-color: var(--line-3); }
+    .ui-btn.icon { width: 30px; padding: 0; justify-content: center; }
+    /* Bouton d'icône dans une rangée de liste (écouter, appel précédent) : 26 px, la taille que quatre pages posaient chacune */
+    .ui-btn.icon.sm { width: 26px; height: 26px; }
+    /* Pause (lucide, en contour) : barres pleines, sinon elle se lit « 00 » à 13-16 px ; partout où elle sert (lecteur, ▶ des listes) */
+    svg.lucide-pause-icon { fill: currentColor; }
+    /* Bouton de texte d'une rangée de liste (Router, Supprimer) : même hauteur, 26 px */
+    .ui-btn.sm:not(.icon) { height: 26px; padding: 0 9px; font-size: 12.5px; }
+    .ui-cnt { min-width: 17px; height: 17px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: var(--acc-bg); color: var(--acc-ink); font-size: 11px; display: inline-flex; align-items: center; justify-content: center; }
+    .ui-seg { display: inline-flex; height: 30px; box-sizing: border-box; padding: 3px; border-radius: 8px; background: var(--bg-muted); }
+    .ui-seg button { padding: 0 11px; border: 0; border-radius: 6px; background: transparent; color: var(--tx-2); font-size: 13px; font-weight: 500; white-space: nowrap; }
+    .ui-seg button:hover { color: var(--tx); }
+    .ui-seg button.on { background: var(--bg); color: var(--tx); box-shadow: 0 0 0 1px var(--line-2), var(--shadow-1); }
+    .ui-tag { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 11px; background: var(--bg-muted); color: var(--tx-2); font-size: 12px; font-weight: 500; }
+    .ui-now { display: inline-flex; align-items: center; height: 18px; margin-left: 8px; padding: 0 7px; border-radius: 9px; background: var(--acc-bg); color: var(--acc-ink); font-size: 11px; font-weight: 500; vertical-align: 1px; }
+
+    /* ─── Menus déroulants ─── */
+    .ui-pop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; width: 240px; max-height: 392px; display: flex; flex-direction: column; padding: 5px; box-sizing: border-box; border-radius: 10px; background: var(--bg); box-shadow: var(--shadow-pop); white-space: nowrap; color: var(--tx); font-weight: 400; font-size: 13px; }
+    .ui-pop.wide { width: 290px; }
+    .ui-pop.right { left: auto; right: 0; width: 250px; }
+    .ui-pop-l { overflow-y: auto; }
+    .ui-opt { display: flex; align-items: center; gap: 10px; width: 100%; height: 32px; padding: 0 9px; box-sizing: border-box; border: 0; border-radius: 6px; background: transparent; color: var(--tx); font-size: 13px; text-align: left; cursor: pointer; }
+    .ui-opt:hover { background: var(--bg-sub); }
+    .ui-opt.sel { color: var(--acc-ink); font-weight: 500; }
+    .ui-opt.empty { color: var(--tx-3); cursor: default; }
+    .ui-opt input { flex: none; margin: 0; width: 15px; height: 15px; accent-color: var(--acc); }
+    .ui-opt span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+    /* ─── Tableaux ───
+       Lignes blanches et filets fins ; la valeur, et dessous sa comparaison en petit (.v / .d).
+       Total (.r-total) : fond gris très clair et gras. Semaine (.r-week) : gras et filet marqué au-dessus. */
+    /* Cadre de défilement d'un tableau (ModelTable) : il défile sous 1 320 px et dans les fenêtres ; fondu sur le bord droit
+       tant qu'il reste du contenu à droite */
+    .ui-twrap { position: relative; }
+    .ui-twrap.more::after { content: ''; position: absolute; top: 0; right: 0; bottom: 0; z-index: 3; width: 36px; pointer-events: none; background: linear-gradient(to right, transparent, var(--bg) 85%); }
+    .ui-table { --grp-h: 34px; width: 100%; border-collapse: separate; border-spacing: 0; white-space: nowrap; color: var(--tx); }
+    /* Retraits : un seul jeu de variables pour tous les tableaux (cellule, bords, séparation de groupe, filet) ; les densités et
+       les écrans étroits ne changent que les variables */
+    .ui-table { --cell-x: 14px; --edge-x: 20px; --group-x: 32px; --sep-x: 16px; --ui-lw: 150px; --ui-cw: 100px; }
+    .ui-table th { position: sticky; top: var(--top-h); z-index: 2; height: 40px; padding: 0 var(--cell-x); text-align: right; font-size: 12.5px; font-weight: 500; color: var(--tx-3); border-bottom: 1px solid var(--line-2); background: var(--bg); }
+    .ui-table th.l, .ui-table td.l { text-align: left; }
+    /* Libellé sur la même ligne de base que les valeurs (.v : 19 px) */
+    /* Toutes les cases à la hauteur de ligne de .v : même ligne de base dans les tableaux écrits à la main (T7) */
+    .ui-table td { line-height: 19px; }
+    /* Colonne de texte (numéro, nom) hors de la colonne des libellés : à gauche, sur une ligne */
+    .ui-table th.txt, .ui-table td.txt { text-align: left; }
+    .ui-table th:first-child, .ui-table td:first-child { padding-left: var(--edge-x); }
+    .ui-table th:last-child, .ui-table td:last-child { padding-right: var(--edge-x); }
+    .ui-table .gs { padding-left: var(--group-x); }
+    /* Chiffres à chasse fixe seulement dans les cellules de chiffres (pas les titres, libellés ni dates) */
+    .ui-table td:not(.l) { font-variant-numeric: tabular-nums; }
+    .ui-table td { padding: 9px var(--cell-x); text-align: right; vertical-align: top; border-bottom: 1px solid var(--line); }
+    .ui-table tbody:last-child tr:last-child td { border-bottom: 0; }
+    /* La couleur vient de la cellule ou de la valeur (ui-neg, ui-muted…), sinon du tableau */
+    .ui-table .v { font-size: 13.5px; line-height: 19px; }
+    .ui-table .d { min-height: 16px; font-size: 12px; line-height: 16px; color: var(--tx-3); }
+    .ui-table .d.up { color: var(--pos); }
+    .ui-table .d.down { color: var(--neg); }
+    .ui-table td.strong .v { font-weight: 600; }
+    .ui-table .lbl { font-size: 13.5px; line-height: 19px; font-weight: 500; }
+    .ui-table .sub { font-size: 12px; line-height: 16px; color: var(--tx-3); }
+    /* Sous-ligne d'un libellé de rangée : passe à la ligne plutôt que de sortir de la colonne */
+    .ui-table td.l .sub { white-space: normal; }
+    .ui-table .r-total td { background: var(--bg-total); }
+    .ui-table .r-total .v, .ui-table .r-total .lbl { font-weight: 600; }
+    /* Filet au-dessus d'une semaine : tracé dans la case (ombre), la rangée garde la hauteur des autres */
+    .ui-table .r-week td { box-shadow: inset 0 1px 0 var(--line-2); }
+    .ui-table tbody:nth-child(2) .r-week td { box-shadow: none; }
+    .ui-table .r-week .v, .ui-table .r-week .lbl { font-weight: 600; }
+    .ui-table .r-link { cursor: pointer; }
+    .ui-table .r-link td { transition: background 0.08s; }
+    /* Survol seulement sur une ligne cliquable et avec une souris (sur téléphone, un toucher laisserait la ligne grisée) ;
+       gris plus marqué que la rangée Total (--bg-sub), pour ne pas se confondre avec elle */
+    /* Survol d'une rangée : TOUTES les rangées de tous les tableaux, cases colorées comprises (rampe, Total, sélection, colonne figée).
+       Un voile posé par-dessus le fond de chaque case (background-image) : la couleur propre de la case reste, la rangée entière s'assombrit d'un cran. */
+    @media (hover: hover) { .ui-table tbody tr:hover > td { background-image: linear-gradient(var(--row-hover), var(--row-hover)); } }
+    .ui-table .sun .v, .ui-table .sun td.l { color: var(--tx-3); }
+    .ui-table .sun .d.up, .ui-table .sun .d.down { color: var(--tx-3); }
+    /* Texte vide aligné sur les en-têtes : le retrait des bords du tableau (14 px au téléphone) */
+    .ui-table td.empty { padding: 28px var(--edge-x); color: var(--tx-3); }
+    .ui-table th.sortable { cursor: pointer; user-select: none; }
+    .ui-table th.sortable:hover, .ui-table th.sorted { color: var(--tx); }
+
+    /* En-têtes de groupe de colonnes (tr.grp, libellé centré sur ses colonnes) et en-têtes sur deux lignes (th.w2) */
+    .ui-table thead tr.grp th { height: var(--grp-h); padding-top: 0; padding-bottom: 0; vertical-align: middle; color: var(--tx-2); border-bottom: 0; }
+    .ui-table thead tr.grp th.g { border-bottom: 1px solid var(--line); text-align: center; }
+    .ui-table thead tr.grp + tr th { top: calc(var(--top-h) + var(--grp-h)); }
+    /* En-tête sur deux lignes au plus, coupé seulement là où le libellé le dit (« \n » dans ModelTable) */
+    .ui-table th.w2 { height: 48px; line-height: 16px; vertical-align: bottom; padding-bottom: 7px; white-space: normal; }
+    /* Tableaux à groupes : un filet vertical entre les groupes, le trait sous le nom du groupe s'arrête avant le filet */
+    /* Tableaux à groupes : un filet devant chaque groupe (le premier compris, ModelTable pose .gs et .ge), le même espace
+       (--sep-x) de chaque côté du filet ; le trait sous le nom du groupe va d'un filet à l'autre. Un seul gris pour les lignes
+       à l'intérieur d'un tableau (--line, comme entre les rangées) ; la ligne sous l'en-tête garde --line-2 (Dashboard) */
+    .ui-table.grouped th.gs, .ui-table.grouped td.gs { padding-left: var(--sep-x); border-left: 1px solid var(--line); }
+    .ui-table.grouped th.ge, .ui-table.grouped td.ge { padding-right: var(--sep-x); }
+    .ui-table.grouped thead tr.grp th.g { border-bottom: 1px solid var(--line); }
+    /* Colonnes de chiffres de même largeur : la première colonne a sa largeur (colgroup), les autres se partagent le reste */
+    .ui-table.even { table-layout: fixed; }
+    .ui-card.fit .ui-table.even { width: auto; }
+    .ui-table th .ui-thsub { font-weight: 400; color: var(--tx-4); font-size: 11.5px; }
+    /* Densité serrée pour les tableaux de 10 colonnes et plus */
+    /* Densité serrée (tableaux de chiffres à groupes) : le même retrait partout, de chaque côté d'un filet aussi */
+    .ui-table.dense { --cell-x: 9px; --group-x: 24px; --sep-x: 9px; }
+    /* Tableau très large (14 colonnes, demi-heure par demi-heure) : en dessous de sa largeur utile, il défile */
+    .ui-table.dense.b2 { min-width: 1150px; }
+    /* Zéro grisé ; sous-total ; lignes en retrait */
+    .ui-table td.zero, .ui-table td.zero .v, .ui-table .d.nil { color: var(--tx-4); }
+    /* Zéro ou « — » d'une ligne Total ou d'une colonne clé : gris et en graisse normale (rien à souligner) */
+    .ui-table .r-total td.zero .v, .ui-table .r-week td.zero .v, .ui-table td.strong.zero .v { font-weight: 400; }
+    .ui-table .r-sub .lbl { font-weight: 500; }
+    .ui-table td.l.in, .ui-table td.l.in:first-child { padding-left: 36px; color: var(--tx-2); }
+    .ui-table td.l.in2, .ui-table td.l.in2:first-child { padding-left: 52px; color: var(--tx-3); }
+    /* Part : sous la valeur (--tx), au-dessus de son écart (.d, --tx-3) et d'un zéro (--tx-4), en clair comme en sombre ; la part
+       d'une rangée Total (100 %, une constante) en graisse normale (Service, finition 3, D4, D8) */
+    .ui-table td.part { color: var(--tx-2); }
+    .ui-table .r-total td.part .v { font-weight: 400; }
+
+    /* Rampe (une seule teinte, l'accent) : cases à fond et pastilles de légende */
+    .ui-ramp-1 { background: var(--ramp-1); } .ui-ramp-2 { background: var(--ramp-2); } .ui-ramp-3 { background: var(--ramp-3); }
+    .ui-ramp-4 { background: var(--ramp-4); color: var(--ramp-4-ink); } .ui-ramp-5 { background: var(--ramp-5); color: var(--ramp-5-ink); font-weight: 500; }
+    .ui-table td.ui-ramp-4 .v, .ui-table td.ui-ramp-5 .v { color: inherit; }
+    /* Case colorée d'un tableau : 1 px du fond en bas, le filet de ligne reste lisible entre deux cases */
+    .ui-table td[class*='ui-ramp-']:not(.c) { box-shadow: inset 0 -1px 0 var(--bg); }
+    .ui-legend i.ui-ramp-0 { box-shadow: inset 0 0 0 1px var(--line-2); }
+
+    /* Grille d'un nombre par case (jours en colonnes, demi-heures en lignes) */
+    .ui-table.ui-heat { table-layout: fixed; }
+
+    .ui-table.ui-heat thead th { vertical-align: bottom; padding-bottom: 7px; }
+    /* Grille : chiffres et en-têtes de jour à droite, un filet (--line) entre les jours, la même case que les autres tableaux */
+    .ui-table.ui-heat th:not(:first-child), .ui-table.ui-heat td:not(:first-child) { border-left: 1px solid var(--line); }
+    .ui-table.ui-heat td.c[class*='ui-ramp-'] { box-shadow: inset 0 -1px 0 var(--bg); }
+    .ui-table.ui-heat td.c { cursor: pointer; }
+    @media (hover: hover) { .ui-table.ui-heat td.c:hover, .ui-table.ui-heat td.c[class*='ui-ramp-']:hover { box-shadow: inset 0 0 0 2px var(--tx-3); } }
+    .ui-table.ui-heat td.c.out { cursor: default; }
+    .ui-table.ui-heat td.c.out:hover { box-shadow: none; }
+
+    /* Menu à intercalaires */
+    .ui-pop.menu { width: 280px; max-height: none; }
+    .ui-pop-sec { padding: 8px 9px 4px; font-size: 11.5px; font-weight: 500; color: var(--tx-3); }
+    .ui-pop-sec:not(:first-child) { margin-top: 4px; border-top: 1px solid var(--line); padding-top: 9px; }
+
+    /* Contenu d'une fenêtre de détail : titres de partie, tableaux collés aux bords, ou deux colonnes */
+    /* Fenêtre en une colonne : parties titrées, tableaux encadrés et ajustés (colonnes communes, ModelTable lw/cw) */
+    .ui-dlg-flat { display: flex; flex-direction: column; align-items: flex-start; gap: 22px; padding: 18px 20px 24px; }
+    .ui-dlg-flat > div { max-width: 100%; overflow-x: auto; }
+    .ui-dlg-flat .ui-dlg-h4 .ui-more { margin-left: auto; }
+    .ui-dlg-flat .ui-table { width: auto; }
+    /* Tableaux d'une même fenêtre : une seule largeur (tw), colonne des libellés fixe, les chiffres se partagent le reste */
+    .ui-table.tw { width: var(--tw); }
+    /* Tableau d'une fenêtre : dans un cadre arrondi qui coupe ses coins (fonds de rangées compris) */
+    .ui-tbox { max-width: 100%; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+    .ui-tbox .ui-tscroll { overflow-x: auto; }
+    .ui-tbox .ui-table tbody:last-child tr:last-child td { border-bottom: 0; }
+    .ui-dlg-flat .ui-table th { position: static; }
+    .ui-dlg-flat .ui-table { --edge-x: 14px; }
+    .ui-dlg-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px 24px; padding: 18px 20px 24px; align-items: start; }
+    .ui-dlg-cols > .wide { grid-column: 1 / -1; }
+    .ui-dlg-cols > div { min-width: 0; }
+    .ui-dlg-cols .ui-table th { position: static; }
+    .ui-dlg-cols .ui-table, .ui-dlg-flat .ui-table { --edge-x: 14px; }
+    /* Libellé long d'une fenêtre : passe à la ligne plutôt que de chevaucher sa valeur */
+    .ui-dlg-cols .ui-table td.l, .ui-dlg-flat .ui-table td.l { white-space: normal; overflow-wrap: break-word; }
+    .ui-dlg-cols .ui-table td.l.nw, .ui-dlg-flat .ui-table td.l.nw { white-space: nowrap; }
+    .ui-dlg-cols .ui-table td.l.in:first-child { padding-left: 30px; } .ui-dlg-cols .ui-table td.l.in2:first-child { padding-left: 46px; }
+    .ui-dlg-h4 { display: flex; align-items: baseline; gap: 12px; margin: 0 0 8px; font-size: 13.5px; font-weight: 600; }
+    .ui-dlg-h4 .ui-more { margin-left: auto; font-size: 12.5px; }
+    /* Précision grise après le titre d'une section de fenêtre (« Jour par jour  clic sur un jour : son déroulé ») : comme .ui-sec-sub */
+    .ui-dlg-h4 .ui-dlg-sub { font-size: 13px; font-weight: 400; color: var(--tx-3); }
+    .ui-table td.ui-grp-row { color: var(--tx-3); font-size: 12px; padding-top: 10px; padding-bottom: 4px; }
+
+    /* Plateforme : notre serveur (accent), Voxnode (gris), aucune (rouge) */
+    .ui-pf { display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 2px; vertical-align: 0; }
+    .ui-pf.ours { background: var(--acc); }
+    .ui-pf.theirs { background: var(--tx-4); }
+    .ui-pf.none { background: var(--neg); }
+    /* Carré sans couleur : ligne libre, adresse inconnue */
+    .ui-pf.hollow { background: transparent; box-shadow: inset 0 0 0 1.5px var(--tx-4); }
+
+    /* Niveau d'une période (bon / moyen / mauvais / trop) : point, case de grille, pastille de légende */
+    .ui-lv { display: inline-block; width: 8px; height: 8px; margin-right: 10px; border-radius: 50%; vertical-align: 1px; background: var(--line-2); }
+    .ui-lv.bad { background: var(--neg); }
+    .ui-lv.mid { background: var(--warn); }
+    .ui-lv.good { background: var(--pos); }
+    .ui-lv.over { background: var(--acc); }
+    .ui-tint.bad { background: color-mix(in srgb, var(--neg) 16%, var(--bg)); color: var(--neg); font-weight: 600; }
+    .ui-tint.mid { background: color-mix(in srgb, var(--warn) 16%, var(--bg)); }
+    .ui-tint.good { background: color-mix(in srgb, var(--pos) 12%, var(--bg)); }
+    .ui-tint.over { background: color-mix(in srgb, var(--acc) 12%, var(--bg)); }
+    .ui-tint.none { background: var(--bg-sub); color: var(--tx-3); }
+    .ui-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; font-size: 12.5px; color: var(--tx-3); }
+    .ui-legends { display: flex; flex-wrap: wrap; gap: 6px 40px; }
+    .ui-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+    .ui-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+
+    /* ─── Ajouts du kit (Marques demandées, plan § 8.8) : définis en clair et en sombre par les tokens ─── */
+    /* Bouton principal : l'action de l'écran (une seule), avec sa touche (.ui-kbd) */
+    .ui-btn.primary { border-color: var(--acc); background: var(--acc); color: #fff; }
+    .ui-btn.primary:hover { border-color: var(--acc-ink); background: var(--acc-ink); color: #fff; }
+    html.dark .ui-btn.primary, html.dark .ui-btn.primary:hover { color: var(--bg); }
+    /* Bouton désactivé : texte --tx-4, sans ombre ; le principal passe en gris (on ne le prend pas pour actif) */
+    .ui-btn { cursor: pointer; text-decoration: none; }
+    .ui-btn:disabled, .ui-btn:disabled:hover { border-color: var(--line-2); color: var(--tx-4); box-shadow: none; cursor: default; }
+    .ui-btn.primary:disabled, .ui-btn.primary:disabled:hover, html.dark .ui-btn.primary:disabled { border-color: var(--line-2); background: var(--bg-muted); color: var(--tx-4); }
+    /* Action qui retire ou abandonne : bouton secondaire au texte rouge ; .primary.danger : confirmation d'une suppression */
+    .ui-btn.danger, .ui-btn.danger:hover { color: var(--neg); }
+    .ui-btn.danger:hover { border-color: var(--neg); }
+    .ui-btn.primary.danger, .ui-btn.primary.danger:hover, html.dark .ui-btn.primary.danger { border-color: var(--neg); background: var(--neg); color: #fff; }
+    html.dark .ui-btn.primary.danger { color: var(--bg); }
+    .ui-btn.primary.danger:hover { filter: brightness(0.94); }
+    /* Bouton d'écoute dans une liste : allumé tant qu'il joue */
+    .ui-btn.on { border-color: var(--acc-line); background: var(--acc-bg); color: var(--acc-ink); }
+    /* Contrôles de l'en-tête de page : la hauteur des choix de période (34 px) */
+    .ui-head .ui-btn { height: 34px; }
+    .ui-head .ui-btn.icon { width: 34px; }
+    .ui-seg button:disabled, .ui-seg button:disabled:hover { color: var(--tx-4); cursor: default; }
+    /* Compteur dans une bascule ou une sous-vue ; .bad : seulement pour une alerte */
+    .ui-seg .n { margin-left: 6px; color: var(--tx-3); font-weight: 400; font-variant-numeric: tabular-nums; }
+    .ui-seg button.on .n { color: var(--tx-2); }
+    /* Compteur d'alerte : rouge aussi dans l'onglet ouvert (.on .n, plus précis, le passait en gris) */
+    .ui-seg .n.bad, .ui-seg button.on .n.bad { color: var(--neg); font-weight: 500; }
+    /* Sous-vues d'une page : la rangée d'onglets sous l'en-tête (34 px) */
+    .ui-seg.ui-views { align-self: flex-start; height: 34px; }
+    /* Un seul style de focus au clavier (celui de la recherche .find) : bord accent et halo de 3 px */
+    .ui-btn:focus-visible, .ui-chip:focus-visible, .ui-opt:focus-visible, .ui-seg button:focus-visible, .ui-lnk:focus-visible { outline: 0; box-shadow: 0 0 0 3px var(--acc-bg), 0 0 0 1px var(--acc-line); }
+    /* ─── Champs : un seul style (30 px, bord --line-2, focus accent, erreur rouge, désactivé grisé) ───
+       .ui-input : le champ nu (input, textarea, select) ; .ui-field : le cadre d'un champ avec son unité (TextField) ;
+       .ui-find : la recherche (SearchField) */
+    .ui-input, .ui-field, .ui-find { width: 100%; max-width: 100%; height: 30px; box-sizing: border-box; border: 1px solid var(--line-2); border-radius: 7px; background: var(--bg); color: var(--tx); box-shadow: var(--shadow-1); font: inherit; font-size: 13px; }
+    .ui-input { padding: 0 10px; outline: 0; }
+    .ui-input::placeholder, .ui-field input::placeholder, .ui-find input::placeholder { color: var(--tx-4); }
+    .ui-input:focus, .ui-field:focus-within, .ui-find:focus-within { border-color: var(--acc-line); box-shadow: 0 0 0 3px var(--acc-bg); }
+    .ui-input.bad, .ui-field.bad { border-color: var(--neg); }
+    /* background-color seulement : un select désactivé garde son chevron (le raccourci « background » l'effaçait) */
+    .ui-input:disabled, .ui-field.off { background-color: var(--bg-sub); color: var(--tx-3); box-shadow: none; }
+    textarea.ui-input { display: block; height: auto; padding: 5px 10px; line-height: 20px; resize: vertical; font-variant-numeric: tabular-nums; }
+    select.ui-input { padding-right: 30px; appearance: none; cursor: pointer; font-variant-numeric: tabular-nums;
+        background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236a717b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") right 9px center / 14px no-repeat; }
+    html.dark select.ui-input { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23868d97' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+    /* Désactivé : la liste garde son chevron, en --tx-4 (clair #9ca2ab, sombre #767c86) */
+    select.ui-input:disabled { background-color: var(--bg-sub); cursor: default;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239ca2ab' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+    html.dark select.ui-input:disabled { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23767c86' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+    /* Liste de choix sans valeur : le texte d'attente en gris (les options restent en --tx dans la liste ouverte) */
+    select.ui-input:has(option:disabled:checked) { color: var(--tx-4); }
+    select.ui-input option { color: var(--tx); }
+    .ui-field { display: inline-flex; align-items: center; padding: 0 10px; }
+    .ui-field input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; }
+    .ui-field.off input { color: var(--tx-3); }
+    .ui-field.mono input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+    /* Montant : chiffres à droite, contre l'unité */
+    .ui-field.num input { text-align: right; font-variant-numeric: tabular-nums; }
+    .ui-field .sfx { flex: none; margin-left: 8px; font-size: 12.5px; color: var(--tx-3); }
+    /* Recherche : loupe, champ, croix d'effacement (la croix native est masquée), touche rappelée */
+    .ui-find { display: inline-flex; align-items: center; gap: 7px; width: auto; padding: 0 4px 0 10px; color: var(--tx-3); }
+    .ui-find > svg { flex: none; }
+    .ui-find input { flex: 1; width: var(--find-w, 240px); min-width: 0; height: 30px; margin: -1px 0; padding: 0; border: 0; outline: 0; background: transparent; color: var(--tx); font: inherit; }
+    .ui-find input::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
+    /* Croix : toute la hauteur du champ (30 px, comme l'input : contrôles d'une rangée à la même hauteur) ; le fond de survol reste un carré de 22 px */
+    .ui-find .clr { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 30px; margin: -1px 0; padding: 0; border: 0; background: transparent; color: var(--tx-3); cursor: pointer; }
+    .ui-find .clr::before { content: ''; position: absolute; inset: 4px 0; border-radius: 5px; }
+    .ui-find .clr > svg { position: relative; }
+    .ui-find .clr:hover { color: var(--tx); }
+    .ui-find .clr:hover::before { background: var(--bg-muted); }
+    .ui-find .ui-kbd { margin-right: 3px; }
+    /* Touche masquée au focus, sa place gardée : le champ ne change pas de largeur quand on clique dedans */
+    .ui-find:focus-within .ui-kbd { visibility: hidden; }
+    /* Toute la largeur : .full, jamais .block (l'utilitaire Tailwind .block, calque utilities, l'emporterait : display: block) */
+    .ui-find.full { display: flex; width: 100%; }
+    .ui-find.full input { width: auto; }
+    .ui-find input::selection { background: var(--acc-line); color: var(--tx); }
+
+    /* ─── Liste de faits (fiches, fenêtres) : <dl class="ui-facts"><div><dt>Libellé</dt><dd>Valeur</dd></div></dl> ───
+       Libellé sur --facts-lw (140 px, réglable par la page), pas de 20 px de ligne et 6 px d'écart ; « — » et zéro : .nil */
+    /* Deux écritures admises : une rangée par <div>, ou dt / dd à la suite (même grille) */
+    .ui-facts { --facts-lw: 140px; margin: 0; display: grid; grid-template-columns: var(--facts-lw) minmax(0, 1fr); gap: 6px 16px; align-content: start; align-items: baseline; font-size: 13px; line-height: 20px; }
+    .ui-facts > div { grid-column: 1 / -1; display: grid; grid-template-columns: var(--facts-lw) minmax(0, 1fr); gap: 16px; align-items: baseline; }
+    .ui-facts dt { color: var(--tx-3); overflow-wrap: anywhere; }
+    .ui-facts dd { margin: 0; min-width: 0; color: var(--tx); overflow-wrap: anywhere; }
+    .ui-facts .nil, .ui-facts dd.nil { color: var(--tx-4); }
+    .ui-facts dd.strong { font-weight: 600; }
+    /* Zéro et « — » : gris et en graisse normale, même sur une valeur clé (comme td.strong.zero) */
+    .ui-facts dd.strong.nil { font-weight: 400; }
+    .ui-facts.boxed { padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; }
+    .ui-facts.num, .ui-facts.num > div { grid-template-columns: minmax(0, 1fr) auto; }
+    .ui-facts.num dd { text-align: right; font-variant-numeric: tabular-nums; }
+    .ui-facts .sum { padding-top: 6px; border-top: 1px solid var(--line); }
+    .ui-facts .sum dt, .ui-facts .sum dd { color: var(--tx); font-weight: 600; }
+    /* Zéro d'une rangée de total : gris et en graisse normale, comme .r-total td.zero .v des tableaux (kit-unification, « Zéros ») */
+    .ui-facts .sum dd.nil { color: var(--tx-4); font-weight: 400; }
+
+    /* ─── Message dans la page (Notice) : erreur de chargement, conflit, avertissement ─── */
+    .ui-alert { display: flex; align-items: center; gap: 12px; min-height: 40px; margin: 0; padding: 6px 8px 6px 14px; box-sizing: border-box; border-radius: 9px; background: var(--bg-sub); box-shadow: inset 0 0 0 1px var(--line-2); color: var(--tx); font-size: 13px; }
+    .ui-alert.error { background: color-mix(in srgb, var(--neg) 9%, var(--bg)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--neg) 25%, transparent); color: var(--neg); }
+    .ui-alert > svg { flex: none; }
+    .ui-alert .t { flex: 1; min-width: 0; }
+    .ui-alert .act { flex: none; display: flex; align-items: center; gap: 8px; }
+    /* Bouton d'action en dernier (sans croix) : cadre à 6 px du bord en haut, à droite et en bas (la croix, elle, garde 8 px :
+       son icône tombe à 14 px du bord, comme le texte à gauche) */
+    .ui-alert .act:last-child { margin-right: -2px; }
+    .ui-alert .x { flex: none; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--tx-3); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+    .ui-alert .x:hover { color: var(--tx); background: var(--bg-muted); }
+    /* Champ de recherche : la croix native de WebKit (bleue, hors thème) est remplacée par la croix grise des icônes ; la
+       sélection prend l'accent du thème (D9, N3) */
+    .ui-input[type=search]::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; width: 14px; height: 14px; margin: 0 0 0 6px; background: var(--tx-3); cursor: pointer;
+        -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E") center / 14px no-repeat;
+        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E") center / 14px no-repeat; }
+    .ui-input[type=search]::-webkit-search-cancel-button:hover { background: var(--tx); }
+    .ui-input::selection { background: var(--acc-line); color: var(--tx); }
+    /* Pastille cochable (autres noms, appels d'une demande), distincte de .ui-tag : bord, coche ✓ quand cochée ; .fact = le fait */
+    .ui-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 26px; padding: 0 10px; box-sizing: border-box; border: 1px solid var(--line-2); border-radius: 13px; background: var(--bg); color: var(--tx-2); font: inherit; font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+    .ui-chip:hover { border-color: var(--line-3); color: var(--tx); }
+    .ui-chip.on { border-color: var(--acc-line); background: var(--acc-bg); color: var(--acc-ink); }
+    .ui-chip.on::before { content: '✓'; font-size: 11px; }
+    .ui-chip .fact { overflow: hidden; text-overflow: ellipsis; font-weight: 400; color: var(--tx-3); }
+    .ui-chip:disabled { opacity: 0.5; cursor: default; }
+    /* Interrupteur 28 × 16 dans une zone de clic de 30 px : <label class="ui-switch"><input type="checkbox"><i /></label> ;
+       piste éteinte --tx-3 en clair (3:1 sur le fond), --tx-4 en sombre ; bloqué : même piste que sa valeur, curseur interdit
+       (pas d'opacité : un gris par sens, pastille blanche partout, D5 et N14 de Marques) */
+    .ui-switch { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; vertical-align: middle; cursor: pointer; }
+    .ui-switch input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; }
+    .ui-switch i { position: relative; flex: none; width: 28px; height: 16px; border-radius: 8px; background: var(--tx-3); transition: background 0.12s; }
+    html.dark .ui-switch i { background: var(--tx-4); }
+    /* Pastille blanche en clair comme en sombre : sur la piste, elle se lit comme une pastille, pas comme un trou */
+    .ui-switch i::after { content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: transform 0.12s; }
+    .ui-switch input:checked + i, html.dark .ui-switch input:checked + i { background: var(--acc); }
+    .ui-switch input:checked + i::after { transform: translateX(12px); }
+    .ui-switch:has(input:disabled) { cursor: not-allowed; }
+    /* .idle : réglage sans effet pour l'instant (Message quand Transfert est à non) ; piste neutre quelle que soit la valeur,
+       l'accent ne marque que ce qui agit ; reste cliquable (ce n'est pas l'état désactivé) */
+    .ui-switch.idle i, .ui-switch.idle input:checked + i, html.dark .ui-switch.idle input:checked + i { background: var(--tx-4); }
+    /* En sombre, --tx-4 est déjà la piste « non » : la piste neutre descend d'un palier (--line-3), contraste 2,5:1 avec « non » (D5) */
+    html.dark .ui-switch.idle i, html.dark .ui-switch.idle input:checked + i { background: var(--line-3); }
+    .ui-switch input:focus-visible + i { box-shadow: 0 0 0 3px var(--acc-bg), 0 0 0 1px var(--acc-line); }
+    /* Case à cocher (listes, lot, récapitulatif) : <input type="checkbox" class="ui-check"> ; 15 px, bord --line-3, fond --bg ;
+       cochée ou partielle : fond --acc, coche --bg. Même aspect en clair et en sombre (la case native, en sombre, est un carré
+       gris plein qui a l'air désactivé) */
+    .ui-check { --ck-on: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.6 6.3l2.2 2.2 4.6-4.8' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+        --ck-mixed: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 6h6' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E");
+        appearance: none; -webkit-appearance: none; flex: none; width: 15px; height: 15px; margin: 0; box-sizing: border-box; border: 1px solid var(--line-3); border-radius: 4px; background: var(--bg) center / 12px 12px no-repeat; vertical-align: -3px; cursor: pointer; }
+    html.dark .ui-check { --ck-on: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.6 6.3l2.2 2.2 4.6-4.8' fill='none' stroke='%230f1115' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+        --ck-mixed: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 6h6' fill='none' stroke='%230f1115' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E"); }
+    .ui-check:hover { border-color: var(--tx-4); }
+    .ui-check:checked, .ui-check:indeterminate { border-color: var(--acc); background-color: var(--acc); background-image: var(--ck-on); }
+    .ui-check:indeterminate { background-image: var(--ck-mixed); }
+    .ui-check:focus-visible { outline: 0; box-shadow: 0 0 0 3px var(--acc-bg), 0 0 0 1px var(--acc-line); }
+    .ui-check:disabled { border-color: var(--line-2); background-color: var(--bg-sub); cursor: default; }
+    .ui-check:checked:disabled, .ui-check:indeterminate:disabled { border-color: var(--line-3); background-color: var(--line-3); }
+    /* Étiquette de touche, sur un bouton ou dans une infobulle */
+    /* Police de l'interface (et non à chasse fixe) : les symboles ⌫ ↵ ⌘ y gardent une taille lisible à côté des lettres */
+    .ui-kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; border: 1px solid var(--line-2); border-radius: 4px; background: var(--bg-sub); color: var(--tx-3); font: 500 11.5px/1 var(--ui-font); }
+    .ui-btn.primary .ui-kbd { border-color: transparent; background: rgb(255 255 255 / 0.28); color: #fff; }
+    html.dark .ui-btn.primary .ui-kbd { background: rgb(0 0 0 / 0.2); color: var(--bg); }
+    /* Ligne ou pile active : filet accent à gauche (sans décaler le texte) et fond accent, gardé au survol */
+    .r-sel { background: var(--acc-bg); box-shadow: inset 2px 0 0 var(--acc); }
+    .ui-table .r-sel td { background: var(--acc-bg); }
+    .ui-table .r-sel td:first-child { box-shadow: inset 2px 0 0 var(--acc); }
+    @media (hover: hover) { .ui-table .r-link.r-sel:hover td { background: var(--acc-bg); } }
+    /* Deux volets (liste de 400 px, 360 px sous 1 320 px ; dossier) qui défilent chacun ; un seul volet sous 900 px */
+    .ui-split { display: grid; grid-template-columns: 400px minmax(0, 1fr); min-height: 0; border-top: 1px solid var(--line); }
+    .ui-split > * { --top-h: 0px; min-width: 0; min-height: 0; overflow-y: auto; }
+    .ui-split > :first-child { border-right: 1px solid var(--line); }
+    /* Barre collée en haut d'un volet (barre de décision) */
+    .ui-bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; min-height: 54px; padding: 0 24px; box-sizing: border-box; background: var(--bg); border-bottom: 1px solid var(--line); }
+    /* Lien d'action dans un texte */
+    .ui-lnk { padding: 0; border: 0; border-radius: 3px; background: none; color: var(--acc); font: inherit; font-weight: 500; cursor: pointer; text-decoration: none; }
+    .ui-lnk:hover { color: var(--acc-ink); }
+    .ui-lnk:disabled, .ui-lnk:disabled:hover { color: var(--tx-4); cursor: default; }
+
+    /* Couleurs des companies (noms enregistrés dans la base) */
+    .ui-sw { display: inline-block; width: 8px; height: 8px; margin-right: 9px; border-radius: 2px; vertical-align: 1px; background: var(--tx-4); }
+    .ui-sw.c-slate { background: #64748b; } .ui-sw.c-gray { background: #6b7280; } .ui-sw.c-zinc { background: #71717a; } .ui-sw.c-red { background: #dc2626; } .ui-sw.c-orange { background: #ea580c; } .ui-sw.c-amber { background: #d97706; } .ui-sw.c-yellow { background: #ca8a04; } .ui-sw.c-lime { background: #65a30d; } .ui-sw.c-green { background: #16a34a; } .ui-sw.c-emerald { background: #059669; } .ui-sw.c-teal { background: #0d9488; } .ui-sw.c-cyan { background: #0891b2; } .ui-sw.c-sky { background: #0284c7; } .ui-sw.c-blue { background: #2563eb; } .ui-sw.c-indigo { background: #4f46e5; } .ui-sw.c-violet { background: #7c3aed; } .ui-sw.c-purple { background: #9333ea; } .ui-sw.c-fuchsia { background: #c026d3; } .ui-sw.c-pink { background: #db2777; } .ui-sw.c-rose { background: #e11d48; }
+    /* Pastille colorée d'un nom (Provider, company : couleur enregistrée dans la base) : fond teinté, point plein, nom dans la
+       teinte ; reconnaissable d'un coup d'œil dans une liste (répartition des sources). Teintes mêlées aux variables du thème :
+       lisibles en clair et en sombre. 16 px de haut : tient dans une ligne de tableau (.v 19 px, .d 16 px). */
+    .ui-ctag { --c: var(--tx-4); --ci: var(--tx-2); display: inline-block; height: 16px; padding: 0 6px 0 5px; box-sizing: border-box; border-radius: 4px; background: color-mix(in srgb, var(--c) 12%, var(--bg)); color: var(--ci); font-size: 11.5px; font-weight: 500; line-height: 16px; white-space: nowrap; vertical-align: baseline; }
+    .ui-ctag::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%; background: var(--c); vertical-align: 1px; }
+    html.dark .ui-ctag { background: color-mix(in srgb, var(--c) 20%, var(--bg)); }
+    .ui-ctag.c-slate { --c: #64748b; --ci: var(--ct-slate); } .ui-ctag.c-gray { --c: #6b7280; --ci: var(--ct-gray); } .ui-ctag.c-zinc { --c: #71717a; --ci: var(--ct-zinc); } .ui-ctag.c-red { --c: #dc2626; --ci: var(--ct-red); } .ui-ctag.c-orange { --c: #ea580c; --ci: var(--ct-orange); } .ui-ctag.c-amber { --c: #d97706; --ci: var(--ct-amber); } .ui-ctag.c-yellow { --c: #ca8a04; --ci: var(--ct-yellow); } .ui-ctag.c-lime { --c: #65a30d; --ci: var(--ct-lime); } .ui-ctag.c-green { --c: #16a34a; --ci: var(--ct-green); } .ui-ctag.c-emerald { --c: #059669; --ci: var(--ct-emerald); } .ui-ctag.c-teal { --c: #0d9488; --ci: var(--ct-teal); } .ui-ctag.c-cyan { --c: #0891b2; --ci: var(--ct-cyan); } .ui-ctag.c-sky { --c: #0284c7; --ci: var(--ct-sky); } .ui-ctag.c-blue { --c: #2563eb; --ci: var(--ct-blue); } .ui-ctag.c-indigo { --c: #4f46e5; --ci: var(--ct-indigo); } .ui-ctag.c-violet { --c: #7c3aed; --ci: var(--ct-violet); } .ui-ctag.c-purple { --c: #9333ea; --ci: var(--ct-purple); } .ui-ctag.c-fuchsia { --c: #c026d3; --ci: var(--ct-fuchsia); } .ui-ctag.c-pink { --c: #db2777; --ci: var(--ct-pink); } .ui-ctag.c-rose { --c: #e11d48; --ci: var(--ct-rose); }
+}
+
+/* Écrans plus étroits : les tableaux défilent dans leur cadre (l'en-tête n'y reste plus fixe) */
+@media (max-width: 1320px) {
+    .ui-page { padding-left: 24px; padding-right: 24px; }
+    .ui-split { grid-template-columns: 360px minmax(0, 1fr); }
+    .ui-table { --cell-x: 11px; --group-x: 24px; --sep-x: 12px; --ui-lw: 120px; --ui-cw: 86px; }
+    .ui-table.dense { --cell-x: 5px; --group-x: 12px; --sep-x: 5px; --edge-x: 14px; }
+
+    .ui-table th { position: static; }
+    .ui-card { overflow-x: auto; }
+    .ui-tscroll { overflow-x: auto; }
+}
+
+/* Petits écrans (téléphone, tablette) : marges réduites, titres et outils qui passent à la ligne, tableaux qui défilent en largeur */
+@media (max-width: 900px) {
+    .ui-page { padding: 18px 14px 56px; gap: 32px; }
+    .ui-head { flex-wrap: wrap; gap: 10px 12px; margin-bottom: -18px; }
+    .ui-h1 { font-size: 22px; line-height: 30px; }
+    .ui-head-aside { margin-left: 0; }
+    .ui-sec { flex-wrap: wrap; gap: 6px 12px; }
+    .ui-sec-tools { margin-left: 0; flex-wrap: wrap; }
+    .ui-card { overflow-x: auto; }
+    .ui-card.fit { align-self: stretch; }
+    .ui-table { --edge-x: 14px; }
+    .ui-seg { max-width: 100%; overflow-x: auto; }
+    .ui-pop { max-width: calc(100vw - 28px); }
+    /* Petit écran : les colonnes de même largeur gardent une largeur lisible, le tableau défile dans sa carte */
+    .ui-table.even { table-layout: auto; width: max-content; min-width: 100%; }
+    .ui-table.even th:not(:first-child), .ui-table.even td:not(:first-child) { min-width: 84px; }
+    /* La largeur fixée de la colonne des libellés (colgroup) ne vaut pas sur téléphone : le libellé passe à la ligne */
+    .ui-table.even col:first-child { width: auto !important; }
+    /* Téléphone : la première colonne d'un tableau .pin reste en place quand le tableau défile (top: auto, sinon l'en-tête glisse hors de la carte) */
+    .ui-table.pin th:first-child, .ui-table.pin td:first-child { position: sticky; left: 0; z-index: 1; max-width: 55vw; background: var(--bg); white-space: normal; }
+    .ui-table.pin.scrolled th:first-child, .ui-table.pin.scrolled td:first-child { box-shadow: 1px 0 0 var(--line), 6px 0 8px -6px rgba(0, 0, 0, 0.22); }
+    .ui-table.pin thead tr.grp th:first-child { border-bottom: 0; }
+
+    /* Même gabarit de bloc partout : titre, puis sous-titre sur sa ligne, puis outils */
+    .ui-sec-sub { flex-basis: 100%; order: 1; }
+    .ui-sec-tools { order: 2; }
+    /* Légende d'une échelle : le libellé sur sa ligne, les paliers ensemble dessous (jamais un palier seul à la ligne) */
+    .ui-legend { gap: 6px 10px; }
+    .ui-legend > span:first-child { flex-basis: 100%; }
+    .ui-legends { gap: 10px 40px; }
+    /* Fenêtres : les tableaux tiennent dans la largeur, libellés à la ligne, colonne Total visible */
+    .ui-tbox .ui-table.even, .ui-tbox .ui-table.tw { width: 100%; min-width: 0; }
+    .ui-tbox .ui-table.even th:not(:first-child), .ui-tbox .ui-table.even td:not(:first-child) { min-width: 0; width: 64px; }
+    .ui-tbox .ui-table th { white-space: normal; }
+    .ui-tbox .ui-table td.l.in, .ui-tbox .ui-table td.l.in:first-child { padding-left: 24px; }
+    .ui-tbox .ui-table td.l.in2, .ui-tbox .ui-table td.l.in2:first-child { padding-left: 34px; }
+    .ui-table.pin th:first-child { top: auto; }
+    /* Fenêtre dont le tableau garde ses colonnes (.roll : numéros, listes d'appels) : il défile en largeur comme sur la page */
+    .ui-tbox .ui-table.roll { width: max-content; min-width: 100%; }
+    .ui-tbox .ui-table.roll th:not(:first-child), .ui-tbox .ui-table.roll td:not(:first-child) { width: auto; min-width: 84px; }
+    /* Libellé qui ne se coupe pas (heure d'un appel) */
+    .ui-tbox .ui-table td.l.nw, .ui-table.pin td.l.nw:first-child { white-space: nowrap; }
+    .ui-table.pin .r-total td:first-child { background: var(--bg-total); }
+    .ui-dlg-cols { grid-template-columns: minmax(0, 1fr); padding: 14px; }
+    .ui-dlg-flat { padding: 14px; }
+    .ui-dlg-flat .ui-table td:first-child, .ui-dlg-cols .ui-table td:first-child { white-space: normal; }
+    .ui-split { grid-template-columns: minmax(0, 1fr); }
+    .ui-split > :first-child { border-right: 0; }
+    .ui-bar { padding: 0 14px; }
+    /* Outils d'un bloc toujours sous le titre, sur toute la largeur ; l'action de l'en-tête reste au bord droit */
+    .ui-sec-tools { flex-basis: 100%; }
+    .ui-head-aside { margin-left: auto; }
+    .ui-find { flex: 1 1 auto; }
+    .ui-find input { width: 100%; }
+    .ui-find .ui-kbd { display: none; }
+    /* Sous-vues qui défilent : fondu sur le bord droit. La rangée garde la largeur de ses onglets, comme au bureau (au plus la
+       largeur de la page, .ui-seg) : ni piste vide à droite quand tout tient (D6 de la finition 3 de Marques), ni marge ajoutée,
+       puisque le fondu disparaît au bout du défilement et laisse lire le dernier onglet en entier */
+    /* Le fondu ne s'applique que si la rangée déborde : animation liée au défilement de la rangée, inactive (donc sans fondu)
+       quand il n'y a rien à faire défiler ; il disparaît aussi au bout du défilement */
+    .ui-seg.ui-views { animation: ui-views-fade linear both; animation-timeline: scroll(self inline); }
+    /* Même fondu pour toute bascule qui défile (.ui-seg, overflow-x auto ci-dessus) : sans lui, les dernières cases étaient hors
+       de l'écran sans aucun signe (Live, bascule des Agents à 390 px ; finition 3 de l'harmonisation, D6) */
+    .ui-seg { animation: ui-views-fade linear both; animation-timeline: scroll(self inline); }
+}
+
+/* Téléphone : libellé et valeur restent côte à côte, colonne des libellés réduite (au plus 110 px) ; .stack : libellé au-dessus
+   de la valeur (libellés longs : fiche d'un numéro, dossier de vérification) */
+@media (max-width: 600px) {
+    .ui-facts, .ui-facts > div { grid-template-columns: min(var(--facts-lw), 110px) minmax(0, 1fr); column-gap: 12px; }
+    .ui-facts.stack { grid-template-columns: minmax(0, 1fr); row-gap: 0; }
+    .ui-facts.stack > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .ui-facts.stack > div + div, .ui-facts.stack > dd + dt { margin-top: 6px; }
+    .ui-facts.num, .ui-facts.num > div { grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; }
+}
