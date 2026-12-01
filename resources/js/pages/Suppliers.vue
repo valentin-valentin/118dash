@@ -17,7 +17,6 @@ import Toggle from '@/components/kit/Toggle.vue'
 import UndoBar from '@/components/kit/UndoBar.vue'
 import { useFilters } from '@/composables/useFilters'
 import { xsrfToken } from '@/lib/csrf'
-import { TELON_TIP } from '@/lib/sources'
 
 /**
  * Fournisseurs : nos providers et les companies qui passent par chacun (un seul tableau, groupé par provider), leurs numéros,
@@ -105,12 +104,11 @@ const P = computed(() => Object.fromEntries((D.providers ?? []).map((p) => [p.id
 const C = computed(() => Object.fromEntries(D.companies.map((c) => [c.id, c])))
 const linksOfProvider = (id) => D.links.filter((l) => l.provider_id === id).sort((a, b) => C.value[a.company_id]?.name.localeCompare(C.value[b.company_id]?.name))
 const linksOfCompany = (id) => D.links.filter((l) => l.company_id === id).sort((a, b) => P.value[a.provider_id]?.name.localeCompare(P.value[b.provider_id]?.name))
-const NUM = ['free', 'reserved', 'held', 'unregistered', 'ended', 'shown', 'shown_to_delete', 'to_delete', 'total', 'routing_errors', 'assigned_7d', 'assigned_prev_7d', 'peak_7d', 'peak_prev_7d']
+const NUM = ['free', 'reserved', 'unregistered', 'ended', 'shown', 'shown_to_delete', 'to_delete', 'total', 'routing_errors', 'assigned_7d', 'assigned_prev_7d', 'peak_7d', 'peak_prev_7d']
 function sum(links) {
     const s = Object.fromEntries(NUM.map((k) => [k, links.reduce((a, l) => a + l[k], 0)]))
     s.last_assigned_at = links.map((l) => l.last_assigned_at).filter(Boolean).sort().at(-1) ?? null
-    s.sources = new Set(links.flatMap((l) => l.sources.map((x) => x.id))).size
-    s.sourceLinks = links.reduce((a, l) => a + l.sources.length, 0)
+    s.links = links
     return s
 }
 const rate = (l) => l.payout ?? P.value[l.provider_id]?.payout ?? null
@@ -119,16 +117,17 @@ const rate = (l) => l.payout ?? P.value[l.provider_id]?.payout ?? null
 // Groupes : Numéros (état du parc), Assignations (journal), puis trois colonnes sans groupe, chacune derrière un filet
 // Fixed widths (colgroup, table-layout: fixed) : la grille ne bouge pas pendant une recherche ; colonnes de chiffres de même largeur
 const COLS = [
-    { k: 'free', label: 'Libres', w: 92, tip: "Numéros que l'API d'attribution peut donner à une source maintenant, comme sur la page Sources : non affichés, non marqués à supprimer, déclarés sur le serveur SIP, hors TelOn. Dessous : ceux qui sont réservés à une source dédiée (seule cette source peut les recevoir), compris dans le chiffre ; « + N TelOn » : les numéros TelOn, en plus du chiffre, que l'API d'attribution ne donne pas tant que notre serveur ne peut pas prendre l'appel", strong: true, gs: true },
+    { k: 'free', label: 'Libres', w: 92, tip: "Numéros qui peuvent être donnés à une source, comme sur la page Sources : non affichés, non marqués à supprimer, déclarés sur le serveur SIP. Dessous : ceux qui sont réservés à une source dédiée (seule cette source peut les recevoir), compris dans le chiffre", strong: true, gs: true },
     { k: 'shown', label: 'Affichés\nmaintenant', w: 92, tip: 'Donnés à une source en ce moment (fin réelle à venir), comme sur la page Numéros. Dessous : ceux qui sont aussi marqués à supprimer (ils partent à la fin de leur affichage)' },
     { k: 'peak_7d', label: 'Maximum\naffichés\u00a07\u00a0j', w: 92, tip: "Plus grand nombre de numéros affichés en même temps sur les 7 derniers jours : à comparer aux Libres. Dessous : écart avec les 7 jours d'avant. Sur la rangée d'un provider et sur la ligne Total : toutes companies confondues, au même moment" },
     { k: 'to_delete', label: 'À supprimer', w: 92, tip: "Marqués à supprimer et non affichés (ceux qui sont affichés restent sous Affichés maintenant jusqu'à la fin de leur affichage)" },
-    { k: 'total', label: 'Total', w: 92, tip: "Numéros non supprimés : Libres + TelOn (« + N TelOn » sous Libres) + Affichés maintenant + À supprimer + « N autres ». Les autres : pas encore déclarés sur le serveur SIP, ou dont l'affichage est fini sans qu'ils soient encore redevenus libres (le détail en survolant)" },
+    { k: 'total', label: 'Total', w: 92, tip: "Numéros non supprimés : Libres + Affichés maintenant + À supprimer + « N autres ». Les autres : pas encore déclarés sur le serveur SIP, ou dont l'affichage est fini sans qu'ils soient encore redevenus libres (le détail en survolant)" },
     { k: 'routing_errors', label: 'Routage\nen erreur', w: 92, tip: 'Numéros dont le dernier routage a échoué' },
     { k: 'assigned_7d', label: '7\u00a0j', w: 92, tip: "Assignations (une assignation : un numéro donné à une source, qui l'affiche) des 7 derniers jours, numéros supprimés compris. Dessous : écart avec les 7 jours d'avant", gs: true },
-    { k: 'last', label: 'Dernière', w: 120, tip: "Dernière fois qu'un numéro a été donné à une source (il y a combien de jours : en survolant)" },
+    { k: 'last', label: 'Dernière', w: 112, tip: "Dernière fois qu'un numéro a été donné à une source (il y a combien de jours : en survolant)" },
     { k: 'rate', label: 'Tarif / h', w: 92, tip: "Par heure de communication. Sur la rangée du provider : le sien. Sur une company : seulement si elle a son tarif (« propre ») ; vide, c'est celui du provider. Dessous, « + N sources » : des sources ont leur propre tarif (détail en survolant)", gs: true },
-    { k: 'sources', label: 'Sources', w: 96, tip: 'Sources dont la répartition contient cette company (noms et part des tirages en survolant)', gs: true },
+    // Noms des sources, pas leur nombre (retour du propriétaire, 02/12) : largeur mesurée sur les listes (srcColW), au plus deux lignes
+    { k: 'sources', label: 'Sources', w: 96, l: true, tip: "Sources dont la répartition contient cette company, de la plus grande part des tirages à la plus petite (part et tarif propre en survolant). Sur un provider et la ligne Total : les sources différentes de ses companies", gs: true },
 ]
 const GROUPS = [
     { label: 'Numéros', span: 6 },
@@ -136,7 +135,9 @@ const GROUPS = [
     { label: '', span: 1 },
     { label: '', span: 1 },
 ]
-const TABLE_W = COLS.reduce((a, x) => a + x.w, 0)
+// Largeur d'une colonne : celle de COLS, sauf Sources, mesurée sur les noms (srcColW)
+const colW = (col) => (col.k === 'sources' ? srcColW.value : col.w)
+const TABLE_W = computed(() => COLS.reduce((a, x) => a + colW(x), 0))
 const NIL = /^(—|0)$/
 const c = (v, d = '', extra = {}) => ({ v, d, ...extra })
 // Cellules d'une rangée à partir de ses chiffres (s) ; blank : rangée provider dont les chiffres sont sur les rangées dessous
@@ -146,24 +147,25 @@ function numberCells(s, { blank = false, sub = false } = {}) {
     if (blank) return Array.from({ length: 8 }, () => c(''))
     const out = s.ended + s.unregistered
     return [
-        // Dessous : réservés (compris dans Libres), et « + N TelOn » (numéros que l'API d'attribution ne donne pas, en plus des Libres :
-        // le signe dit qu'ils n'en font pas partie ; une seconde ligne sans signe est toujours comprise dans le chiffre)
-        c(nf(s.free), [s.reserved && plural(s.reserved, 'réservé', 'réservés'), s.held && `+\u00a0${nf(s.held)}\u00a0TelOn`].filter(Boolean).join(' · '), { tip: s.held || s.telon ? TELON_TIP : undefined }),
+        // Dessous : réservés (compris dans Libres)
+        c(nf(s.free), s.reserved ? plural(s.reserved, 'réservé', 'réservés') : ''),
         c(nf(s.shown), s.shown_to_delete ? `${nf(s.shown_to_delete)} à supprimer` : '', { tip: s.shown_to_delete ? `Dont ${plural(s.shown_to_delete, 'marqué', 'marqués')} à supprimer : ${s.shown_to_delete > 1 ? 'partent' : 'part'} à la fin de l'affichage` : undefined }),
-        c(nf(s.peak_7d), variation(s.peak_7d, s.peak_prev_7d) ?? '', { tip: prevTip(s.peak_7d, s.peak_prev_7d) }),
+        // Écart aux 7 jours d'avant : dans l'infobulle seulement (il forcerait une seconde ligne sur presque toutes les rangées,
+        // retour du propriétaire du 02/12 ; la fiche de la company l'écrit en clair)
+        c(nf(s.peak_7d), '', { tip: prevTip(s.peak_7d, s.peak_prev_7d) }),
         c(nf(s.to_delete)),
         c(nf(s.total), out ? plural(out, 'autre', 'autres') : '', { tip: outsideTip(s) }),
         c(nf(s.routing_errors), '', { cls: s.routing_errors && !sub ? 'ui-neg' : '' }),
-        c(nf(s.assigned_7d), variation(s.assigned_7d, s.assigned_prev_7d) ?? '', { tip: prevTip(s.assigned_7d, s.assigned_prev_7d) }),
+        c(nf(s.assigned_7d), '', { tip: prevTip(s.assigned_7d, s.assigned_prev_7d) }),
         c(when(s.last_assigned_at, true), '', { tip: s.last_assigned_at ? `${new Date(s.last_assigned_at).toLocaleString('fr-FR', { timeZone: 'Europe/Paris' })}, ${ago(s.last_assigned_at)}` : undefined }),
     ]
 }
-// Comparaison écrite de la même façon dans le tableau (écart dessous, valeur d'avant en survol) et dans la fiche (les deux)
+// Comparaison : valeur d'avant et écart en survol dans le tableau, écrits en clair dans la fiche
 const prevTip = (cur, prev) => `7 jours d'avant : ${nf(prev)}${variation(cur, prev) ? ` (${variation(cur, prev)})` : ''}`
 // Numéros du Total qui ne sont dans aucune colonne à sa gauche (rien si tous y sont)
 function outsideTip(s) {
     const xs = [s.ended && `${plural(s.ended, "numéro dont l'affichage est fini, pas encore redevenu libre", "numéros dont l'affichage est fini, pas encore redevenus libres")}`, s.unregistered && plural(s.unregistered, 'numéro pas encore déclaré sur le serveur SIP', 'numéros pas encore déclarés sur le serveur SIP')].filter(Boolean)
-    return xs.length ? `Ni libres, ni TelOn, ni affichés maintenant, ni à supprimer : ${xs.join(' ; ')}` : undefined
+    return xs.length ? `Ni libres, ni affichés maintenant, ni à supprimer : ${xs.join(' ; ')}` : undefined
 }
 // Total d'une company dans sa fiche : les « N autres » du tableau, avec leur raison (même découpage que l'infobulle du Total)
 function others(s) {
@@ -190,15 +192,72 @@ function linkCells(l) {
     return [
         ...numberCells(l),
         c(own ? eur2(l.payout) : '', d, { tip, cls: 'rate' }),
-        c(nf(l.sources.length), '', { tip: l.sources.length ? sourcesTip(l.sources) : undefined }),
+        sourcesCell([l], true),
     ]
 }
-// Case Sources d'une somme (provider, Total) : sources différentes, une source qui reçoit plusieurs companies compte une fois
-const sourcesCell = (s) => c(nf(s.sources), s.sources < s.sourceLinks ? 'différentes' : '', { tip: s.sources < s.sourceLinks ? 'Sources différentes : une source qui reçoit plusieurs companies compte une fois' : undefined })
+// Sources d'une ou plusieurs rangées (provider, Total : sources différentes, une source qui reçoit plusieurs companies compte
+// une fois), de la plus grande part des tirages à la plus petite : poids de la source sur ces companies / somme de ses poids
+function srcList(links) {
+    const by = new Map()
+    for (const l of links) for (const x of l.sources) {
+        const o = by.get(x.id)
+        // Tarif propre de la source : celui de ce Provider · Company ; sur plusieurs companies, il n'y en a plus un seul
+        if (o) Object.assign(o, { weight: o.weight + x.weight, payout: null })
+        else by.set(x.id, { id: x.id, name: x.name, weight: x.weight, weight_total: x.weight_total, payout: x.payout })
+    }
+    return [...by.values()].sort((a, b) => b.weight / b.weight_total - a.weight / a.weight_total || a.name.localeCompare(b.name, 'fr'))
+}
+// Case Sources : les noms complets, séparés par des virgules, sur deux lignes au plus (aucun « + N » : la colonne s'élargit) ;
+// la part de chaque source en survolant (et son tarif propre sur une company) ; « — » gris si aucune source
+function sourcesCell(links, one = false) {
+    const xs = srcList(links)
+    if (!xs.length) return c('—', '', { tip: one ? 'Aucune source ne reçoit ses numéros' : undefined, cls: 'l' })
+    // Ligne Total : chaque source y a toute sa part (100 %), l'infobulle n'apprendrait rien
+    const whole = !one && xs.every((x) => x.weight === x.weight_total && x.payout == null)
+    return c(xs.map((x) => x.name).join(', '), '', { names: xs.map((x) => x.name), cls: 'l', tip: whole ? undefined : sourcesTip(xs) })
+}
+// Largeur de la colonne Sources : la plus petite où la liste de chaque company tient en deux lignes (noms jamais coupés : espaces insécables),
+// mesurée sur la police du tableau ; 96 px au moins (largeur des autres colonnes de texte court)
+const fontsReady = ref(0)
+let measureCtx = null
+function textW(t) {
+    measureCtx ??= document.createElement('canvas').getContext('2d')
+    measureCtx.font = `13px ${getComputedStyle(document.documentElement).getPropertyValue('--ui-font') || 'sans-serif'}`
+    return measureCtx.measureText(t).width
+}
+function lineCount(names, w) {
+    let n = 1
+    let cur = ''
+    names.forEach((x, i) => {
+        const piece = i < names.length - 1 ? `${x},` : x
+        const next = cur ? `${cur} ${piece}` : piece
+        if (cur && textW(next) > w) { n++; cur = piece } else cur = next
+    })
+    return n
+}
+// Retraits de la case (dense : 24 px de groupe à gauche, 20 px de bord à droite) et 2 px de marge
+const SRC_PAD = 46
+const srcColW = computed(() => {
+    void fontsReady.value
+    if (!D.providers || typeof document === 'undefined') return 96
+    // Sur les rangées des companies seulement : celles du provider et la ligne Total (sources différentes, 6 à 8 noms) la
+    // porteraient à 280 px et le tableau défilerait à 1 440 ; elles passent sur plus de lignes (rangée plus haute)
+    const lists = D.links.map((l) => srcList([l])).filter((xs) => xs.length).map((xs) => xs.map((x) => x.name))
+    let w = 96 - SRC_PAD
+    while (w < 600 && lists.some((xs) => lineCount(xs, w) > 2)) w += 4
+    return Math.ceil(w + SRC_PAD)
+})
 const q = computed(() => norm(st.q).trim())
+// Survol : groupe survolé (rangées du provider et de ses companies) ; hovR : rangée tenue pour survolée par l'état « survol »
+// des captures (la souris n'y est pas)
+const hovG = ref(null)
+const hovR = ref(null)
 const table = computed(() => {
     if (!D.providers) return null
     const rows = []
+    // Groupes (un tbody chacun) : un provider et ses companies, puis « Sans provider » ; le survol d'une rangée marque son groupe
+    const groups = []
+    const group = (key) => { const g = { key, rows: [] }; groups.push(g); return g.rows }
     let nP = 0
     let nC = 0
     const hit = (name) => !q.value || norm(name).includes(q.value)
@@ -215,19 +274,21 @@ const table = computed(() => {
         // aucune : rien à sommer (« Aucune company » sous le nom). La case vide d'une rangée provider a ainsi un seul sens.
         // Recherche qui ne montre qu'une partie de ses companies : ses sommes ne s'additionneraient plus sous lui, cases vides
         const many = links.length >= 2 && shownLinks.length === links.length
-        rows.push({
+        const gr = group(`p${p.id}`)
+        gr.push({
             key: `p${p.id}`, kind: 'provider', id: p.id, name: p.name, color: p.color,
             note: [p.selfhosted && 'Sur notre serveur', !links.length && (p.selfhosted ? 'aucune company' : 'Aucune company')].filter(Boolean).join(' · '),
             noteTip: p.selfhosted ? 'Routable sur notre serveur SIP : les numéros de ce provider peuvent y arriver' : undefined,
             cells: [
                 ...numberCells(s, { blank: !many, sub: true }),
                 c(eur2(p.payout), '', { cls: 'rate' }),
-                many ? sourcesCell(s) : c(''),
+                // Sources : sur les companies seulement (la rangée du provider les répéterait et passerait sur plusieurs lignes)
+                c('', '', { cls: 'l' }),
             ],
         })
         for (const l of shownLinks) {
             const co = C.value[l.company_id]
-            rows.push({ key: `l${l.id}`, kind: 'company', id: l.company_id, name: co?.name ?? `#${l.company_id}`, color: co?.color, in: true, cells: linkCells(l) })
+            gr.push({ key: `l${l.id}`, kind: 'company', id: l.company_id, name: co?.name ?? `#${l.company_id}`, color: co?.color, in: true, cells: linkCells(l) })
         }
     }
     // Companies sans provider : à la fin, sous leur propre intitulé
@@ -235,13 +296,15 @@ const table = computed(() => {
     nC += alone.length
     if (alone.length) {
         // Intitulé écrit comme une rangée provider (même hauteur, même libellé, filets), sans pastille ni chiffres
-        rows.push({ key: 'g-none', grp: true, name: 'Sans provider', cells: Array.from({ length: COLS.length }, () => c('')) })
+        const gr = group('none')
+        gr.push({ key: 'g-none', grp: true, name: 'Sans provider', cells: Array.from({ length: COLS.length }, () => c('')) })
         const zero = Object.fromEntries(NUM.map((k) => [k, 0]))
-        for (const co of alone) rows.push({ key: `c${co.id}`, kind: 'company', id: co.id, name: co.name, color: co.color, in: true, cells: [...numberCells({ ...zero, last_assigned_at: null }), c('—', '', { tip: 'Sans provider : aucun tarif', cls: 'rate' }), c('0')] })
+        for (const co of alone) gr.push({ key: `c${co.id}`, kind: 'company', id: co.id, name: co.name, color: co.color, in: true, cells: [...numberCells({ ...zero, last_assigned_at: null }), c('—', '', { tip: 'Sans provider : aucun tarif', cls: 'rate' }), sourcesCell([])] })
     }
     const t = { ...sum(D.links), ...(D.journal?.all ?? {}) }
-    const total = [...numberCells(t), c('—'), sourcesCell(t)]
-    return { rows, total, nP, nC }
+    const total = [...numberCells(t), c('—'), c('', '', { cls: 'l' })]
+    rows.push(...groups.flatMap((g) => g.rows))
+    return { rows, groups, total, nP, nC }
 })
 const sub = computed(() => {
     if (!D.providers) return ''
@@ -484,6 +547,7 @@ watch(() => [D.providers, view.value?.kind, view.value?.id, view.value?.isNew], 
 
 onMounted(() => {
     load()
+    document.fonts?.ready.then(() => fontsReady.value++)
     document.addEventListener('click', closeNew)
     document.addEventListener('keydown', onKey)
     nextTick(() => {
@@ -499,7 +563,7 @@ onBeforeUnmount(() => {
     ro?.disconnect()
 })
 // Fiche provider, « Ses companies » : les cellules du tableau principal (numberCells, linkCells), donc la même écriture du même
-// chiffre (« + N TelOn », « N autres », « propre »), aux mêmes largeurs (COLS) ; la colonne Company prend le reste.
+// chiffre (« N réservés », « N autres », « propre »), aux mêmes largeurs (COLS) ; la colonne Company prend le reste.
 // Routage en erreur : seulement si une company en a ; Tarif / h : seulement si une company a son tarif (sinon colonne vide)
 const MINI_IDX = { free: 0, total: 4, routing_errors: 5, last: 7 }
 const provSheet = computed(() => {
@@ -520,15 +584,14 @@ const provSheet = computed(() => {
     const pick = (nc, src, rt) => cols.map((x) => (x.k === 'sources' ? src : x.k === 'rate' ? rt : nc[MINI_IDX[x.k]]))
     // Ligne Total : mêmes chiffres que la rangée du provider dans le tableau (journal du provider pour la Dernière)
     const s = { ...sum(links), ...(D.journal?.[`p${p.id}`] ?? {}) }
-    const total = pick(numberCells(s), sourcesCell(s), c(eur2(p.payout), '', { cls: 'rate' }))
+    const total = pick(numberCells(s), sourcesCell(links), c(eur2(p.payout), '', { cls: 'rate' }))
     const rows = links.map((l) => {
         const lc = linkCells(l)
         const rt = l.payout != null ? lc[8] : c('', '', { tip: `Celui du provider : ${eur2(p.payout)}`, cls: 'rate' })
         return { key: l.id, id: l.company_id, name: C.value[l.company_id]?.name ?? `#${l.company_id}`, color: C.value[l.company_id]?.color, cells: pick(lc, lc[9], rt) }
     })
-    // Seconde ligne : seulement si une case en a une ; alors sur toutes les rangées (même hauteur partout, T17)
-    const hasD = [total, ...rows.map((r) => r.cells)].some((xs) => xs.some((x) => x.d))
-    return { cols, total, rows, hasD, count: s.total, w: cols.reduce((a, x) => a + x.w, 0) }
+    // Seconde ligne : seulement dans une case qui a un texte à y écrire (comme le tableau principal, retour du propriétaire du 02/12)
+    return { cols, total, rows, count: s.total, w: cols.reduce((a, x) => a + colW(x), 0) }
 })
 const miniCls = (x, col) => [col?.strong && 'strong', NIL.test(x.v) && 'zero', x.cls]
 // Fiche company, « Sources chez … » : mêmes largeurs que les colonnes de chiffres du tableau
@@ -569,6 +632,15 @@ if (import.meta.env.DEV) {
         rechargement: async () => { await ready(); D.reloading = true },
         recherche: async () => { await ready(); st.q = 'even'; await settle() },
         'recherche-vide': async () => { await ready(); st.q = 'zzqxw'; await settle() },
+        // Survol d'une company (Accutel chez EvenMedia si elle existe) : son groupe marqué comme à la souris
+        survol: async () => {
+            await ready()
+            const g = table.value.groups.find((x) => x.rows.some((r) => r.name === 'Accutel')) ?? table.value.groups.find((x) => x.rows.length > 2)
+            const r = g.rows.find((x) => x.name === 'Accutel') ?? g.rows[1]
+            hovG.value = g.key
+            hovR.value = r.key
+            await settle()
+        },
         'menu-nouveau': async () => { await ready(); newOpen.value = true; await settle() },
         'fiche-provider': async () => { await ready(); open('provider', bigProvider().id); await settle() },
         'fiche-company': async () => { await ready(); open('company', companyWith((l) => l.sources.length)); await settle() },
@@ -661,7 +733,7 @@ if (import.meta.env.DEV) {
                     <div class="ui-twrap" :class="more && 'more'" v-bind="shot('company', 'r-co', 'Next Tel')">
                         <div ref="box" class="ui-tscroll" v-bind="shot('company-propre', 'r-co', 'Infinixium')">
                             <table class="ui-table grouped dense pin sup" :class="scrolled && 'scrolled'" :style="{ '--tw': `${TABLE_W}px`, '--ncol': COLS.length }">
-                                <colgroup><col class="c-name" /><col v-for="col in COLS" :key="col.k" :style="{ width: `calc(${col.w}px - var(--shrink))` }" /></colgroup>
+                                <colgroup><col class="c-name" /><col v-for="col in COLS" :key="col.k" :style="{ width: `calc(${colW(col)}px - var(--shrink))` }" /></colgroup>
                                 <thead>
                                     <tr class="grp">
                                         <th class="ge" />
@@ -669,27 +741,33 @@ if (import.meta.env.DEV) {
                                     </tr>
                                     <tr>
                                         <th class="l ge w2">Fournisseur</th>
-                                        <th v-for="(col, i) in COLS" :key="col.k" class="w2" :class="[col.gs && 'gs', i + 1 < COLS.length && COLS[i + 1].gs && 'ge']" :title="col.tip"><template v-for="(t, j) in col.label.split('\n')" :key="j">{{ j ? ' ' : '' }}<span class="hp">{{ t }}</span></template></th>
+                                        <th v-for="(col, i) in COLS" :key="col.k" class="w2" :class="[col.gs && 'gs', i + 1 < COLS.length && COLS[i + 1].gs && 'ge', col.l && 'l']" :title="col.tip"><template v-for="(t, j) in col.label.split('\n')" :key="j">{{ j ? ' ' : '' }}<span class="hp">{{ t }}</span></template></th>
                                     </tr>
                                 </thead>
                                 <tbody v-if="!table"><tr v-for="n in 8" :key="n"><td :colspan="COLS.length + 1"><div class="ui-sk" /></td></tr></tbody>
-                                <tbody v-else>
-                                    <tr class="r-total">
-                                        <td class="l ge"><div class="lbl">{{ q ? 'Tout le catalogue' : 'Total' }}</div></td>
-                                        <td v-for="(x, i) in table.total" :key="i" :class="cellCls(x, i)" :title="x.tip"><div class="v">{{ x.v || '\u00a0' }}</div><div class="d">{{ x.d }}</div></td>
-                                    </tr>
-                                    <tr v-if="!table.rows.length"><td :colspan="COLS.length + 1" class="l empty">{{ q ? `Aucun provider ni company ne correspond à « ${st.q.trim()} ».` : 'Aucun fournisseur.' }}</td></tr>
-                                    <template v-for="r in table.rows" :key="r.key">
-                                        <tr v-if="r.grp" class="r-plain r-none">
-                                            <td class="l ge"><div class="lbl">{{ r.name }}</div></td>
-                                            <td v-for="(x, i) in r.cells" :key="i" :class="cellCls(x, i)"><div class="v">&nbsp;</div><div class="d" /></td>
+                                <template v-else>
+                                    <tbody>
+                                        <tr class="r-total">
+                                            <td class="l ge"><div class="lbl">{{ q ? 'Tout le catalogue' : 'Total' }}</div></td>
+                                            <td v-for="(x, i) in table.total" :key="i" :class="cellCls(x, i)" :title="x.tip"><div v-if="x.names" class="srcs"><span v-for="(n, j) in x.names" :key="j">{{ n.replace(/ /g, '\u00a0') }}{{ j < x.names.length - 1 ? ', ' : '' }}</span></div><template v-else><div class="v">{{ x.v || '\u00a0' }}</div><div v-if="x.d" class="d">{{ x.d }}</div></template></td>
                                         </tr>
-                                        <tr v-else class="r-link" :class="r.kind === 'provider' ? 'r-prov' : 'r-co'" :title="`Fiche de ${r.name}`" @click="open(r.kind, r.id)">
-                                            <td class="l ge" :class="r.in && 'in'"><div :class="r.in ? 'co' : 'lbl'"><i class="ui-sw" :class="`c-${r.color}`" />{{ r.name }}</div><div v-if="r.note" class="sub" :title="r.noteTip">{{ r.note }}</div></td>
-                                            <td v-for="(x, i) in r.cells" :key="i" :class="cellCls(x, i)" :title="x.tip"><div class="v">{{ x.v || '\u00a0' }}</div><div class="d">{{ x.d }}</div></td>
-                                        </tr>
-                                    </template>
-                                </tbody>
+                                        <tr v-if="!table.rows.length"><td :colspan="COLS.length + 1" class="l empty">{{ q ? `Aucun provider ni company ne correspond à « ${st.q.trim()} ».` : 'Aucun fournisseur.' }}</td></tr>
+                                    </tbody>
+                                    <!-- Un tbody par groupe : au survol d'une rangée, le groupe entier se repère (rangée du provider au fond de survol,
+                                         filet d'accent à gauche du groupe ; classe g-hov posée par mouseenter, retour du propriétaire du 02/12) -->
+                                    <tbody v-for="g in table.groups" :key="g.key" :class="hovG === g.key && 'g-hov'" @mouseleave="hovG = null">
+                                        <template v-for="r in g.rows" :key="r.key">
+                                            <tr v-if="r.grp" class="r-plain r-none" @mouseenter="hovG = g.key">
+                                                <td class="l ge"><div class="lbl">{{ r.name }}</div></td>
+                                                <td v-for="(x, i) in r.cells" :key="i" :class="cellCls(x, i)"><div class="v">&nbsp;</div></td>
+                                            </tr>
+                                            <tr v-else class="r-link" :class="[r.kind === 'provider' ? 'r-prov' : 'r-co', hovR === r.key && 'r-hov']" :title="`Fiche de ${r.name}`" @mouseenter="hovG = g.key" @click="open(r.kind, r.id)">
+                                                <td class="l ge" :class="r.in && 'in'"><div :class="r.in ? 'co' : 'lbl'"><i class="ui-sw" :class="`c-${r.color}`" />{{ r.name }}</div><div v-if="r.note" class="sub" :title="r.noteTip">{{ r.note }}</div></td>
+                                                <td v-for="(x, i) in r.cells" :key="i" :class="cellCls(x, i)" :title="x.tip"><div v-if="x.names" class="srcs"><span v-for="(n, j) in x.names" :key="j">{{ n.replace(/ /g, '\u00a0') }}{{ j < x.names.length - 1 ? ', ' : '' }}</span></div><template v-else><div class="v">{{ x.v || '\u00a0' }}</div><div v-if="x.d" class="d">{{ x.d }}</div></template></td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </template>
                             </table>
                         </div>
                     </div>
@@ -739,16 +817,16 @@ if (import.meta.env.DEV) {
                         <div v-else class="ui-tbox">
                             <ScrollBox>
                                 <table class="ui-table dense mini" :style="{ '--mw': `${provSheet.w}px` }">
-                                    <colgroup><col /><col v-for="col in provSheet.cols" :key="col.k" :style="{ width: `${col.w}px` }" /></colgroup>
-                                    <thead><tr><th class="l w2">Company</th><th v-for="col in provSheet.cols" :key="col.k" class="w2" :title="col.tip"><template v-for="(t, j) in col.label.split('\n')" :key="j">{{ j ? ' ' : '' }}<span class="hp">{{ t }}</span></template></th></tr></thead>
+                                    <colgroup><col /><col v-for="col in provSheet.cols" :key="col.k" :style="{ width: `${colW(col)}px` }" /></colgroup>
+                                    <thead><tr><th class="l w2">Company</th><th v-for="col in provSheet.cols" :key="col.k" class="w2" :class="col.l && 'l'" :title="col.tip"><template v-for="(t, j) in col.label.split('\n')" :key="j">{{ j ? ' ' : '' }}<span class="hp">{{ t }}</span></template></th></tr></thead>
                                     <tbody>
                                         <tr class="r-total">
                                             <td class="l"><div class="lbl">Total</div></td>
-                                            <td v-for="(x, i) in provSheet.total" :key="i" :class="miniCls(x, provSheet.cols[i])" :title="x.tip"><div class="v">{{ x.v || '\u00a0' }}</div><div v-if="provSheet.hasD" class="d">{{ x.d }}</div></td>
+                                            <td v-for="(x, i) in provSheet.total" :key="i" :class="miniCls(x, provSheet.cols[i])" :title="x.tip"><div v-if="x.names" class="srcs"><span v-for="(n, j) in x.names" :key="j">{{ n.replace(/ /g, '\u00a0') }}{{ j < x.names.length - 1 ? ', ' : '' }}</span></div><template v-else><div class="v">{{ x.v || '\u00a0' }}</div><div v-if="x.d" class="d">{{ x.d }}</div></template></td>
                                         </tr>
                                         <tr v-for="r in provSheet.rows" :key="r.key" class="r-link" :title="`Fiche de ${r.name}`" @click="open('company', r.id, { kind: 'provider', id: dlgProvider.id, name: dlgProvider.name })">
                                             <td class="l"><i class="ui-sw" :class="`c-${r.color}`" />{{ r.name }}</td>
-                                            <td v-for="(x, i) in r.cells" :key="i" :class="miniCls(x, provSheet.cols[i])" :title="x.tip"><div class="v">{{ x.v || '\u00a0' }}</div><div v-if="provSheet.hasD" class="d">{{ x.d }}</div></td>
+                                            <td v-for="(x, i) in r.cells" :key="i" :class="miniCls(x, provSheet.cols[i])" :title="x.tip"><div v-if="x.names" class="srcs"><span v-for="(n, j) in x.names" :key="j">{{ n.replace(/ /g, '\u00a0') }}{{ j < x.names.length - 1 ? ', ' : '' }}</span></div><template v-else><div class="v">{{ x.v || '\u00a0' }}</div><div v-if="x.d" class="d">{{ x.d }}</div></template></td>
                                         </tr>
                                     </tbody>
                                 </table>
@@ -776,7 +854,7 @@ if (import.meta.env.DEV) {
                             </h4>
                             <dl class="ui-facts">
                                 <div><dt>Tarif</dt><dd>{{ eur2(rate(l)) }} / h<span class="ui-muted">{{ l.payout == null ? ' · celui du provider' : same(l.payout, P[l.provider_id]?.payout) ? ' · propre à la company, identique à celui du provider' : ` · propre à la company (provider : ${eur2(P[l.provider_id]?.payout)})` }}</span></dd></div>
-                                <div><dt>Libres</dt><dd :title="l.telon ? TELON_TIP : COLS[0].tip"><span :class="!l.free && 'nil'">{{ nf(l.free) }}</span><span v-if="l.reserved" class="ui-muted"> · dont {{ plural(l.reserved, 'réservé', 'réservés') }} à </span><template v-for="(x, j) in l.reserved_by" :key="x.id"><span v-if="j" class="ui-muted">{{ j === l.reserved_by.length - 1 ? ' et ' : ', ' }}</span><a :href="`/sources/${x.id}/edit`" class="ui-more src">{{ x.name }}</a><span v-if="l.reserved_by.length > 1" class="ui-muted"> ({{ nf(x.n) }})</span></template><span v-if="l.held" class="ui-muted"> · en plus, {{ plural(l.held, 'numéro TelOn', 'numéros TelOn') }}, que l'API d'attribution ne donne pas</span></dd></div>
+                                <div><dt>Libres</dt><dd :title="COLS[0].tip"><span :class="!l.free && 'nil'">{{ nf(l.free) }}</span><span v-if="l.reserved" class="ui-muted"> · dont {{ plural(l.reserved, 'réservé', 'réservés') }} à </span><template v-for="(x, j) in l.reserved_by" :key="x.id"><span v-if="j" class="ui-muted">{{ j === l.reserved_by.length - 1 ? ' et ' : ', ' }}</span><a :href="`/sources/${x.id}`" class="ui-more src">{{ x.name }}</a><span v-if="l.reserved_by.length > 1" class="ui-muted"> ({{ nf(x.n) }})</span></template></dd></div>
                                 <div><dt>Affichés maintenant</dt><dd :title="COLS[1].tip"><span :class="!l.shown && 'nil'">{{ nf(l.shown) }}</span><span v-if="l.shown_to_delete" class="ui-muted"> · dont {{ plural(l.shown_to_delete, 'marqué', 'marqués') }} à supprimer</span></dd></div>
                                 <div><dt>Maximum affichés</dt><dd title="Plus grand nombre de numéros de cette company affichés en même temps sur les 7 derniers jours, à comparer aux Libres"><span :class="!l.peak_7d && 'nil'">{{ nf(l.peak_7d) }}</span><span class="ui-muted"> en même temps les 7&nbsp;derniers&nbsp;jours </span><span class="ui-muted nw"><span class="sep">· </span><span :class="!l.peak_prev_7d && 'nil'">{{ nf(l.peak_prev_7d) }}</span> les 7&nbsp;jours d'avant<template v-if="variation(l.peak_7d, l.peak_prev_7d)"> ({{ variation(l.peak_7d, l.peak_prev_7d) }})</template></span></dd></div>
                                 <div><dt>À supprimer</dt><dd :title="COLS[3].tip"><span :class="!l.to_delete && 'nil'">{{ nf(l.to_delete) }}</span></dd></div>
@@ -799,8 +877,8 @@ if (import.meta.env.DEV) {
                                         <colgroup><col /><col v-for="col in SRC_COLS" :key="col.k" :style="{ width: `${col.w}px` }" /></colgroup>
                                         <thead><tr><th class="l w2">Source</th><th v-for="col in SRC_COLS" :key="col.k" class="w2" :title="col.tip"><template v-for="(t, j) in col.label.split('\n')" :key="j">{{ j ? ' ' : '' }}<span class="hp">{{ t }}</span></template></th></tr></thead>
                                         <tbody>
-                                            <!-- Rangée entière cliquable vers la fiche de la source, nom en --tx sans chevron, comme les autres rangées qui ouvrent une fiche -->
-                                            <tr v-for="x in l.sources" :key="x.id" class="r-link" :title="`Fiche de ${x.name}`" @click="router.visit(`/sources/${x.id}/edit`)">
+                                            <!-- Même ordre que la colonne Sources du tableau (part décroissante). Rangée entière cliquable vers la fiche de la source, nom en --tx sans chevron, comme les autres rangées qui ouvrent une fiche -->
+                                            <tr v-for="x in srcList([l])" :key="x.id" class="r-link" :title="`Fiche de ${x.name}`" @click="router.visit(`/sources/${x.id}`)">
                                                 <td class="l">{{ x.name }}</td>
                                                 <td :title="`Poids ${nf(x.weight)} sur ${nf(x.weight_total)}`"><div class="v">{{ pct1(x.weight, x.weight_total) }}</div><div v-if="l.sources.some((y) => y.payout != null)" class="d" /></td>
                                                 <td><div class="v">{{ eur2(x.payout ?? rate(l)) }}</div><div v-if="l.sources.some((y) => y.payout != null)" class="d">{{ x.payout != null ? 'propre' : '' }}</div></td>
@@ -876,8 +954,8 @@ if (import.meta.env.DEV) {
 <style scoped>
 .new-menu { position: relative; }
 .new-menu .ui-pop.right { width: 160px; }
-/* Tableau : largeurs fixes (colgroup), la colonne Fournisseur prend le reste ; sous 190 px pour elle, le tableau défile */
-.sup { --shrink: 0px; --name-w: 190px; table-layout: fixed; min-width: calc(var(--tw) - var(--ncol) * var(--shrink) + var(--name-w)); }
+/* Tableau : largeurs fixes (colgroup), la colonne Fournisseur prend le reste ; sous 170 px pour elle (« Vantage Conseil » en retrait : 167 px), le tableau défile */
+.sup { --shrink: 0px; --name-w: 170px; table-layout: fixed; min-width: calc(var(--tw) - var(--ncol) * var(--shrink) + var(--name-w)); }
 /* Libellés des companies en retrait (td.l.in du kit), pastille de couleur devant chaque nom */
 .sup td.l .co { font-size: 13.5px; line-height: 19px; }
 /* Nom et pastille sur une ligne, colonne figée comprise (téléphone) */
@@ -893,6 +971,21 @@ if (import.meta.env.DEV) {
    (17 px = pastille + écart) */
 .sup tr.r-none td { vertical-align: top; }
 .sup tr.r-none td.l .lbl { padding-left: 17px; }
+/* Sources : noms complets sur deux lignes au plus (35 px : la hauteur de la valeur et de sa ligne dessous, rangée de 54 px) ;
+   la largeur de la colonne est mesurée pour que chaque liste y tienne (srcColW). 1 px en haut : première ligne de base au
+   niveau des chiffres de la rangée */
+.ui-table .srcs, .sup td.l > .srcs { padding-top: 1px; font-size: 13px; line-height: 17px; white-space: normal; overflow: visible; }
+/* Survol d'une rangée : son groupe se repère (retour du propriétaire, 02/12). La rangée du provider prend le fond de survol
+   (surcouche, comme .ui-table tbody tr:hover > td, valable sur les cases colorées et dans les deux thèmes) ; un filet d'accent
+   de 2 px longe le groupe à gauche, sans coupure aux filets entre rangées (-1 px en bas). r-hov : survol tenu par l'état « survol » */
+@media (hover: hover) {
+    .sup tbody.g-hov > tr.r-prov > td, .sup tbody.g-hov > tr.r-none > td, .sup tr.r-hov > td { background-image: linear-gradient(var(--row-hover), var(--row-hover)); }
+    .sup tbody.g-hov > tr > td:first-child::after { content: ''; position: absolute; top: 0; bottom: -1px; left: 0; width: 2px; background: var(--acc); pointer-events: none; }
+}
+/* Repère du filet : la première case (déjà sticky, donc positionnée, sous 900 px) */
+@media (min-width: 901px) { .sup tbody td:first-child { position: relative; } }
+/* Rangée provider : sous-total, en gris comme ses autres chiffres */
+.sup tr.r-prov .srcs { color: var(--tx-2); }
 /* Fiche */
 .sheet { display: flex; flex-direction: column; gap: 22px; padding: 18px 20px 24px; box-sizing: border-box; }
 /* Une seule largeur pour la fiche, en lecture comme en saisie (la fenêtre fit ne bouge pas au clic sur « Modifier ») */

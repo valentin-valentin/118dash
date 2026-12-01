@@ -5,7 +5,7 @@ import DetailDialog from '@/components/kit/DetailDialog.vue'
 import ConfirmDialog from '@/components/kit/ConfirmDialog.vue'
 import UndoBar from '@/components/kit/UndoBar.vue'
 import PcTags from '@/components/sources/PcTags.vue'
-import { de, nf, pcFree, pcTagWidths, send, sendFailure, TELON_TIP } from '@/lib/sources'
+import { de, nf, pcFree, pcTagWidths, send, sendFailure } from '@/lib/sources'
 
 /**
  * Éditeur rapide de la répartition d'une source (retour du propriétaire, 01/12 : geste de tous les jours), ouvert depuis la
@@ -39,7 +39,7 @@ const toNum = (v) => {
     if (!t) return null
     return /^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN
 }
-const rowOf = (r) => ({ pc_id: r.pc_id, provider: r.provider, company: r.company, weight: String(r.weight), payout: dec(r.ca_rate), ca_rate_pc: r.ca_rate_pc, assigned: r.assigned ?? 0, free: r.free ?? 0, telon: !!r.telon, shared_with: r.shared_with ?? [], added: false })
+const rowOf = (r) => ({ pc_id: r.pc_id, provider: r.provider, company: r.company, weight: String(r.weight), payout: dec(r.ca_rate), ca_rate_pc: r.ca_rate_pc, assigned: r.assigned ?? 0, free: r.free ?? 0, shared_with: r.shared_with ?? [], added: false })
 const assoc = (list) => list.map((r) => ({ providers_companies_id: r.pc_id, weight: toInt(r.weight), payout: Number.isNaN(toNum(r.payout)) ? r.payout : toNum(r.payout) }))
 const key = (a) => JSON.stringify([...a].sort((x, y) => x.providers_companies_id - y.providers_companies_id))
 
@@ -75,7 +75,7 @@ const share = (r) => (!badW(r) && total.value ? `${nf((toInt(r.weight) / total.v
 const dirty = computed(() => key(assoc(rows.value)) !== key(initial))
 const widths = computed(() => pcTagWidths([...rows.value, ...props.pcs]))
 // « avec … » dans l'infobulle seulement : une rangée de champs reste sur une ligne (comme le formulaire, revue N5, finition 2)
-const tipFree = (r) => (r.telon ? TELON_TIP : r.shared_with.length ? `Partagés avec ${r.shared_with.join(', ')}` : undefined)
+const tipFree = (r) => (r.shared_with.length ? `Partagés avec ${r.shared_with.join(', ')}` : undefined)
 const status = computed(() => {
     if (error.value) return { t: error.value, err: true }
     if (invalid.value) return { t: rows.value.some(badW) ? 'Poids : un nombre entier, 1 au moins.' : 'Tarif CA : un montant par heure, par exemple 12,50.', err: true }
@@ -123,7 +123,7 @@ watch(q, (v) => {
     if (v) searchOpen.value = true
 })
 function pick(p) {
-    rows.value.push({ ...rowOf({ pc_id: p.id, provider: p.provider, company: p.company, weight: 1, ca_rate: null, ca_rate_pc: p.payout, free: pcFree(p, src.value), telon: p.telon }), added: true })
+    rows.value.push({ ...rowOf({ pc_id: p.id, provider: p.provider, company: p.company, weight: 1, ca_rate: null, ca_rate_pc: p.payout, free: pcFree(p, src.value) }), added: true })
     q.value = ''
     searchOpen.value = false
     focusWeight(p.id)
@@ -166,7 +166,7 @@ onBeforeUnmount(() => clearTimeout(barTimer))
 // Lignes de la répartition après l'enregistrement, pour que la page se mette à jour sans attendre son rechargement
 const splitOf = (list) => {
     const t = list.reduce((a, r) => a + toInt(r.weight), 0)
-    return [...list].sort((a, b) => toInt(b.weight) - toInt(a.weight)).map((r) => ({ pc_id: r.pc_id, provider: r.provider, company: r.company, label: `${r.provider.name} · ${r.company.name}`, weight: toInt(r.weight), share: t ? (toInt(r.weight) / t) * 100 : null, ca_rate: toNum(r.payout), ca_rate_pc: r.ca_rate_pc, free: r.free, assigned: r.assigned, telon: r.telon, shared_with: r.shared_with }))
+    return [...list].sort((a, b) => toInt(b.weight) - toInt(a.weight)).map((r) => ({ pc_id: r.pc_id, provider: r.provider, company: r.company, label: `${r.provider.name} · ${r.company.name}`, weight: toInt(r.weight), share: t ? (toInt(r.weight) / t) * 100 : null, ca_rate: toNum(r.payout), ca_rate_pc: r.ca_rate_pc, free: r.free, assigned: r.assigned, shared_with: r.shared_with }))
 }
 async function put(sourceId, associations) {
     await send('PUT', `/data/sources/${sourceId}/split`, { associations })

@@ -131,8 +131,6 @@ export const sendFailure = (what, e, done = 'enregistré') => {
 // Sous-ligne des libres partagés avec un autre partenaire : « avec Test », « avec Interne +1 » (revue O5 : le seul mot
 // « partagés » ne distinguait plus rien) ; la liste complète va dans l'infobulle
 export const sharedWith = (names) => (names?.length ? `avec ${names[0]}${names.length > 1 ? ` +${names.length - 1}` : ''}` : '')
-// Numéros TelOn : l'API d'attribution ne les donne pas tant que notre serveur ne peut pas prendre l'appel (réponse S7 ; revue O2, tour 3)
-export const TELON_TIP = 'TelOn : l\'API d\'attribution ne donne pas ces numéros tant que notre serveur ne peut pas prendre l\'appel ; aucun libre compté'
 
 // Largeurs des pastilles d'un Provider · Company (.ui-ctag : 11,5 px, graisse 500, point et marges 22 px), mesurées sur les
 // noms : les pastilles et les parts s'alignent d'une rangée à l'autre de la répartition. list : [{ provider, company }]

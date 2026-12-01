@@ -114,10 +114,20 @@ export function tableAudit() {
             if (i === 0 || txt(th)) return
             if (body.every((r) => !txt(r.children[i]))) push(`colonne vide sans en-tête (n° ${i + 1})`)
         })
-        // 3c. Toutes les rangées d'un tableau à la même hauteur (seconde ligne réservée partout, règle D10)
-        const hs = body.filter((r) => ![...r.children].some((c) => c.colSpan > 1)).map((r) => Math.round(r.getBoundingClientRect().height - (parseFloat(getComputedStyle(r.children[0]).borderBottomWidth) || 0)))
-        const hset = [...new Set(hs)].filter((h) => !hs.some((k) => k !== h && Math.abs(k - h) <= 1 && hs.filter((x) => x === k).length > hs.filter((x) => x === h).length))
-        if (hset.length > 1) push(`rangées de hauteurs différentes : ${hset.sort((a, b) => a - b).join(', ')} px`)
+        // 3c. Rangées d'un tableau à la même hauteur (seconde ligne réservée partout, règle D10), comparées à nombre de lignes
+        // de texte égal : un tableau qui n'écrit une seconde ligne que là où elle a un texte (Fournisseurs, retour du propriétaire
+        // du 02/12) a des rangées d'une ligne toutes égales, et des rangées de deux lignes toutes égales entre elles
+        const rowH = (r) => Math.round(r.getBoundingClientRect().height - (parseFloat(getComputedStyle(r.children[0]).borderBottomWidth) || 0))
+        const byLines = new Map()
+        for (const r of body.filter((r) => ![...r.children].some((c) => c.colSpan > 1))) {
+            const n = Math.max(1, ...[...r.children].map(lines))
+            if (!byLines.has(n)) byLines.set(n, [])
+            byLines.get(n).push(rowH(r))
+        }
+        for (const [n, hs] of byLines) {
+            const hset = [...new Set(hs)].filter((h) => !hs.some((k) => k !== h && Math.abs(k - h) <= 1 && hs.filter((x) => x === k).length > hs.filter((x) => x === h).length))
+            if (hset.length > 1) push(`rangées de hauteurs différentes${byLines.size > 1 ? ` (rangées de ${n} ligne${n > 1 ? 's' : ''})` : ''} : ${hset.sort((a, b) => a - b).join(', ')} px`)
+        }
         // 3d. Chiffres et en-têtes de chiffres alignés à droite (jamais centrés)
         for (const r of body.slice(0, 3)) [...r.children].slice(1).forEach((td) => { if (getComputedStyle(td).textAlign === 'center' && /\d/.test(txt(td))) push(`chiffre centré dans « ${txt(leafTh[[...r.children].indexOf(td)] || td).slice(0, 30)} » (les chiffres s'alignent à droite)`) })
 

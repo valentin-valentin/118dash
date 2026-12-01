@@ -13,7 +13,7 @@ import VerifyDialog from '@/components/sources/VerifyDialog.vue'
 import PcTags from '@/components/sources/PcTags.vue'
 import SplitEditor from '@/components/sources/SplitEditor.vue'
 import { useFilters } from '@/composables/useFilters'
-import { NO_FP, TELON_TIP, pcTagWidths, sharedWith, advance, day, de, dateTime, eur2, getJson, longDay, minutes, nf, sendFailure, variation } from '@/lib/sources'
+import { NO_FP, pcTagWidths, sharedWith, advance, day, de, dateTime, eur2, getJson, longDay, minutes, nf, sendFailure, variation } from '@/lib/sources'
 import { CHARGE_AT, ERR, declareStates, linkStates, movementDialogStates, movementStates, splitStates, until, wait } from '@/lib/sourcesStates'
 
 /**
@@ -98,7 +98,7 @@ const split = computed(() => {
             { v: nf(p.weight) },
             { v: p.share != null ? `${nf(p.share, 0)} %` : '—' },
             { v: nf(p.assigned) },
-            { v: nf(p.free), c: p.free ? sharedWith(p.shared_with) : '', tip: p.telon ? TELON_TIP : p.shared_with.length ? `Partagés avec ${p.shared_with.join(', ')}` : undefined },
+            { v: nf(p.free), c: p.free ? sharedWith(p.shared_with) : '', tip: p.shared_with.length ? `Partagés avec ${p.shared_with.join(', ')}` : undefined },
             p.ca_rate != null ? { v: rate(p.ca_rate) } : p.ca_rate_pc != null ? { v: rate(p.ca_rate_pc), c: 'du Provider · Company' } : { v: '—' },
         ],
     }))

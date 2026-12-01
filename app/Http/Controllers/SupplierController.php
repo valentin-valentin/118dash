@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Company;
-use App\Models\Phonenumber;
 use App\Models\Provider;
 use App\Models\ProviderCompany;
 use Illuminate\Http\JsonResponse;
@@ -54,21 +53,18 @@ class SupplierController extends Controller
         $links = ProviderCompany::with('sourceProviderCompanies.source:id,name')->get();
 
         // Numéros non supprimés, par provider et company (une requête groupée). Les colonnes forment une partition du Total :
-        // Libres + Affichés maintenant + À supprimer + autres (held + unregistered + ended) = Total (revue A3).
-        // Libres : ce que l'API d'attribution peut donner (réponse S7, même règle que SourceController::attributable) : non
-        // affiché, non marqué à supprimer, déclaré au serveur SIP, hors TelOn. TelOn (held) : l'API ne donne pas ses numéros
-        // tant que notre serveur ne peut pas prendre l'appel ; ils vont dans « N autres » (revue A1).
+        // Libres + Affichés maintenant + À supprimer + autres (unregistered + ended) = Total (revue A3).
+        // Libres : non affiché, non marqué à supprimer, déclaré au serveur SIP (même règle que SourceController::attributable).
+        // TelOn compris, comme les autres providers (décision du propriétaire, 02/12) : la condition du moment (notre serveur
+        // peut-il prendre l'appel) est appliquée par voxnode118 à l'attribution, 118dash ne la simule pas.
         // Affichés : règle du glossaire (page Numéros), marqués à supprimer compris ; À supprimer : ceux qui ne sont pas affichés.
-        $telon = Provider::where('driver', Phonenumber::SELFHOSTED_DRIVER)->pluck('id')->all() ?: [0];
-        $isTelon = 'provider_id IN ('.implode(',', array_map('intval', $telon)).')';
         $shown = 'assigned_at IS NOT NULL AND (real_expires_at IS NULL OR real_expires_at > ?)';
         $numbers = DB::table('phonenumbers')->whereNull('deleted_at')
             ->selectRaw("provider_id, company_id, COUNT(*) AS total,
                 SUM($shown) AS shown,
                 SUM($shown AND will_be_deleted = 1) AS shown_to_delete,
-                SUM(assigned_at IS NULL AND will_be_deleted = 0 AND sip_registered = 1 AND NOT $isTelon) AS free,
-                SUM(assigned_at IS NULL AND will_be_deleted = 0 AND sip_registered = 1 AND NOT $isTelon AND only_source_id IS NOT NULL) AS reserved,
-                SUM(assigned_at IS NULL AND will_be_deleted = 0 AND sip_registered = 1 AND $isTelon) AS held,
+                SUM(assigned_at IS NULL AND will_be_deleted = 0 AND sip_registered = 1) AS free,
+                SUM(assigned_at IS NULL AND will_be_deleted = 0 AND sip_registered = 1 AND only_source_id IS NOT NULL) AS reserved,
                 SUM(assigned_at IS NULL AND will_be_deleted = 0 AND sip_registered = 0) AS unregistered,
                 SUM(assigned_at IS NOT NULL AND real_expires_at <= ? AND will_be_deleted = 0) AS ended,
                 SUM(will_be_deleted = 1 AND NOT ($shown)) AS to_delete, SUM(routing_error IS NOT NULL) AS routing_errors", [now(), now(), now(), now()])
@@ -78,7 +74,6 @@ class SupplierController extends Controller
         // Réservés : à quelle source (« dont 3 réservés à Mehdi » dans la fiche)
         $reservedBy = DB::table('phonenumbers AS n')->join('sources AS s', 's.id', '=', 'n.only_source_id')
             ->whereNull('n.deleted_at')->whereNull('n.assigned_at')->where('n.will_be_deleted', 0)->where('n.sip_registered', 1)
-            ->whereNotIn('n.provider_id', $telon)
             ->selectRaw('n.provider_id, n.company_id, s.id, s.name, COUNT(*) AS n')
             ->groupBy('n.provider_id', 'n.company_id', 's.id', 's.name')->orderByDesc('n')->get()
             ->groupBy(fn ($r) => "{$r->provider_id}-{$r->company_id}");
@@ -144,7 +139,7 @@ class SupplierController extends Controller
                 'color' => $c->color,
                 'version' => $c->updated_at?->toIso8601String(),
             ])->values(),
-            'links' => $links->map(function (ProviderCompany $pc) use ($numbers, $reservedBy, $assign, $peak, $sourceWeight, $int, $iso, $telon) {
+            'links' => $links->map(function (ProviderCompany $pc) use ($numbers, $reservedBy, $assign, $peak, $sourceWeight, $int, $iso) {
                 $k = "{$pc->provider_id}-{$pc->company_id}";
                 $n = $numbers[$k] ?? null;
                 $a = $assign[$k] ?? null;
@@ -161,9 +156,7 @@ class SupplierController extends Controller
                     'reserved' => $int($n?->reserved),
                     'reserved_by' => ($reservedBy[$k] ?? collect())->map(fn ($r) => ['id' => (int) $r->id, 'name' => $r->name, 'n' => (int) $r->n])->values(),
                     'unregistered' => $int($n?->unregistered),
-                    'held' => $int($n?->held),
                     'shown_to_delete' => $int($n?->shown_to_delete),
-                    'telon' => in_array((int) $pc->provider_id, array_map('intval', $telon), true),
                     // Affichage fini (fin réelle passée) mais assigned_at encore rempli : ni libre, ni affiché, ni à supprimer
                     'ended' => $int($n?->ended),
                     'to_delete' => $int($n?->to_delete),
@@ -466,7 +459,9 @@ class SupplierController extends Controller
     private function conflict(Request $request, $model): ?JsonResponse
     {
         $sent = $request->input('version');
-        $current = $model->updated_at?->toIso8601String();
+        // Relu ici : le modèle lié par la route est chargé avant le constructeur, donc avant le passage de la session en UTC
+        // (sur une machine en SYSTEM, sa date serait décalée et toute modification serait refusée)
+        $current = $model->fresh()?->updated_at?->toIso8601String();
 
         return $sent !== null && $sent !== $current
             ? response()->json(['message' => "Modifiée par quelqu'un d'autre depuis l'ouverture de la fiche. « Recharger » affiche la nouvelle version et efface votre saisie."], 409)

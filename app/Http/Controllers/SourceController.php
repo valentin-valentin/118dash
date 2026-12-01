@@ -3,8 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Call;
-use App\Models\Phonenumber;
-use App\Models\Provider;
 use App\Models\ProviderCompany;
 use App\Models\Source;
 use App\Models\SourcePayment;
@@ -160,7 +158,6 @@ class SourceController extends Controller
         return response()->json([
             'items' => $items,
             'partners' => $partners,
-            'free_total' => count(array_unique(array_merge([], ...array_values($free['bySource'])))),
             'pcs' => $this->pcCatalog(),
             'defaults' => $defaults,
             'now' => $now->toIso8601ZuluString(),
@@ -404,7 +401,7 @@ class SourceController extends Controller
                     ->pluck('id')->all();
                 $byPc[$s->id][$pc->id] = $ids;
                 $bySource[$s->id] = array_merge($bySource[$s->id], $ids);
-                // Partagés : seulement là où la source a des libres à partager (TelOn : 0 libre ; revue A6, finition 1)
+                // Partagés : seulement là où la source a des libres à partager (revue A6, finition 1)
                 if (! $ids) {
                     continue;
                 }
@@ -425,15 +422,13 @@ class SourceController extends Controller
 
     /**
      * Numéros que l'API d'attribution peut donner (réponse S7 de voxnode118) : libres (source_id NULL), enregistrés sur le SIP,
-     * non supprimés, sans suppression prévue, hors TelOn (ignoré par l'API tant que notre serveur ne peut pas prendre l'appel ;
-     * revue O2 du tour 3). Une seule requête de base pour la liste, la fiche et le formulaire.
+     * non supprimés, sans suppression prévue. TelOn compris, comme les autres (décision du propriétaire, 02/12) : la condition
+     * du moment (notre serveur peut-il prendre l'appel) est appliquée par voxnode118 à l'attribution, 118dash ne la simule pas.
+     * Une seule requête de base pour la liste, la fiche et le formulaire.
      */
     private function attributable()
     {
-        $telon = Provider::where('driver', Phonenumber::SELFHOSTED_DRIVER)->pluck('id')->all();
-
-        return DB::table('phonenumbers')->whereNull('deleted_at')->where('will_be_deleted', 0)->whereNull('source_id')->where('sip_registered', 1)
-            ->when($telon, fn ($q) => $q->whereNotIn('provider_id', $telon));
+        return DB::table('phonenumbers')->whereNull('deleted_at')->where('will_be_deleted', 0)->whereNull('source_id')->where('sip_registered', 1);
     }
 
     /**
@@ -511,8 +506,6 @@ class SourceController extends Controller
                 'ca_rate' => $spc->payout !== null ? (float) $spc->payout : null,
                 'ca_rate_pc' => $pc->payout !== null ? (float) $pc->payout : null,
                 'free' => count($free['byPc'][$source->id][$pc->id] ?? []),
-                // TelOn : jamais attribué par l'API pour l'instant (réponse S7), ses libres valent 0 (revue O2 du tour 3)
-                'telon' => $pc->provider->driver === Phonenumber::SELFHOSTED_DRIVER,
                 'shared_with' => $all->filter(fn ($o) => $family($o->name) !== $family($source->name) && $o->sourceProviderCompanies->contains('providers_companies_id', $pc->id))
                     ->map(fn ($o) => $this->partnerOf($o->name, $all) ?? $o->name)->unique()->sort()->values(),
                 'assigned' => $assigned["{$pc->provider_id}-{$pc->company_id}"] ?? 0,
@@ -540,7 +533,6 @@ class SourceController extends Controller
                 'payout' => $pc->payout !== null ? (float) $pc->payout : null,
                 'free' => (int) $c->whereNull('only_source_id')->sum('n'),
                 'dedicated' => $c->whereNotNull('only_source_id')->mapWithKeys(fn ($r) => [$r->only_source_id => (int) $r->n])->all() ?: (object) [],
-                'telon' => $pc->provider->driver === Phonenumber::SELFHOSTED_DRIVER,
             ];
         })->sortBy('label', SORT_NATURAL | SORT_FLAG_CASE)->values()->all();
     }
@@ -592,7 +584,6 @@ class SourceController extends Controller
                 'free' => $free["{$pc->provider_id}-{$pc->company_id}"]['n'] ?? 0,
                 'free_dedicated' => $free["{$pc->provider_id}-{$pc->company_id}"]['d'] ?? 0,
                 'shared' => collect($users[$pc->id] ?? [])->sort()->values(),
-                'telon' => $pc->provider->driver === Phonenumber::SELFHOSTED_DRIVER,
             ])->sortBy('label')->values(),
             'defaults' => $this->assignmentDefaults(),
             'names' => $all->pluck('name'),

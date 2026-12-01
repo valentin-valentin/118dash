@@ -8,7 +8,7 @@ import FormRow from '@/components/kit/FormRow.vue'
 import SelectField from '@/components/kit/SelectField.vue'
 import TextField from '@/components/kit/TextField.vue'
 import Toggle from '@/components/kit/Toggle.vue'
-import { TELON_TIP, minutes, nf, partnerBase, sharedWith } from '@/lib/sources'
+import { minutes, nf, partnerBase, sharedWith } from '@/lib/sources'
 import { declareStates, until } from '@/lib/sourcesStates'
 
 /**
@@ -53,7 +53,7 @@ const totalWeight = computed(() => form.associations.reduce((a, x) => a + (Numbe
 const pcOptions = (i) => props.pcs.map((p) => ({ value: p.id, label: p.label, disabled: form.associations.some((a, j) => j !== i && a.providers_companies_id === p.id) }))
 const err = (k) => form.errors[k] ?? ''
 // « avec … » des libres (infobulle, revue N5 de la finition 2) ; sans objet pour les numéros dédiés à la source
-// Libres du Provider · Company choisi ; 0 en gris comme partout (TelOn : 0, revue O2 du tour 3)
+// Libres du Provider · Company choisi ; 0 en gris comme partout
 const freeOf = (a) => (a.providers_companies_id ? (form.only_dedicated_phonenumber ? pcById.value[a.providers_companies_id]?.free_dedicated : pcById.value[a.providers_companies_id]?.free) ?? null : null)
 const shared = (a) => (a.providers_companies_id && !form.only_dedicated_phonenumber && pcById.value[a.providers_companies_id]?.free ? sharedWith(pcById.value[a.providers_companies_id]?.shared) : '')
 const partnerOf = computed(() => {
@@ -186,7 +186,7 @@ declareStates({
                                         <td class="l"><SelectField v-model="a.providers_companies_id" :options="pcOptions(i)" placeholder="Choisir" label="Provider · Company" :invalid="!!err(`associations.${i}.providers_companies_id`)" /></td>
                                         <td class="num"><TextField v-model="a.weight" label="Poids" inputmode="numeric" width="72px" :invalid="!!err(`associations.${i}.weight`)" /></td>
                                         <td class="ro"><div class="v">{{ totalWeight && Number(a.weight) > 0 ? `${nf((Number(a.weight) / totalWeight) * 100, 0)} %` : '—' }}</div></td>
-                                        <td class="ro" :class="freeOf(a) === 0 && 'zero'" :title="pcById[a.providers_companies_id]?.telon ? TELON_TIP : shared(a) ? `Partagés avec ${pcById[a.providers_companies_id].shared.join(', ')}` : undefined"><div class="v">{{ a.providers_companies_id ? nf(freeOf(a)) : '—' }}</div></td>
+                                        <td class="ro" :class="freeOf(a) === 0 && 'zero'" :title="shared(a) ? `Partagés avec ${pcById[a.providers_companies_id].shared.join(', ')}` : undefined"><div class="v">{{ a.providers_companies_id ? nf(freeOf(a)) : '—' }}</div></td>
                                         <td><TextField v-model="a.payout" label="Tarif CA par heure" inputmode="decimal" suffix="€/h" width="120px" :placeholder="pcById[a.providers_companies_id]?.payout != null ? nf(pcById[a.providers_companies_id].payout, 2) : ''" /></td>
                                         <td class="x"><button type="button" class="ui-btn" :aria-label="`Retirer la ligne ${i + 1}`" @click="form.associations.splice(i, 1)">Retirer</button></td>
                                     </tr>

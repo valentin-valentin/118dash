@@ -29,7 +29,7 @@ Nouvelle remarque du propriétaire : l'ajouter ici aussitôt, l'automatiser si e
 | T13 | Les cases colorées gardent la séparation entre rangées | Zoom |
 | T15 | Aucun en-tête (groupe compris) ne touche ni ne dépasse le bord de sa cellule | Auto |
 | T16 | Pas d'écart affiché pour 0 contre 0 | Auto |
-| T17 | Pas de colonne vide sans en-tête ; toutes les rangées d'un tableau à la même hauteur ; chiffres jamais centrés | Auto |
+| T17 | Pas de colonne vide sans en-tête ; toutes les rangées d'un tableau à la même hauteur, à nombre de lignes égal (un tableau dont les secondes lignes sont rares, comme Fournisseurs, ne les réserve pas : rangée d'une ligne par défaut, retour du propriétaire du 02/12) ; chiffres jamais centrés | Auto |
 | T14 | Le gras ne sert que selon la règle du Dashboard (ligne Total, colonne clé) | Zoom |
 
 ## Page et fenêtres

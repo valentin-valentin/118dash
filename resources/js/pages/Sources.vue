@@ -13,7 +13,7 @@ import PcTags from '@/components/sources/PcTags.vue'
 import SplitEditor from '@/components/sources/SplitEditor.vue'
 import { useFilters } from '@/composables/useFilters'
 import { useScrollFade } from '@/composables/useScrollFade'
-import { TELON_TIP, day, de, eur0, eur2, getJson, minutes, nf, optionsParts, pcTagWidths, sharedWith, variation } from '@/lib/sources'
+import { day, de, eur0, eur2, getJson, minutes, nf, optionsParts, pcTagWidths, sharedWith, variation } from '@/lib/sources'
 import { CHARGE_AT, ERR, declareStates, linkStates, movementDialogStates, movementStates, splitStates, until, wait } from '@/lib/sourcesStates'
 
 /**
@@ -21,10 +21,9 @@ import { CHARGE_AT, ERR, declareStates, linkStates, movementDialogStates, moveme
  * les mouvements (bloc Mouvements). Clic sur une source : sa fiche /sources/{id}. Plan : docs/refonte/sources/plan.md.
  * Règles :
  *   - partenaire = sources de même nom sans chiffre final (au moins deux) : une rangée avec la somme, ses sources dessous ;
- *   - en bas, groupe « Solde nul » : les sources (ou partenaires) dont le solde vaut 0, actives ou non (revue O2) ;
- *   - Total = somme de tous les soldes affichés ; reverse 7 jours sans Interne, dont le reverse n'est pas dû (revue O1) ;
- *     libres : numéros distincts (un numéro peut servir plusieurs sources) ;
- *   - tri dans chaque niveau (partenaires, puis sources d'un partenaire), le groupe du bas reste en bas.
+ *   - une seule liste, sans ligne de total ni groupe « Solde nul » : un total des soldes n'a pas de sens (retour du
+ *     propriétaire, 02/12) ; la rangée du partenaire garde sa somme (c'est elle qu'on paie) et ses libres distincts ;
+ *   - tri dans chaque niveau (partenaires et sources seules ensemble, puis sources d'un partenaire).
  */
 const { filters: f } = useFilters({ q: '', sort: 'solde', dir: 'desc', mv_kind: '', mv_source: '', mv_q: '', mv_from: '', mv_to: '', mv_sort: 'date', mv_dir: 'desc' })
 
@@ -61,7 +60,7 @@ const GROUPS = [
 const COLS = [
     { k: 'solde', label: 'Solde', sk: 116, sort: true, strong: true, gs: true, tip: 'Montant dû à la source : reverse de ses appels, plus les ajouts et les transferts reçus, moins les paiements et les transferts envoyés ; négatif : avance versée' },
     { k: 'last_payment', label: 'Dernier paiement', sk: 54, sort: true, w: true, tip: 'Dernier paiement versé, hors transferts entre sources' },
-    { k: 'reverse', label: 'Reverse 7\u00a0jours', sk: 60, sort: true, ge: true, w: true, tip: 'Reverse des appels de la source sur 7 jours, jusqu\'à il y a 50 min (le reverse des appels plus récents n\'est pas encore calculé), comparé aux 7 jours d\'avant ; total sans Interne, dont le reverse n\'est pas dû' },
+    { k: 'reverse', label: 'Reverse 7\u00a0jours', sk: 60, sort: true, ge: true, w: true, tip: 'Reverse des appels de la source sur 7 jours, jusqu\'à il y a 50 min (le reverse des appels plus récents n\'est pas encore calculé), comparé aux 7 jours d\'avant' },
     // Répartition visible d'un coup d'œil, par les couleurs des Provider et des companies, et modifiable d'un clic (retour du
     // propriétaire, 01/12 : « ESSENTIEL », geste de tous les jours)
     { k: 'split', label: 'Répartition', sk: 250, gs: true, l: true, tip: 'Provider · Company de la source, avec leur part (poids / somme des poids) et leurs numéros libres. Le poids règle l\'ordre d\'essai, pas une exclusivité. Cliquer pour modifier' },
@@ -80,7 +79,6 @@ const colCls = (c) => [c.gs && 'gs', c.ge && 'ge', c.strong && 'strong']
 // le libellé garde le bord droit de ses valeurs (T6) et la colonne ne s'élargit pas au tri (revue D1, finition 2)
 
 // ─── Lignes ──────────────────────────────────────────────────────────────────
-const nil = (s) => Math.abs(s.solde) < 0.005
 const sortVal = (k, list) => {
     if (k === 'name') return list[0].name.toLowerCase()
     if (k === 'solde') return list.reduce((a, s) => a + s.solde, 0)
@@ -112,7 +110,6 @@ const NOT_DUE = (s) => `${s.name} : dépenses Google Ads, importées chaque nuit
 // Appels sans reverse calculé (aucun reverse fixé) et reverse nul : « — », pas « 0 € » (« rien gagné ») ; « 0 € » reste pour une
 // fenêtre sans appel ou des appels valorisés à 0 (revue O1, finition 3)
 const UNVALUED = (name) => ({ v: '—', d: '', tip: `Aucun reverse fixé pour ${name} : appels non valorisés` })
-const tracked = (list) => list.filter((s) => s.balance_tracked)
 // Solde négatif : « avance versée » dessous, comme la fiche (revues O9 ; N6, finition 2)
 const adv = (n) => (n < -0.5 ? 'avance versée' : '')
 // Interne : solde non suivi, « — » (son 0 ne dit pas un solde nul ; revue O4, finition 2)
@@ -126,7 +123,7 @@ function sourceCells(s) {
         !s.balance_tracked ? { v: eur0(s.reverse_7d), d: 'Google Ads', off: true, tip: NOT_DUE(s) } : s.reverse_unvalued ? UNVALUED(s.name) : revCell(s.reverse_7d, s.reverse_prev_7d),
         s.split.length ? { split: s.split, l: true } : { split: [], v: '—', l: true, tip: `Aucun Provider · Company : ${s.name} ne reçoit pas de numéro. Cliquer pour en ajouter` },
         { v: nf(s.assigned) },
-        // Aucun libre : rien à partager, pas de « avec … » (Interne et Test 3 : TelOn, revue O2, tour 3)
+        // Aucun libre : rien à partager, pas de « avec … »
         { v: nf(s.free), d: s.free ? sharedWith(s.free_shared) : '', tip: s.free && s.free_shared.length ? `Partagés avec ${s.free_shared.join(', ')}` : undefined },
         settingsCell(s),
     ]
@@ -166,40 +163,13 @@ const table = computed(() => {
     if (!data.value) return null
     const q = f.q.trim().toLowerCase()
     const all = data.value.items
-    // Avance et dû comptés sur les rangées affichées : un partenaire (somme de ses sources), sinon la source seule ; la
-    // sous-ligne du Total donne alors le même chiffre que la rangée du partenaire (revue N1, tour 3)
-    const total = (list, units) => {
-        const solde = list.reduce((a, s) => a + s.solde, 0)
-        const net = (units ?? []).map((u) => u.reduce((a, s) => a + s.solde, 0))
-        const adv = net.filter((n) => n < 0).reduce((a, n) => a + n, 0)
-        const due = net.filter((n) => n > 0).reduce((a, n) => a + n, 0)
-        const cur = tracked(list).reduce((a, s) => a + s.reverse_7d, 0)
-        const prev = tracked(list).reduce((a, s) => a + s.reverse_prev_7d, 0)
-        const out = list.filter((s) => !s.balance_tracked).map((s) => s.name)
-        const rev = revCell(cur, prev)
-        return {
-            key: 'total', cls: 'r-total', label: `${nf(list.length)} source${list.length > 1 ? 's' : ''}`,
-            cells: [
-                units ? { v: eur0(solde), d: adv < 0 ? `${eur0(adv)} d'avance` : '', tip: `Dû : ${eur0(due)} · avancé : ${eur0(-adv)} (par partenaire, ou par source seule)` } : { v: eur0(solde) },
-                { v: '—' },
-                out.length ? { ...rev, tip: `Sans ${out.join(', ')} (dépenses Google Ads, pas un reverse dû)${rev.tip ? ` · ${rev.tip}` : ''}` } : rev,
-                { v: '—', l: true },
-                { v: nf(list.reduce((a, s) => a + s.assigned, 0)) },
-                { v: q ? '—' : nf(data.value.free_total), tip: 'Numéros distincts : un même numéro ne compte qu\'une fois' },
-                { v: '—', l: true },
-            ],
-        }
-    }
-    // Recherche : liste à plat des sources trouvées (nom ou clé API). Avance comptée par partenaire quand toutes ses sources
-    // sont trouvées (même chiffre que sa rangée sans recherche) ; sinon, pas de « d'avance » : un partenaire coupé n'a pas
-    // d'avance juste (revue A5, finition 1)
+    // Recherche : liste à plat des sources trouvées (nom ou clé API)
     if (q) {
         const hit = all.filter((s) => s.name.toLowerCase().includes(q) || String(s.api_key).toLowerCase().includes(q))
-        const whole = hit.every((s) => !s.partner || all.filter((x) => x.partner === s.partner).every((x) => hit.includes(x)))
-        const units = whole ? [...new Set(hit.map((s) => s.partner ?? `#${s.id}`))].map((k) => hit.filter((s) => (s.partner ?? `#${s.id}`) === k)) : null
-        return { rows: hit.length ? [total(hit, units), ...sortList(hit).map((s) => srcRow(s, false))] : [], empty: `Aucune source pour « ${f.q.trim()} ».` }
+        return { n: hit.length, rows: sortList(hit).map((s) => srcRow(s, false)), empty: `Aucune source pour « ${f.q.trim()} ».` }
     }
-    // Unités : un partenaire (plusieurs sources) ou une source seule
+    // Unités : un partenaire (plusieurs sources) ou une source seule, triées ensemble (retour du propriétaire, 02/12 : ni
+    // ligne de total, ni groupe « Solde nul »)
     const partners = Object.fromEntries(data.value.partners.map((p) => [p.name, p]))
     const units = []
     const seen = new Set()
@@ -211,12 +181,15 @@ const table = computed(() => {
         } else units.push({ list: [s] })
     })
     const emit = (u) => (u.p ? [{ key: `p${u.p.name}`, cls: 'r-sub', label: u.p.name, sub: { pre: 'partenaire · ', t: `${u.list.length} sources` }, cells: partnerCells(u.list, u.p) }, ...sortList(u.list).map((s) => srcRow(s, true))] : [srcRow(u.list[0], false)])
-    const main = sortList(units.filter((u) => !u.list.every(nil)), (u) => u.list)
-    const rest = sortList(units.filter((u) => u.list.every(nil)), (u) => u.list)
-    return {
-        rows: [total(all, units.map((u) => u.list)), ...main.flatMap(emit), ...(rest.length ? [{ key: 'idle', grp: true, label: 'Solde nul' }, ...rest.flatMap(emit)] : [])],
-        empty: 'Aucune source.',
-    }
+    return { n: all.length, rows: sortList(units, (u) => u.list).flatMap(emit), empty: 'Aucune source.' }
+})
+// Sous-titre : le nombre de sources (trouvées, pendant une recherche), puis ce que montrent les colonnes
+const secSub = computed(() => {
+    const t = table.value
+    const what = 'montant dû à chaque source ; reverse des 7 derniers jours, comparé aux 7 jours d\'avant'
+    if (!t) return what
+    const n = `${nf(t.n)}\u00a0source${t.n > 1 ? 's' : ''}`
+    return `${f.q.trim() ? (t.n ? `${n} trouvée${t.n > 1 ? 's' : ''} sur ${nf(data.value.items.length)}` : 'aucune source trouvée') : n} · ${what}`
 })
 
 // Chargement : la colonne Source garde sa largeur de la liste pleine, les en-têtes ne sautent pas (revues N11, tour 3 ; D2,
@@ -242,7 +215,7 @@ const open = (r) => r.id && router.visit(`/sources/${r.id}`)
 // libres. Clic : l'éditeur rapide, le poids du Provider · Company cliqué prend le focus.
 const tagW = computed(() => pcTagWidths((data.value?.items ?? []).flatMap((s) => s.split)))
 const pct = (n) => (n == null ? '—' : `${nf(n, 0)} %`)
-const lineTip = (p) => [`${p.label} : poids ${nf(p.weight)}`, p.telon ? TELON_TIP : p.shared_with.length ? `libres partagés avec ${p.shared_with.join(', ')}` : ''].filter(Boolean).join(' ; ')
+const lineTip = (p) => [`${p.label} : poids ${nf(p.weight)}`, p.shared_with.length ? `libres partagés avec ${p.shared_with.join(', ')}` : ''].filter(Boolean).join(' ; ')
 const splitEd = ref(null)
 const firstSplitId = computed(() => data.value?.items.find((s) => s.split.length > 1)?.id)
 const openSplit = (s, pcId = null) => splitEd.value?.openFor(s, s.split, pcId)
@@ -302,7 +275,7 @@ declareStates({
             <section class="ui-block">
                 <div class="ui-sec">
                     <h2 class="ui-h2">Soldes</h2>
-                    <span class="ui-sec-sub">montant dû à chaque source ; reverse des 7 derniers jours, comparé aux 7 jours d'avant</span>
+                    <span class="ui-sec-sub">{{ secSub }}</span>
                     <div class="ui-sec-tools">
                         <SearchField v-model="f.q" placeholder="Nom ou clé API" label="Chercher une source" />
                     </div>
@@ -326,23 +299,20 @@ declareStates({
                         <tbody v-if="!table && !error" class="skt"><tr v-for="n in 8" :key="n"><td class="l ge"><div class="ui-sk w-n" /><div class="ui-sk w-s" /></td><td v-for="c in COLS" :key="c.k" :class="[...colCls(c), c.l && 'l']"><div class="ui-sk" :style="{ width: `${c.sk}px` }" /></td></tr></tbody>
                         <tbody v-else>
                             <tr v-for="r in table.rows" :key="r.key" :class="r.cls ?? 'r-plain'" :title="r.id ? `Fiche ${de(r.label)}` : undefined" @click="open(r)">
-                                <td v-if="r.grp" class="l ui-grp-row" :colspan="COLS.length + 1">{{ r.label }}</td>
-                                <template v-else>
-                                    <td class="l ge" :class="[r.inner && 'in', r.color && 'sw']">
-                                        <div class="lbl v"><i v-if="r.color" class="ui-sw" :class="`c-${r.color}`" />{{ r.label }}</div>
-                                        <div class="sub"><span v-if="r.sub?.pre" class="pre">{{ r.sub.pre }}</span>{{ r.sub?.t ?? '' }}</div>
-                                    </td>
-                                    <td v-for="(c, i) in r.cells" :key="i" :class="[...colCls(COLS[i]), c.l && 'l', (c.v === '—' || /^0(\s€)?$/.test(c.v) || c.allOff || c.off) && 'zero']" :title="c.tip">
-                                        <button v-if="c.split" type="button" class="rp" :data-shot="r.id === firstSplitId ? 'repartition' : undefined" :aria-label="`Modifier la répartition ${de(r.label)}`" :title="c.tip ?? `Modifier la répartition ${de(r.label)}`" @click.stop="openSplit(r.src)">
-                                            <span v-for="(p, j) in c.split" :key="p.pc_id" class="rp-l" :class="j ? 'd' : 'v'" :title="lineTip(p)" @click.stop="openSplit(r.src, p.pc_id)"><PcTags :p="p" /><span class="rp-p">{{ pct(p.share) }}</span><span class="rp-f" :class="!p.free && 'nil'">{{ nf(p.free) }} libre{{ p.free > 1 ? 's' : '' }}</span></span>
-                                            <span v-if="!c.split.length" class="v">—</span>
-                                        </button>
-                                        <div v-else-if="c.parts" class="v"><template v-for="(p, j) in c.parts" :key="j"><template v-if="j"> · </template><span :class="p.off && 'off'" :title="p.tip">{{ p.t }}</span></template></div>
-                                        <div v-else class="v" :class="c.muted && 'ui-muted'">{{ c.v }}</div>
-                                        <div v-if="c.dparts" class="d"><template v-for="(p, j) in c.dparts" :key="j"><template v-if="j"> · </template><span :class="p.off && 'off'" :title="p.tip">{{ p.t }}</span></template></div>
-                                        <div v-else-if="!c.split" class="d">{{ c.d ?? '' }}</div>
-                                    </td>
-                                </template>
+                                <td class="l ge" :class="[r.inner && 'in', r.color && 'sw']">
+                                    <div class="lbl v"><i v-if="r.color" class="ui-sw" :class="`c-${r.color}`" />{{ r.label }}</div>
+                                    <div class="sub"><span v-if="r.sub?.pre" class="pre">{{ r.sub.pre }}</span>{{ r.sub?.t ?? '' }}</div>
+                                </td>
+                                <td v-for="(c, i) in r.cells" :key="i" :class="[...colCls(COLS[i]), c.l && 'l', (c.v === '—' || /^0(\s€)?$/.test(c.v) || c.allOff || c.off) && 'zero']" :title="c.tip">
+                                    <button v-if="c.split" type="button" class="rp" :data-shot="r.id === firstSplitId ? 'repartition' : undefined" :aria-label="`Modifier la répartition ${de(r.label)}`" :title="c.tip ?? `Modifier la répartition ${de(r.label)}`" @click.stop="openSplit(r.src)">
+                                        <span v-for="(p, j) in c.split" :key="p.pc_id" class="rp-l" :class="j ? 'd' : 'v'" :title="lineTip(p)" @click.stop="openSplit(r.src, p.pc_id)"><PcTags :p="p" /><span class="rp-p">{{ pct(p.share) }}</span><span class="rp-f" :class="!p.free && 'nil'">{{ nf(p.free) }} libre{{ p.free > 1 ? 's' : '' }}</span></span>
+                                        <span v-if="!c.split.length" class="v">—</span>
+                                    </button>
+                                    <div v-else-if="c.parts" class="v"><template v-for="(p, j) in c.parts" :key="j"><template v-if="j"> · </template><span :class="p.off && 'off'" :title="p.tip">{{ p.t }}</span></template></div>
+                                    <div v-else class="v" :class="c.muted && 'ui-muted'">{{ c.v }}</div>
+                                    <div v-if="c.dparts" class="d"><template v-for="(p, j) in c.dparts" :key="j"><template v-if="j"> · </template><span :class="p.off && 'off'" :title="p.tip">{{ p.t }}</span></template></div>
+                                    <div v-else-if="!c.split" class="d">{{ c.d ?? '' }}</div>
+                                </td>
                             </tr>
                         </tbody>
                     </table></div></div>
