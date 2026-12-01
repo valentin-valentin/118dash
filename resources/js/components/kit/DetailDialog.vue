@@ -1,6 +1,7 @@
 <script setup>
 import { onBeforeUnmount, watch } from 'vue'
 import { X } from 'lucide-vue-next'
+import CopyLinkButton from './CopyLinkButton.vue'
 import { pushKeys } from './keys'
 
 /**
@@ -12,6 +13,7 @@ import { pushKeys } from './keys'
  * fenêtre du dessus. onKey (facultatif) : touches propres à la fenêtre, reçues avant Échap (true = touche prise).
  * guard (facultatif) : appelée avant toute fermeture par Échap, voile ou croix ; si elle renvoie false, la fenêtre reste
  * ouverte (la page affiche alors sa confirmation, par exemple « Abandonner les modifications ? »).
+ * link : bouton « Copier le lien » (adresse de la page, fenêtre comprise : composables/useUrlParam), après les actions.
  * Téléphone (≤ 900 px) : les actions passent sur une rangée sous le titre, la croix reste en haut à droite.
  */
 const open = defineModel('open', { type: Boolean, default: false })
@@ -24,6 +26,7 @@ const props = defineProps({
     wide: { type: Boolean, default: false },
     onKey: { type: Function, default: null },
     guard: { type: Function, default: null },
+    link: { type: Boolean, default: false },
 })
 const close = () => {
     if (props.guard?.() === false) return
@@ -53,7 +56,7 @@ onBeforeUnmount(() => off?.())
                     <h3>{{ title }}</h3>
                     <p v-if="sub">{{ sub }}</p>
                 </div>
-                <div v-if="$slots.actions" class="dlg-a"><slot name="actions" /></div>
+                <div v-if="$slots.actions || link" class="dlg-a"><slot name="actions" /><CopyLinkButton v-if="link" /></div>
                 <button type="button" class="ui-btn icon" aria-label="Fermer" @click="close"><X :size="16" :stroke-width="2" /></button>
             </div>
             <div class="dlg-b"><slot /></div>

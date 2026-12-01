@@ -1,15 +1,15 @@
 <script setup>
 /**
  * Interrupteur du kit (oui / non) avec son libellé à droite : émet .ui-switch (theme.css), sans style propre.
- * Pour un réglage de fiche, enregistré avec le reste de la fiche. idle : réglage sans effet pour l'instant (piste neutre).
+ * Pour un réglage de fiche, enregistré avec le reste de la fiche (ou seul, dans un tableau). ariaLabel : nom sans libellé visible. idle : réglage sans effet pour l'instant (piste neutre).
  */
 const on = defineModel({ type: Boolean, default: false })
-defineProps({ id: { type: String, default: undefined }, disabled: { type: Boolean, default: false }, idle: { type: Boolean, default: false } })
+defineProps({ id: { type: String, default: undefined }, disabled: { type: Boolean, default: false }, idle: { type: Boolean, default: false }, ariaLabel: { type: String, default: undefined } })
 </script>
 
 <template>
     <label class="kit-tg" :class="disabled && 'off'">
-        <span class="ui-switch" :class="idle && 'idle'"><input :id="id" v-model="on" type="checkbox" role="switch" :disabled="disabled" /><i /></span>
+        <span class="ui-switch" :class="idle && 'idle'"><input :id="id" v-model="on" type="checkbox" role="switch" :disabled="disabled" :aria-label="ariaLabel" /><i /></span>
         <span v-if="$slots.default" class="txt"><slot /></span>
     </label>
 </template>

@@ -10,6 +10,7 @@ import ListTable from '@/components/kit/ListTable.vue'
 import SelectionBar from '@/components/kit/SelectionBar.vue'
 import Btn from '@/components/kit/Btn.vue'
 import Notice from '@/components/kit/Notice.vue'
+import SearchField from '@/components/kit/SearchField.vue'
 import { dt, fmtNum, getJson, hm, nf, qs } from '@/lib/numeros'
 import { until } from '@/lib/marques'
 import { GROUPS, audit, done, failed, minutesFor, startAudit, stopAudit } from '@/components/numeros/rsvaAudit'
@@ -43,7 +44,18 @@ const start = () => startAudit(url.value)
 
 const open = reactive({ active: false })
 const counts = computed(() => ({ inactive: audit.rows.filter((r) => r.group === 'inactive').length, bad_tariff: audit.rows.filter((r) => r.group === 'bad_tariff').length }))
-const groups = computed(() => GROUPS.map((g) => ({ ...g, rows: audit.rows.filter((r) => r.group === g.key) })).filter((g) => g.rows.length))
+// Recherche dans les résultats : numéro (sous toute forme), company, provider, opérateur, titulaire, service
+const find = ref('')
+const digits = (s) => String(s ?? '').replace(/\D/g, '').replace(/^33/, '0')
+const hit = (r) => {
+    const q = find.value.trim().toLowerCase()
+    if (!q) return true
+    const d = q.replace(/\D/g, '').replace(/^33/, '0')
+    if (d.length >= 2 && /^[\d\s.+()-]+$/.test(q) && digits(r.phonenumber).includes(d)) return true
+    return [r.company, r.provider, r.operator, r.holder, r.service].some((v) => v && v.toLowerCase().includes(q))
+}
+const groups = computed(() => GROUPS.map((g) => ({ ...g, rows: audit.rows.filter((r) => r.group === g.key && hit(r)) })).filter((g) => g.rows.length))
+const doneRows = computed(() => audit.rows.some((r) => r.group))
 const selected = ref([])
 const selRows = computed(() => audit.rows.filter((r) => selected.value.includes(r.id)))
 // Mise en page fixe : mêmes largeurs au pixel dans chaque section (Hors service, Mauvais tarif, En service) ; Titulaire prend le reste.
@@ -104,6 +116,8 @@ if (import.meta.env.DEV) {
         },
         'audit-termine': finished,
         'audit-en-service-ouvert': async () => (await finished(), (open.active = true)),
+        'audit-recherche': async () => (await finished(), (find.value = audit.rows[1]?.company ?? '')),
+        'audit-recherche-vide': async () => (await finished(), (find.value = 'zzzz')),
         'audit-selection': async () => (await finished(), (selected.value = audit.rows.filter((r) => r.group === 'inactive' || r.group === 'bad_tariff').map((r) => r.id))),
         'audit-arrete': async () => (await finished(), Object.assign(audit, { finishedAt: null, stoppedAt: new Date().toISOString() })),
         'audit-erreur': async () => (await ready(), (audit.error = 'HTTP 500')),
@@ -140,6 +154,7 @@ defineExpose({ uiStates: UI })
                 <template v-if="fromSel?.length && !audit.running"> · sélection venue du Parc <button type="button" class="lk" @click="fromSel = null">utiliser les filtres</button></template>
             </span>
             <div class="ui-sec-tools">
+                <SearchField v-if="doneRows" v-model="find" placeholder="Numéro, company, titulaire…" label="Rechercher dans les résultats" width="210px" />
                 <button v-if="audit.running" type="button" class="ui-btn" @click="stopAudit">Arrêter</button>
                 <Btn v-else primary :disabled="!preview.n" @click="start">{{ audit.finishedAt || audit.stoppedAt ? "Relancer l'audit" : "Lancer l'audit" }}</Btn>
             </div>
@@ -147,6 +162,7 @@ defineExpose({ uiStates: UI })
         <!-- Erreur de chargement ou de lancement : Notice avec Réessayer, comme les autres blocs (code du serveur en infobulle) -->
         <Notice v-if="!audit.running && audit.error" tone="error" text="Impossible de lancer l'audit." action="Réessayer" :closable="false" :title="`Réponse du serveur : ${audit.error}`" @act="start" />
         <Notice v-else-if="!audit.running && preview.error" tone="error" text="Impossible de compter les numéros à vérifier." action="Réessayer" :closable="false" :title="`Réponse du serveur : ${preview.error}`" @act="loadPreview" />
+        <p v-if="doneRows && find.trim() && !groups.length" class="ui-note">Aucun résultat pour « {{ find.trim() }} ».</p>
     </section>
 
     <section v-for="g in groups" :key="g.key" class="ui-block">
@@ -182,6 +198,8 @@ defineExpose({ uiStates: UI })
 
 <style scoped>
 .run-t .lk { font-size: inherit; }
+/* Le titre ne se coupe pas quand la recherche des résultats prend place à droite */
+.ui-sec > .ui-h2 { white-space: nowrap; }
 .num { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .clip { overflow: hidden; text-overflow: ellipsis; }
 /* Largeurs tenues au pixel, quelles que soient les données (T10 entre les sections) ; défile en dessous de 1 032 px */

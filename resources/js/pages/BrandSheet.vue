@@ -63,12 +63,16 @@ const form = useForm({
 const err = (k) => form.errors[k] ?? ''
 const nbShown = ref(props.neverBackupAvailable)
 
+// Type : texte libre (valeur lue par le poste des agents), avec les types existants en suggestions (libellé français à côté)
 const TYPES = computed(() => props.types.map((t) => ({ value: t, label: typeLabel(t) })).sort((x, y) => x.label.localeCompare(y.label, 'fr')))
-const COUNTRIES = [{ value: 'FR', label: 'France' }, { value: 'BE', label: 'Belgique' }, { value: 'DE', label: 'Allemagne' }]
+// « Aucun » : le pays peut être retiré (enregistré vide)
+const COUNTRIES = [{ value: '', label: 'Aucun' }, { value: 'FR', label: 'France' }, { value: 'BE', label: 'Belgique' }, { value: 'DE', label: 'Allemagne' }]
 
 // ─── Numéro et Transfert ─────────────────────────────────────────────────────
 const num = computed(() => norm(form.phonenumber))
 const numOk = computed(() => valid(num.value))
+// Numéro surtaxé (081, 082, 089), règle des anciennes Marques demandées
+const premium = computed(() => /^\+338[129]/.test(num.value ?? ''))
 // Fiche déjà « Transfert oui » sans numéro valide (filtre « Transfert sans numéro » du tableau) : l'interrupteur reste
 // utilisable pour le couper ; il ne repasse jamais à oui sans numéro valide
 const deadTransfer = computed(() => form.can_transfer && !numOk.value)
@@ -266,10 +270,11 @@ if (import.meta.env.DEV) {
                             </p>
                         </FormRow>
                         <FormRow label="Type" for="b-type" :error="err('type')">
-                            <SelectField id="b-type" v-model="form.type" :options="TYPES" placeholder="Choisir" label="Type" width="240px" :invalid="!!err('type')" />
+                            <input id="b-type" v-model="form.type" class="ui-input type-in" :class="err('type') && 'bad'" list="b-types" maxlength="255" autocomplete="off" spellcheck="false" placeholder="Choisir ou saisir" aria-label="Type" />
+                            <datalist id="b-types"><option v-for="t in TYPES" :key="t.value" :value="t.value">{{ t.label }}</option></datalist>
                         </FormRow>
                         <FormRow label="Pays" for="b-country" :error="err('country')">
-                            <SelectField id="b-country" v-model="form.country" :options="COUNTRIES" placeholder="Choisir" label="Pays" width="240px" :invalid="!!err('country')" @update:model-value="countryTouched = true" />
+                            <SelectField id="b-country" :model-value="form.country ?? ''" :options="COUNTRIES" label="Pays" width="240px" :invalid="!!err('country')" @update:model-value="(v) => ((form.country = v || null), (countryTouched = true))" />
                         </FormRow>
                         <FormRow label="Statut">
                             <Toggle v-model="form.enabled">{{ form.enabled ? 'Active : visible des agents' : 'Désactivée : invisible des agents' }}</Toggle>
@@ -285,6 +290,7 @@ if (import.meta.env.DEV) {
                                 <input id="b-num" v-model="form.phonenumber" class="ui-input num-in" :class="(err('phonenumber') || (form.phonenumber.trim() && !numOk)) && 'bad'" inputmode="tel" autocomplete="off" spellcheck="false" aria-label="Numéro de transfert" @paste="tidyNumber" @blur="tidyNumber" />
                                 <button type="button" class="ui-btn" :disabled="!callable" :title="numOk && softphone && !callable ? 'Numéro étranger : pas d\'appel depuis le softphone' : ''" @click="callNumber(num)"><Phone :size="13" :stroke-width="2" />Appeler</button>
                             </span>
+                            <p v-if="!err('phonenumber') && numOk && premium" class="fh">Numéro surtaxé (081, 082, 089).</p>
                             <p v-if="!err('phonenumber') && form.phonenumber.trim() && !numOk" class="fh neg">Numéro non reconnu : 01 23 45 67 89, +33…, +32…, +49… ou numéro court (+333646).</p>
                             <p v-if="numberTwins.length" class="fh twin">
                                 <template v-for="(t, i) in numberTwins.slice(0, 3)" :key="t.id">{{ i ? ' · ' : '' }}déjà le numéro de <a :href="`/brands/${t.id}/edit`" target="_blank" class="ui-lnk">{{ t.name }}</a><template v-if="!t.enabled"> (désactivée)</template></template>
@@ -365,6 +371,7 @@ if (import.meta.env.DEV) {
 .sc { min-height: 212px; max-height: 412px; }
 .w-full { width: 100%; }
 .numrow, .imgrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 100%; }
+.type-in { width: 240px; max-width: 100%; }
 .num-in { width: 200px; font-variant-numeric: tabular-nums; }
 .imgrow { flex-wrap: nowrap; align-items: flex-start; width: 100%; }
 .url { flex: 1; min-width: 0; min-height: 52px; max-height: 92px; resize: none; word-break: break-all; }

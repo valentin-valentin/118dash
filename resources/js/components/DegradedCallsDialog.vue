@@ -4,6 +4,7 @@ import CallSheet from '@/components/calls/CallSheet.vue'
 import DetailDialog from '@/components/kit/DetailDialog.vue'
 import SearchField from '@/components/kit/SearchField.vue'
 import SelectField from '@/components/kit/SelectField.vue'
+import { useUrlParam } from '@/composables/useUrlParam'
 import { dayTime, plural } from '@/lib/format'
 
 /**
@@ -59,6 +60,7 @@ function params(p) {
 }
 
 let seq = 0
+let pinned = null
 async function load(reset = true) {
     const n = ++seq
     loading.value = true
@@ -74,7 +76,9 @@ async function load(reset = true) {
         total.value = json.total
         page.value = json.current_page
         lastPage.value = json.last_page
-        if (reset && !calls.value.some((c) => c.id === selectedId.value)) selectedId.value = calls.value[0]?.id ?? null
+        // Appel demandé à l'ouverture (rangée cliquée, lien copié) : gardé même s'il n'est pas dans la première page
+        if (reset && !calls.value.some((c) => c.id === selectedId.value) && !(pinned && pinned === selectedId.value)) selectedId.value = calls.value[0]?.id ?? null
+        pinned = null
     } catch (e) {
         if (n !== seq) return
         // Liste à refaire (filtre, ordre) : l'ancienne ne correspond plus, elle est retirée
@@ -96,6 +100,7 @@ watch(
         sort.value = 'recent'
         agent.value = props.initial.agent ?? ''
         selectedId.value = props.initial.callId ?? null
+        pinned = selectedId.value
         calls.value = []
         total.value = 0
         load()
@@ -103,6 +108,8 @@ watch(
     },
     { immediate: true },
 )
+// L'appel montré est dans l'adresse (?appel=) : un lien copié ou un rechargement rouvre la fenêtre sur lui (Quality.vue)
+useUrlParam('appel', () => (props.open ? selectedId.value : null))
 // Réglages posés à l'ouverture : déjà dans le premier chargement (pas de second chargement 300 ms plus tard)
 let opening = false
 let searchTimer = null
@@ -150,7 +157,7 @@ defineExpose({
 </script>
 
 <template>
-    <DetailDialog v-model:open="shown" fit wide :title="`Appels dégradés · ${monthLabel}`" :sub="reloading ? 'Chargement des appels…' : `${plural(total, 'appel')}${agent.trim() ? ` de ${agent.trim()}` : ''} avec un score inférieur à 3,1, mêmes filtres que la page`">
+    <DetailDialog v-model:open="shown" fit wide link :title="`Appels dégradés · ${monthLabel}`" :sub="reloading ? 'Chargement des appels…' : `${plural(total, 'appel')}${agent.trim() ? ` de ${agent.trim()}` : ''} avec un score inférieur à 3,1, mêmes filtres que la page`">
         <div class="dg">
             <div class="dg-tools">
                 <div class="ui-seg" role="group" aria-label="Plateforme">
@@ -185,10 +192,11 @@ defineExpose({
                 <!-- Fiche de l'appel choisi -->
                 <div class="dg-sheet">
                     <!-- Pendant le chargement : un squelette, jamais un volet blanc -->
-                    <div v-if="!selected && loading" class="dg-none"><div v-for="n in 6" :key="n" class="ui-sk" /></div>
-                    <p v-else-if="!selected" class="ui-note dg-none">{{ error ? '' : calls.length ? 'Choisissez un appel.' : '' }}</p>
+                    <div v-if="!selectedId && loading" class="dg-none"><div v-for="n in 6" :key="n" class="ui-sk" /></div>
+                    <p v-else-if="!selectedId" class="ui-note dg-none">{{ error ? '' : calls.length ? 'Choisissez un appel.' : '' }}</p>
                     <template v-else>
-                        <!-- Titre de section comme ceux de la fiche (Déroulé, Qualité audio…) -->
+                        <!-- Titre de section comme ceux de la fiche (Déroulé, Qualité audio…) ; appel hors de la liste chargée (lien) : la fiche seule -->
+                        <template v-if="selected">
                         <h4 class="ui-dlg-h4 dg-h4">Diagnostic</h4>
                         <dl class="ui-facts dg-facts">
                             <div><dt>Cause probable</dt><dd>{{ cause(selected) }}</dd></div>
@@ -198,7 +206,8 @@ defineExpose({
                                 <div><dt>Codec</dt><dd :class="!selected.network.codec && 'nil'">{{ selected.network.codec ?? '—' }} · {{ num(selected.network.samples) }} mesures</dd></div>
                             </template>
                         </dl>
-                        <CallSheet :id="selected.id" :key="selected.id" :centers="[]" :today="today" />
+                        </template>
+                        <CallSheet :id="selectedId" :key="selectedId" :centers="[]" :today="today" />
                     </template>
                 </div>
             </div>

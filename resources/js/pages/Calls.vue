@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { Head } from '@inertiajs/vue3'
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Columns3, Download, ExternalLink, FileText, Link2, Pause, Play, RotateCw, SlidersHorizontal, Undo2, X } from 'lucide-vue-next'
+import { ChevronDown, ChevronLeft, ChevronRight, Columns3, Download, ExternalLink, FileText, Pause, Play, RotateCw, SlidersHorizontal, Undo2, X } from 'lucide-vue-next'
 import AppLayout from '@/layouts/AppLayout.vue'
 import AudioBar from '@/components/kit/AudioBar.vue'
 import DayStepper from '@/components/kit/DayStepper.vue'
@@ -17,6 +17,7 @@ import WeekStepper from '@/components/kit/WeekStepper.vue'
 import { isNil } from '@/components/kit/table'
 import CallSheet from '@/components/calls/CallSheet.vue'
 import { useFilters } from '@/composables/useFilters'
+import { useUrlParam, writeParam } from '@/composables/useUrlParam'
 import { isOn, play, player, skip, toggle } from '@/composables/useAudioPlayer'
 import { OUTCOMES, agentLabel, carrierName, centerOf, formatDuration, formatPhone, hourMinute, isMasked, longDateTime, parisDay, shortDateTime } from '@/lib/calls'
 
@@ -104,13 +105,6 @@ const plural = (n, one, many) => `${nf(n)} ${n > 1 ? many : one}`
     if (p.get('has_recording') && p.get('has_recording') !== 'yes') p.delete('has_recording')
     if (p.toString() !== before) window.history.replaceState(window.history.state, '', `${window.location.pathname}${p.toString() ? `?${p}` : ''}`)
 })()
-// Identifiant d'appel demandé par l'adresse (Live, recherche du haut) : sa fiche s'ouvre, la liste montre son jour
-const urlCallId = new URLSearchParams(window.location.search).get('call_id')
-if (urlCallId) {
-    const p = new URLSearchParams(window.location.search)
-    p.delete('call_id')
-    window.history.replaceState(window.history.state, '', `${window.location.pathname}${p.toString() ? `?${p}` : ''}`)
-}
 
 // ─── Filtres (dans l'adresse) ─────────────────────────────────────────────────
 const OUTCOME_OPTS = [
@@ -121,7 +115,8 @@ const OUTCOME_OPTS = [
     { value: 'to_brand', label: 'Transférés à la marque' },
     { value: 'to_backup', label: 'Transférés au Backup' },
 ]
-const CENTER_OPTS = computed(() => [...props.centers.filter((c) => !c.optional).map((c) => ({ value: c.key, label: c.label })), { value: 'none', label: 'Sans centre' }])
+// Madagascar Remote compris (centre facultatif : ses agents comptent aussi dans Madagascar)
+const CENTER_OPTS = computed(() => [...props.centers.map((c) => ({ value: c.key, label: c.label })), { value: 'none', label: 'Sans centre' }])
 // Sur la ligne, par fréquence d'usage ; les autres dans « Plus de filtres »
 const MAIN = computed(() => [
     { k: 'outcome', label: 'Résultat', fixed: OUTCOME_OPTS, single: true },
@@ -695,7 +690,10 @@ function listen(r, part) {
 }
 
 // ─── Fiche d'un appel (fenêtre) ───────────────────────────────────────────────
-const sheet = reactive({ open: false, id: null, title: 'Appel', sub: '', back: null, copied: false, others: [] })
+const sheet = reactive({ open: false, id: null, title: 'Appel', sub: '', back: null, others: [] })
+// La fiche ouverte est dans l'adresse (?appel=, ancien nom call_id) : un lien copié ou un rechargement la rouvre, la liste
+// montre son jour (identifiant inconnu : dans le champ de recherche, avec le message)
+const urlCallId = useUrlParam('appel', () => (sheet.open ? sheet.id : null), { aliases: ['call_id'] })
 function openCall(id, opts = {}) {
     if (opts.from) sheet.back = opts.from
     else if (!opts.keepBack) sheet.back = null
@@ -728,15 +726,6 @@ function goBack() {
     const b = sheet.back
     sheet.back = null
     if (b) openCall(b.id, { keepBack: true })
-}
-async function copyLink() {
-    try {
-        await navigator.clipboard.writeText(`${window.location.origin}/calls/${sheet.id}`)
-        sheet.copied = true
-        setTimeout(() => (sheet.copied = false), 1500)
-    } catch {
-        // presse-papiers indisponible
-    }
 }
 function onRowClick(e, r) {
     if (e.target.closest('a, button')) return
@@ -834,7 +823,8 @@ onMounted(async () => {
     if (f.q) lookup(f.q).then((r) => { searchInfo.value = r; showNumber(r) }).catch(() => {})
     if (urlCallId) {
         try {
-            const r = await lookup(urlCallId)
+            // « # » devant des chiffres : toujours un identifiant (9 chiffres et plus seraient lus comme un numéro)
+            const r = await lookup(/^\d+$/.test(urlCallId) ? `#${urlCallId}` : urlCallId)
             if (r.kind === 'id') {
                 f.period = 'day'
                 f.date = r.day
@@ -845,8 +835,9 @@ onMounted(async () => {
                 await nextTick()
                 clearTimeout(autoTimer)
                 searchMsg.value = r.voxnode ? "Aucun appel avec cet identifiant Voxnode : appel en cours ou pas encore enregistré, réessayez à la fin de l'appel." : `Aucun appel n° ${urlCallId}.`
+                writeParam('appel', null)
             }
-        } catch { /* liste du jour */ }
+        } catch { writeParam('appel', null) /* liste du jour */ }
     }
     reload(true)
     Object.assign(options, await get('/data/calls/filter-options').catch(() => ({})))
@@ -1035,14 +1026,13 @@ onBeforeUnmount(() => {
         </div>
 
         <!-- ═══ Fiche d'un appel ═══ -->
-        <DetailDialog v-model:open="sheet.open" :title="sheet.title" :sub="sheet.sub">
+        <DetailDialog v-model:open="sheet.open" :title="sheet.title" :sub="sheet.sub" link>
             <template #actions>
                 <button v-if="sheet.back" type="button" class="ui-btn" @click="goBack"><Undo2 :size="14" :stroke-width="2" />Appel de {{ sheet.back.when }}</button>
                 <template v-else-if="idx >= 0">
                     <button type="button" class="ui-btn icon" :disabled="!canPrev" aria-label="Appel précédent" :title="posText ? `Appel précédent · ${posText}` : 'Appel précédent'" @click="step(-1)"><ChevronLeft :size="15" :stroke-width="2" /></button>
                     <button type="button" class="ui-btn icon" :disabled="!canNext" aria-label="Appel suivant" :title="posText ? `Appel suivant · ${posText}` : 'Appel suivant'" @click="step(1)"><ChevronRight :size="15" :stroke-width="2" /></button>
                 </template>
-                <button type="button" class="ui-btn icon" :aria-label="sheet.copied ? 'Lien copié' : 'Copier le lien'" :title="sheet.copied ? 'Copié' : 'Copier le lien'" @click="copyLink"><Check v-if="sheet.copied" :size="14" :stroke-width="2.4" /><Link2 v-else :size="14" :stroke-width="2" /></button>
                 <a :href="`/calls/${sheet.id}`" class="ui-btn icon" aria-label="Ouvrir la page de l'appel" title="Ouvrir la page de l'appel"><ExternalLink :size="14" :stroke-width="2" /></a>
             </template>
             <CallSheet v-if="sheet.id" :id="sheet.id" :centers="centers" :today="TODAY" @loaded="onLoaded" @open="openOther" />

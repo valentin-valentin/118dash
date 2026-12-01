@@ -80,6 +80,7 @@ class Phonenumber extends Model
      *   company_id, provider_id ; only_source_id, source_id (« none » = aucune) ;
      *   platform : selfhosted, voxnode, free, switching, unknown ;
      *   routing : issue | ok (règle unique, issueConstraint) ; activity : idle30 (aucune assignation en 30 jours) ;
+     *   assigned : yes (assigned_at rempli) | no (vide) ;
      *   state : active (par défaut) | deleted | all ; ids : identifiants précis.
      */
     public function scopeFilter($query, array $f)
@@ -130,6 +131,11 @@ class Phonenumber extends Model
         match ($f['routing'] ?? null) {
             'issue' => $query->where(fn ($q) => self::issueConstraint($q)),
             'ok' => $query->whereNot(fn ($q) => self::issueConstraint($q)),
+            default => null,
+        };
+        match ($f['assigned'] ?? null) {
+            'yes' => $query->whereNotNull('assigned_at'),
+            'no' => $query->whereNull('assigned_at'),
             default => null,
         };
         if (($f['activity'] ?? null) === 'idle30') {

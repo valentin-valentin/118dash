@@ -885,6 +885,9 @@ class DashboardController extends Controller
                     COALESCE(SUM(audio_quality), 0) as quality_sum,
                     COALESCE(SUM(audio_quality < 3.1), 0) as quality_degraded,
                     COALESCE(SUM(COALESCE(duration_agent, 0) = 0), 0) as lost_calls,
+                    COUNT(CASE WHEN duration_agent > 0 THEN 1 END) as answered,
+                    COALESCE(SUM(CASE WHEN duration_agent > 0 AND queue_wait IS NOT NULL THEN LEAST(queue_wait, 1800) END), 0) as wait_sum,
+                    COUNT(CASE WHEN duration_agent > 0 AND queue_wait IS NOT NULL THEN 1 END) as wait_n,
                     COALESCE(SUM(total_duration >= ' . self::LONG_CALL . '), 0) as long_calls
                 ' . ($displayed ? ',
                     COALESCE(SUM(total_duration_displayed), 0) as displayed_total,
@@ -905,6 +908,11 @@ class DashboardController extends Controller
                 'quality_degraded' => $data ? (int) $data->quality_degraded : 0,
                 // Perdus : le client a raccroché avant qu'un agent décroche
                 'lost_calls' => $data ? (int) $data->lost_calls : 0,
+                // Attente d'un agent (même mesure que Service : queue_wait, sonnerie comprise, sans l'accueil ni l'attente imposée,
+                // plafonnée à 30 min) : décrochés dont elle est mesurée et somme de leurs attentes
+                'answered' => $data ? (int) $data->answered : 0,
+                'wait_sum' => $data ? (int) $data->wait_sum : 0,
+                'wait_n' => $data ? (int) $data->wait_n : 0,
                 'long_calls' => $data ? (int) $data->long_calls : 0,
                 'displayed_total' => $displayed && $data ? (int) $data->displayed_total : 0,
                 'displayed_calls' => $displayed && $data ? (int) $data->displayed_calls : 0,
@@ -944,6 +952,10 @@ class DashboardController extends Controller
                 COALESCE(SUM(COALESCE(payout, 0) - COALESCE(payout_source, 0)), 0) as benefice,
                 COALESCE(SUM(total_duration), 0) as total_duration,
                 COALESCE(AVG(total_duration), 0) as avg_duration,
+                COALESCE(SUM(COALESCE(duration_agent, 0) = 0), 0) as lost_calls,
+                COUNT(CASE WHEN duration_agent > 0 THEN 1 END) as answered,
+                COALESCE(SUM(CASE WHEN duration_agent > 0 AND queue_wait IS NOT NULL THEN LEAST(queue_wait, 1800) END), 0) as wait_sum,
+                    COUNT(CASE WHEN duration_agent > 0 AND queue_wait IS NOT NULL THEN 1 END) as wait_n,
                 COALESCE(SUM(total_duration >= ' . self::LONG_CALL . '), 0) as long_calls
             ' . ($displayed ? ',
                     COALESCE(SUM(total_duration_displayed), 0) as displayed_total,
@@ -1010,6 +1022,13 @@ class DashboardController extends Controller
                 'quality_mos' => $row->quality_calls ? round($row->quality_sum / $row->quality_calls, 2) : null,
                 'quality_degraded' => $row->quality_degraded,
                 'lost_calls' => $row->lost_calls,
+                'answered' => $row->answered,
+                'wait_sum' => $row->wait_sum,
+                'wait_n' => $row->wait_n,
+                'prev_lost_calls' => $prev ? (int) $prev->lost_calls : null,
+                'prev_answered' => $prev ? (int) $prev->answered : null,
+                'prev_wait_sum' => $prev ? (int) $prev->wait_sum : null,
+                'prev_wait_n' => $prev ? (int) $prev->wait_n : null,
                 // Durée affichée : totale, et moyenne sur les appels qui en ont une ; comparées à J-7 comme les durées
                 ...$this->displayedFields($row->displayed_total, $row->displayed_calls, $prev),
                 // % 30mn : part des appels d'au moins 29 min 45 s ; écart avec J-7 en points
@@ -1057,6 +1076,10 @@ class DashboardController extends Controller
                 COALESCE(SUM(COALESCE(payout, 0) - COALESCE(payout_source, 0)), 0) as benefice,
                 COALESCE(SUM(total_duration), 0) as total_duration,
                 COALESCE(AVG(total_duration), 0) as avg_duration,
+                COALESCE(SUM(COALESCE(duration_agent, 0) = 0), 0) as lost_calls,
+                COUNT(CASE WHEN duration_agent > 0 THEN 1 END) as answered,
+                COALESCE(SUM(CASE WHEN duration_agent > 0 AND queue_wait IS NOT NULL THEN LEAST(queue_wait, 1800) END), 0) as wait_sum,
+                    COUNT(CASE WHEN duration_agent > 0 AND queue_wait IS NOT NULL THEN 1 END) as wait_n,
                 COALESCE(SUM(total_duration >= ' . self::LONG_CALL . '), 0) as long_calls
             ' . ($displayed ? ',
                     COALESCE(SUM(total_duration_displayed), 0) as displayed_total,
@@ -1110,6 +1133,14 @@ class DashboardController extends Controller
         $totals['quality_mos'] = $qualityCalls ? round($daily->sum('quality_sum') / $qualityCalls, 2) : null;
         $totals['quality_degraded'] = $daily->sum('quality_degraded');
         $totals['lost_calls'] = $daily->sum('lost_calls');
+        // Non décrochés et attente d'un agent du mois, comparés au mois précédent à jour égal
+        $totals['answered'] = $daily->sum('answered');
+        $totals['wait_sum'] = $daily->sum('wait_sum');
+        $totals['wait_n'] = $daily->sum('wait_n');
+        $totals['prev_lost_calls'] = $prevMonthData ? (int) $prevMonthData->lost_calls : null;
+        $totals['prev_answered'] = $prevMonthData ? (int) $prevMonthData->answered : null;
+        $totals['prev_wait_sum'] = $prevMonthData ? (int) $prevMonthData->wait_sum : null;
+        $totals['prev_wait_n'] = $prevMonthData ? (int) $prevMonthData->wait_n : null;
         // Durée affichée du mois, comparée au mois précédent à jour égal
         $totals += $this->displayedFields($daily->sum('displayed_total'), $daily->sum('displayed_calls'), $prevMonthData);
         $totals += $this->longFields($daily->sum('long_calls'), $totalCalls, $prevMonthData);

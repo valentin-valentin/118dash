@@ -11,6 +11,7 @@ import Notice from '@/components/kit/Notice.vue'
 import ScrollBox from '@/components/kit/ScrollBox.vue'
 import { isNil } from '@/components/kit/table'
 import { useFilters } from '@/composables/useFilters'
+import { readParam, writeParam } from '@/composables/useUrlParam'
 import { dayTime, loadError } from '@/lib/format'
 
 /**
@@ -148,6 +149,12 @@ function openDegraded(initial = {}) {
     dialogInitial.value = initial
     dialogOpen.value = true
 }
+// Lien copié de la fenêtre (?appel=, posé par la fenêtre) : elle se rouvre sur cet appel
+onMounted(() => {
+    const id = readParam('appel')
+    if (id && /^\d+$/.test(id)) openDegraded({ callId: Number(id) })
+    else if (id) writeParam('appel', null)
+})
 // ─── États de la page, pour les contrôles et les captures (ui:check, ui:shots) : développement seulement ─────────
 // Rien n'est écrit : les états posent des filtres (relus au serveur) ou des valeurs locales (chargement, erreur).
 // Mois sans mesure (vide) : chargement et erreur seulement.

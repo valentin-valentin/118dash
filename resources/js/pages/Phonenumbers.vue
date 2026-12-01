@@ -50,7 +50,7 @@ let lastKey = null
 const { filters: f } = useFilters(
     {
         vue: 'parc', q: '', period: 'day', date: props.today, week: thisWeek, month: thisMonth,
-        company_id: [], provider_id: [], source_id: [], only_source_id: [], platform: [], routing: [], activity: [], state: [],
+        company_id: [], provider_id: [], source_id: [], only_source_id: [], platform: [], routing: [], activity: [], assigned: [], state: [],
         result: [], reason: [], numero: '', routage: '', ajouter: '', nlog: '', cols: ['calls'],
     },
     (v) => {
@@ -82,6 +82,8 @@ const FIELDS = {
         { k: 'routing', label: 'État du routage', single: true, fixed: [{ value: 'issue', label: 'À corriger' }, { value: 'ok', label: 'Correct' }] },
         // Nommé comme la colonne qu'il filtre (revue D5, finition 3)
         { k: 'activity', label: 'Assignations 30 j', single: true, fixed: [{ value: 'idle30', label: 'Aucune' }] },
+        // Sur assigned_at (comme l'ancien filtre « Statut assignation »)
+        { k: 'assigned', label: 'Assignés / non assignés', single: true, fixed: [{ value: 'yes', label: 'Assignés' }, { value: 'no', label: 'Non assignés' }] },
         // « État » seul, à côté d'« État du routage », ne disait pas sur quoi il porte (revue N14, finition 3)
         { k: 'state', label: 'Actifs / supprimés', single: true, fixed: [{ value: 'deleted', label: 'Supprimés' }, { value: 'all', label: 'Actifs et supprimés' }] },
     ],
@@ -104,7 +106,8 @@ const fields = computed(() => FIELDS[f.vue])
 const parcFilter = computed(() => {
     const o = { q: f.q.trim() }
     for (const k of ['company_id', 'provider_id', 'source_id', 'only_source_id', 'platform']) if (f[k].length) o[k] = f[k].join(',')
-    for (const k of ['routing', 'activity', 'state']) if (f[k].length) o[k] = f[k][0]
+    // État du routage : filtre du Parc seulement (l'audit n'a pas ce filtre dans sa barre, il ne s'y applique pas en silence)
+    for (const k of ['routing', 'activity', 'assigned', 'state']) if (f[k].length && !(k === 'routing' && f.vue === 'rsva')) o[k] = f[k][0]
     return o
 })
 
@@ -463,7 +466,7 @@ if (import.meta.env.DEV) {
         <AddNumbers v-if="addOpen" ref="addEl" v-model:open="addOpen" />
         <NumberSheet v-if="sheetOpen" ref="sheetEl" v-model:open="sheetOpen" :id="Number(f.numero)" :verify="verifyId === Number(f.numero)" />
         <EditNumbers v-if="edit.open" v-model:open="edit.open" :title="`Modifier ${edit.label}`" :rows="edit.rows" :save="act.saveEdit" />
-        <DetailDialog v-model:open="routingOpen" :title="routingTitle" :sub="routingSub" fit>
+        <DetailDialog v-model:open="routingOpen" :title="routingTitle" :sub="routingSub" fit link>
             <RoutingDetail v-if="routingOpen" :id="Number(f.routage)" @title="(t, s) => ((routingTitle = t), (routingSub = s))" />
         </DetailDialog>
         <UndoBar :text="notice?.tone === 'ok' ? notice.text : ''" :action="notice?.action" @act="notice.act?.(); notice = null" @close="notice = null" />

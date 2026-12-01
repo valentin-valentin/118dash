@@ -133,7 +133,7 @@ export function tableAudit() {
             if (cells.length < 2) continue
             const ys = cells.map((c) => baseline(c.querySelector('.v') || c))
             const spread = Math.max(...ys) - Math.min(...ys)
-            if (spread > 1) { push(`rangée « ${firstLine(cells[0])} » : cases pas sur la même ligne de base (écart ${spread.toFixed(1)} px)`); break }
+            if (spread > 1) { const lo = Math.min(...ys); const off = cells.filter((c, i) => ys[i] - lo > 1).map((c) => `« ${firstLine(c).slice(0, 20)} »`).slice(0, 3).join(', '); push(`rangée « ${firstLine(cells[0])} » : cases pas sur la même ligne de base (écart ${spread.toFixed(1)} px ; plus bas : ${off})`); break }
         }
 
         // 5. Zéros gris, « — » d'une couleur ; 6. texte plus large que la cellule

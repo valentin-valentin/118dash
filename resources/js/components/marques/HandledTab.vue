@@ -9,6 +9,7 @@ import ListTable from '@/components/kit/ListTable.vue'
 import Notice from '@/components/kit/Notice.vue'
 import SearchField from '@/components/kit/SearchField.vue'
 import { player, play, seek, toggle } from '@/composables/useAudioPlayer'
+import { useUrlParam } from '@/composables/useUrlParam'
 import { agentName, api, dayTime, errText, lineLabel, nf, plural, until } from '@/lib/marques'
 
 /**
@@ -86,13 +87,20 @@ const O = reactive({ open: false, row: null, data: null, error: null, confirm: f
 async function openRow(r) {
     Object.assign(O, { open: true, row: r, data: null, error: null, confirm: false, busy: false, err: '', conflict: false })
     try {
-        const d = await api(`/data/brand-requests/dossier?ids=${r.ids}`)
-        if (O.row === r) O.data = d
+        const d = await api(`/data/brand-requests/dossier?ids=${encodeURIComponent(r.ids)}`)
+        if (O.row !== r) return
+        O.data = d
+        // Ouverte par l'adresse : nom et nombre d'appels pris dans le dossier
+        if (!r.name && d.name) O.row.name = d.name
+        if (r.calls == null && d.calls) O.row.calls = d.calls.length
     } catch (e) {
         if (O.row === r) O.error = e.message
     }
 }
 const h = computed(() => O.data?.handled ?? null)
+// La demande ouverte est dans l'adresse (?demande=, ses identifiants) : un lien copié ou un rechargement la rouvre
+const urlDemande = useUrlParam('demande', () => (O.open ? O.row?.ids : null))
+if (urlDemande) openRow(reactive({ ids: urlDemande, name: '', calls: null }))
 async function reopen() {
     O.busy = true
     O.err = ''
@@ -225,11 +233,13 @@ defineExpose({ uiStates: Object.keys(UI_STATES), setUiState: (n) => UI_STATES[n]
         </section>
     </div>
 
-    <DetailDialog v-model:open="O.open" :title="O.row?.name ?? ''" :sub="O.row ? plural(O.row.calls, 'appel', 'appels') : ''" fit>
+    <DetailDialog v-model:open="O.open" :title="O.row?.name || (O.data && !h ? 'Demande' : '')" :sub="O.row?.calls != null ? plural(O.row.calls, 'appel', 'appels') : ''" fit link>
         <template v-if="h && !O.confirm" #actions><button type="button" class="ui-btn" @click="O.confirm = true">Rouvrir</button></template>
         <div class="hd">
             <Notice v-if="O.error" tone="error" text="Impossible de charger la demande." action="Réessayer" :closable="false" :title="`Réponse du serveur : ${errText(O.error)}`" @act="openRow(O.row)" />
             <template v-else-if="!O.data"><div class="ui-sk" style="height: 200px" /></template>
+            <!-- Lien vers une demande inconnue, ou rouverte depuis -->
+            <Notice v-else-if="!h" :text="O.data.gone !== undefined ? 'Aucune demande avec ce lien.' : 'Cette demande a été rouverte : elle est dans « À traiter ».'" :closable="false" />
             <template v-else>
                 <div v-if="O.confirm" class="hd-c">
                     <p class="hd-q">Rouvrir cette demande ?</p>

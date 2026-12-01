@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { Head } from '@inertiajs/vue3'
 import { ChevronDown, ChevronRight, Columns3 } from 'lucide-vue-next'
 import { palette, pushRecent } from '@/lib/search'
@@ -12,6 +12,7 @@ import ScrollBox from '@/components/kit/ScrollBox.vue'
 import Treemap from '@/components/kit/Treemap.vue'
 import { isNil } from '@/components/kit/table'
 import { useFilters } from '@/composables/useFilters'
+import { useUrlParam } from '@/composables/useUrlParam'
 import { hm, hourRange, loadError, money, plural } from '@/lib/format'
 
 /**
@@ -75,7 +76,8 @@ const FIELDS = [
 ]
 const EXTRA = [
     { k: 'with_rejected', label: 'Rejetés' },
-    { k: 'with_loss', label: 'Non décrochés' },
+    { k: 'with_loss', label: 'Non décrochés et attente' },
+    { k: 'with_per_call', label: 'CA par appel' },
     { k: 'with_displayed', label: 'Durées affichées aux marques' },
     { k: 'with_quality', label: 'Qualité audio' },
 ]
@@ -84,7 +86,7 @@ const { filters: f } = useFilters(
         month: TODAY.slice(0, 7),
         source_id: [], provider_id: [], company_id: [], brand_name: [], carrier: [], center: [], agent_name: [], platform: [],
         min_duration: false,
-        with_rejected: false, with_loss: false, with_displayed: false, with_quality: false,
+        with_rejected: false, with_loss: false, with_per_call: false, with_displayed: false, with_quality: false,
     },
     () => load(),
 )
@@ -160,7 +162,12 @@ const DISP_KEYS = ['displays', 'per100', 'visitors', 'robots', 'closed', 'noNumb
 const COLS = computed(() => [
     { k: 'calls', label: 'Appels', f: (v) => nf(v), cmp: 'pct' },
     ...(f.with_rejected ? [{ k: 'rejected', label: 'Rejetés', f: (v) => nf(v) }] : []),
-    ...(f.with_loss ? [{ k: 'lost', label: 'Non décrochés', f: (v) => nf(v), tip: 'Appels raccrochés avant qu’un agent décroche' }] : []),
+    // Non décrochés et attente : une hausse est une dégradation (inv : rouge quand ça monte)
+    ...(f.with_loss ? [
+        { k: 'lost', label: 'Non décrochés', f: (v) => nf(v), cmp: 'pct', inv: true, tip: 'Appels raccrochés avant qu’un agent décroche' },
+        { k: 'lostPct', label: 'Part non décr.', f: (v) => pc(v), cmp: 'pt', inv: true, tip: 'Part des appels raccrochés avant qu’un agent décroche' },
+        { k: 'wait', label: "Attente d'un agent", f: ms, cmp: 'pct', inv: true, tip: "Attente moyenne d'un agent, sonnerie comprise, sans l'accueil ni l'attente imposée (même mesure que Service), sur les appels décrochés où elle est mesurée" },
+    ] : []),
     { k: 'displays', label: 'Affichages', f: (v) => nf(v), cmp: 'pct', tip: 'Numéros affichés, robots exclus en mode Navigateur, service fermé inclus' },
     { k: 'per100', label: 'App. / 100 aff.', f: (v) => nf(v, 1), tip: 'Appels de 10 s et plus pour 100 affichages service ouvert' },
     { k: 'total', label: 'Durée totale', f: hm, cmp: 'pct', gs: true },
@@ -172,17 +179,21 @@ const COLS = computed(() => [
     ] : []),
     ...(f.with_quality ? [{ k: 'quality', label: 'Qualité', f: (v) => (v ? nf(v, 2) : '—'), tip: 'Score audio moyen, sur 4,4' }] : []),
     { k: 'ca', label: 'CA', f: eur, cmp: 'pct', gs: true },
+    ...(f.with_per_call ? [{ k: 'caCall', label: 'CA / appel', f: eur2, cmp: 'pct', tip: 'CA divisé par le nombre d’appels de 10 s et plus' }] : []),
     { k: 'rev', label: 'Reverse', f: eur, cmp: 'pct' },
     { k: 'ben', label: 'Bénéfice', f: eur, cmp: 'pct', strong: true },
 ])
 // Squelette : une valeur type par colonne (largeur d'un mois chargé), pour que les colonnes ne bougent pas à l'arrivée des chiffres
-const PH = { calls: '00 000', rejected: '0 000', lost: '0 000', displays: '000 000', per100: '00,0', total: '0 000 h 00', avg: '0:00', p30: '00,0 %', dispTot: '0 000 h 00', dispAvg: '0:00', quality: '0,00', ca: '000 000 €', rev: '000 000 €', ben: '000 000 €', total_duration: '0 000 h 00', avg_duration: '0:00', reverse: '000 000 €', benefice: '000 000 €' }
-const rowCells = (c, p) => COLS.value.map((col) => ({ ...cell(col.f, c?.[col.k], p?.[col.k], col.cmp), gs: col.gs, strong: col.strong }))
+const PH = { calls: '00 000', rejected: '0 000', lost: '0 000', lostPct: '00,0 %', wait: '0:00', caCall: '00,00 €', displays: '000 000', per100: '00,0', total: '0 000 h 00', avg: '0:00', p30: '00,0 %', dispTot: '0 000 h 00', dispAvg: '0:00', quality: '0,00', ca: '000 000 €', rev: '000 000 €', ben: '000 000 €', total_duration: '0 000 h 00', avg_duration: '0:00', reverse: '000 000 €', benefice: '000 000 €' }
+const INV = { up: 'down', down: 'up' }
+const rowCells = (c, p) => COLS.value.map((col) => { const x = cell(col.f, c?.[col.k], p?.[col.k], col.cmp); return { ...x, dir: col.inv ? INV[x.dir] ?? x.dir : x.dir, gs: col.gs, strong: col.strong } })
+// Part non décrochés, attente d'un agent (sur les décrochés où elle est mesurée), CA par appel : rapports des sommes (une semaine, le mois)
+const ratios = (calls, lost, ans, ws, ca) => ({ lostPct: calls && lost != null ? (lost / calls) * 100 : null, wait: ans ? ws / ans : null, caCall: calls && ca != null ? ca / calls : null })
 function dayVals(it, ds) {
     return [
         // long, dn, c10, dopen : les nombres sous les parts et les moyennes, pour qu'une semaine fasse le rapport des sommes
-        { calls: it.calls, rejected: it.rejected_calls, lost: it.lost_calls, displays: ds?.displays ?? null, per100: ds?.calls_per_100 ?? null, total: it.total_duration, avg: avgOf(it.avg_duration, it.calls), p30: it.long_pct, dispTot: it.displayed_total, dispAvg: avgOf(it.displayed_avg, it.displayed_calls), quality: it.quality_calls ? it.quality_mos : null, ca: it.ca, rev: it.reverse, ben: it.benefice, long: it.long_calls ?? 0, dn: it.displayed_calls ?? 0, qn: it.quality_calls ?? 0, c10: ds?.calls_10s ?? null, dopen: ds?.displays_open ?? null },
-        { calls: it.prev_calls, displays: ds?.prev_displays ?? null, total: it.prev_total_duration, avg: avgOf(it.prev_avg_duration, it.prev_calls), p30: it.prev_long_pct, dispTot: it.prev_displayed_total, dispAvg: avgOf(it.prev_displayed_avg, it.prev_displayed_calls), ca: it.prev_ca, rev: it.prev_reverse, ben: it.prev_benefice, long: it.prev_long_calls ?? 0, dn: it.prev_displayed_calls ?? 0 },
+        { calls: it.calls, rejected: it.rejected_calls, lost: it.lost_calls, ans: it.wait_n ?? 0, ws: it.wait_sum ?? 0, ...ratios(it.calls, it.lost_calls, it.wait_n, it.wait_sum, it.ca), displays: ds?.displays ?? null, per100: ds?.calls_per_100 ?? null, total: it.total_duration, avg: avgOf(it.avg_duration, it.calls), p30: it.long_pct, dispTot: it.displayed_total, dispAvg: avgOf(it.displayed_avg, it.displayed_calls), quality: it.quality_calls ? it.quality_mos : null, ca: it.ca, rev: it.reverse, ben: it.benefice, long: it.long_calls ?? 0, dn: it.displayed_calls ?? 0, qn: it.quality_calls ?? 0, c10: ds?.calls_10s ?? null, dopen: ds?.displays_open ?? null },
+        { calls: it.prev_calls, lost: it.prev_lost_calls, ans: it.prev_wait_n ?? 0, ws: it.prev_wait_sum ?? 0, ...ratios(it.prev_calls, it.prev_lost_calls, it.prev_wait_n, it.prev_wait_sum, it.prev_ca), displays: ds?.prev_displays ?? null, total: it.prev_total_duration, avg: avgOf(it.prev_avg_duration, it.prev_calls), p30: it.prev_long_pct, dispTot: it.prev_displayed_total, dispAvg: avgOf(it.prev_displayed_avg, it.prev_displayed_calls), ca: it.prev_ca, rev: it.prev_reverse, ben: it.prev_benefice, long: it.prev_long_calls ?? 0, dn: it.prev_displayed_calls ?? 0 },
     ]
 }
 function sum(list) {
@@ -195,6 +206,7 @@ function sum(list) {
     const open = list.every((x) => x.dopen == null) ? null : s('dopen')
     return {
         calls, rejected: s('rejected'), lost: s('lost'), displays: disp,
+        ...ratios(calls, s('lost'), s('ans'), s('ws'), s('ca')),
         per100: open ? (s('c10') / open) * 100 : null,
         total: s('total'), avg: calls ? s('total') / calls : null, p30: calls ? (s('long') / calls) * 100 : null,
         // Affichée moy. : sur les seuls appels qui ont une durée affichée, comme pour un jour et le mois
@@ -221,8 +233,8 @@ const table = computed(() => {
         if (!weeks.has(w)) weeks.set(w, [])
         weeks.get(w).push({ it, date })
     })
-    const curT = { calls: t.calls, rejected: t.rejected_calls, lost: t.lost_calls, displays: dt.displays, per100: dt.calls_per_100, total: t.total_duration, avg: avgOf(t.avg_duration, t.calls), p30: t.long_pct, dispTot: t.displayed_total, dispAvg: avgOf(t.displayed_avg, t.displayed_calls), quality: t.quality_calls ? t.quality_mos : null, ca: t.ca, rev: t.reverse, ben: t.benefice }
-    const prevT = { calls: t.prev_calls, displays: dt.prev_displays, total: t.prev_total_duration, avg: avgOf(t.prev_avg_duration, t.prev_calls), p30: t.prev_long_pct, dispTot: t.prev_displayed_total, dispAvg: avgOf(t.prev_displayed_avg, t.prev_displayed_calls), ca: t.prev_ca, rev: t.prev_reverse, ben: t.prev_benefice }
+    const curT = { calls: t.calls, rejected: t.rejected_calls, lost: t.lost_calls, ...ratios(t.calls, t.lost_calls, t.wait_n, t.wait_sum, t.ca), displays: dt.displays, per100: dt.calls_per_100, total: t.total_duration, avg: avgOf(t.avg_duration, t.calls), p30: t.long_pct, dispTot: t.displayed_total, dispAvg: avgOf(t.displayed_avg, t.displayed_calls), quality: t.quality_calls ? t.quality_mos : null, ca: t.ca, rev: t.reverse, ben: t.benefice }
+    const prevT = { calls: t.prev_calls, lost: t.prev_lost_calls, ...ratios(t.prev_calls, t.prev_lost_calls, t.prev_wait_n, t.prev_wait_sum, t.prev_ca), displays: dt.prev_displays, total: t.prev_total_duration, avg: avgOf(t.prev_avg_duration, t.prev_calls), p30: t.prev_long_pct, dispTot: t.prev_displayed_total, dispAvg: avgOf(t.prev_displayed_avg, t.prev_displayed_calls), ca: t.prev_ca, rev: t.prev_reverse, ben: t.prev_benefice }
     return {
         // Aucun appel sur la période (mois vide, ou filtres sans résultat) : le texte vide, jamais un tableau de zéros (P5)
         empty: !t.calls,
@@ -246,7 +258,7 @@ const table = computed(() => {
 })
 
 // ─── Fenêtre : un jour heure par heure, une source jour par jour ─────────────
-const modal = reactive({ open: false, kind: '', title: '', sub: '', rows: null, total: null, cols: [], error: null, retry: null })
+const modal = reactive({ open: false, kind: '', title: '', sub: '', rows: null, total: null, cols: [], error: null, retry: null, missing: '' })
 // Sous-titre de comparaison seulement quand il y a des rangées à comparer
 const modalSub = computed(() => (modal.rows && !modal.rows.length ? '' : modal.sub))
 const HOUR_COLS = [
@@ -261,7 +273,7 @@ async function openDay(d) {
     const p = back7(d.date)
     // Même formule que la page (« jour vs J-7 »), la date comparée dite
     const vs = `Chaque heure vs J-7 (${WDL[p.getDay()]} ${p.getDate()} ${MONTHS[p.getMonth()]})`
-    Object.assign(modal, { open: true, kind: 'hour', key: d.key, title: `${cap(WDL[d.date.getDay()])} ${d.d} ${MONTHS[d.date.getMonth()]} · heure par heure`, sub: vs, rows: null, total: null, error: null, retry: () => openDay(d) })
+    Object.assign(modal, { open: true, missing: '', kind: 'hour', key: d.key, title: `${cap(WDL[d.date.getDay()])} ${d.d} ${MONTHS[d.date.getMonth()]} · heure par heure`, sub: vs, rows: null, total: null, error: null, retry: () => openDay(d) })
     const r = await get(`/data/hourly-breakdown?${qs({ date: d.key })}`).catch((e) => ({ error: e.message }))
     if (modal.key !== d.key) return
     if (r.error) return (modal.error = r.error)
@@ -296,7 +308,7 @@ function sourceCells(r) {
 }
 // Même forme que Jour par jour : rangée du mois en tête (la rangée de la source sur la page), jour gris et numéro foncé
 async function openSource(s) {
-    Object.assign(modal, { open: true, kind: 'source', key: `s${s.id}`, title: `${s.name} · jour par jour`, sub: 'Chaque jour vs J-7', rows: null, total: { label: periodLabel.value, sub: `vs ${prevMonthName.value}, à jour égal`, c: s.c }, cols: srcCols.value, error: null, retry: () => openSource(s) })
+    Object.assign(modal, { open: true, missing: '', kind: 'source', key: `s${s.id}`, title: `${s.name} · jour par jour`, sub: 'Chaque jour vs J-7', rows: null, total: { label: periodLabel.value, sub: `vs ${prevMonthName.value}, à jour égal`, c: s.c }, cols: srcCols.value, error: null, retry: () => openSource(s) })
     const r = await get(`/data/overview/sources/${s.id}/daily?${qs({ month: f.month })}`).catch((e) => ({ error: e.message }))
     if (modal.key !== `s${s.id}`) return
     if (r.error) return (modal.error = r.error)
@@ -307,6 +319,28 @@ async function openSource(s) {
     modal.rows = [...items].sort((x, y) => y.date.localeCompare(x.date)).map((it) => {
         const d = parse(it.date)
         return { key: it.date, wd: WD[d.getDay()], d: d.getDate(), sun: d.getDay() === 0, c: sourceCells(it) }
+    })
+}
+
+// Fenêtre ouverte dans l'adresse (?jour=AAAA-MM-JJ, ?source=id) : un lien copié ou un rechargement la rouvre sur le même mois
+// et les mêmes filtres, dès les chiffres reçus ; jour ou source absent du tableau : la fenêtre le dit
+const urlDay = useUrlParam('jour', () => (modal.open && modal.kind === 'hour' ? modal.key : null))
+const urlSource = useUrlParam('source', () => (modal.open && modal.kind === 'source' ? String(modal.key).slice(1) : null))
+const ofMonth = () => { const m = periodLabel.value.toLowerCase(); return /^[aeiou]/.test(m) ? `d'${m}` : `de ${m}` }
+const missing = (title, text) => Object.assign(modal, { open: true, kind: 'missing', key: null, title, sub: '', rows: [], total: null, error: null, missing: text })
+if (urlDay || urlSource) {
+    const stop = watch(() => !loading.value && D.daily, (ok) => {
+        if (!ok) return
+        stop()
+        if (urlDay) {
+            const d = table.value?.weeks.flatMap((w) => w.days).find((x) => x.key === urlDay)
+            if (d) openDay(d)
+            else missing('Jour', `${/^\d{4}-\d{2}-\d{2}$/.test(urlDay) ? `Le ${Number(urlDay.slice(8)) === 1 ? '1er' : Number(urlDay.slice(8))} ${MONTHS[Number(urlDay.slice(5, 7)) - 1] ?? ''} ${urlDay.slice(0, 4)}` : `Le jour « ${urlDay} »`} n'est pas dans le tableau ${ofMonth()}.`)
+        } else {
+            const r = sourceRows.value?.rows.find((x) => String(x.id) === urlSource)
+            if (r) openSource(r)
+            else missing('Source', `La source n° ${urlSource} n'est pas dans Affichages par source ${ofMonth()}.`)
+        }
     })
 }
 
@@ -424,7 +458,7 @@ if (import.meta.env.DEV) {
         // Recherche globale (palette de la barre du haut, AppLayout) : valeurs de la base de dev
         recherche: () => search(''),
         'recherche-recents': () => {
-            ;[{ kind: 'page', title: 'Routage', sub: 'Numéros', href: '/phonenumbers?vue=routage' }, { kind: 'brand', title: 'Orange', sub: '09 69 39 39 00', href: '/brands/410/edit' }, { kind: 'call', title: 'Appel n° 1808095', sub: '19 oct. 21:23 · GLS (principal) · dedi016', href: '/calls?call_id=1808095' }].forEach(pushRecent)
+            ;[{ kind: 'page', title: 'Routage', sub: 'Numéros', href: '/phonenumbers?vue=routage' }, { kind: 'brand', title: 'Orange', sub: '09 69 39 39 00', href: '/brands/410/edit' }, { kind: 'call', title: 'Appel n° 1808095', sub: '19 oct. 21:23 · GLS (principal) · dedi016', href: '/calls?appel=1808095' }].forEach(pushRecent)
             return search('')
         },
         'recherche-appel': () => search('1808095'),
@@ -660,8 +694,9 @@ if (import.meta.env.DEV) {
 
         <!-- ═══ Fenêtre de détail ═══ -->
         <!-- Fenêtre d'une source sans affichage enregistré (Date et Appels seulement) : ajustée à son contenu, pas 1 000 px de vide -->
-        <DetailDialog v-model:open="modal.open" :title="modal.title" :sub="modalSub" :fit="modal.kind === 'source' && modal.cols.length < 3">
-            <div v-if="modal.error" class="dlg-msg" :title="`Erreur : ${modal.error}`"><Notice tone="error" text="Impossible de charger le détail." action="Réessayer" :closable="false" @act="modal.retry?.()" /></div>
+        <DetailDialog v-model:open="modal.open" :title="modal.title" :sub="modalSub" :fit="(modal.kind === 'source' && modal.cols.length < 3) || modal.kind === 'missing'" :link="modal.kind !== 'missing'">
+            <p v-if="modal.missing" class="ui-note dlg-msg">{{ modal.missing }}</p>
+            <div v-else-if="modal.error" class="dlg-msg" :title="`Erreur : ${modal.error}`"><Notice tone="error" text="Impossible de charger le détail." action="Réessayer" :closable="false" @act="modal.retry?.()" /></div>
             <div v-else-if="!modal.rows" class="ui-sk" />
             <p v-else-if="!modal.rows.length" class="ui-note dlg-msg">{{ modal.kind === 'hour' ? emptyCalls('ce jour-là') : hasFilters ? 'Aucun affichage ce mois-ci avec ces filtres.' : 'Aucun affichage ce mois-ci.' }}</p>
             <table v-else-if="modal.kind === 'hour'" class="ui-table">

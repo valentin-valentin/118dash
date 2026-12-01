@@ -190,7 +190,7 @@ defineExpose({ uiStates: UI })
             <span v-if="sub || cause" class="ui-sec-sub">{{ [sub, cause ? `échecs « ${cause} »` : ''].filter(Boolean).join(' · ') }}</span>
             <div class="ui-sec-tools">
                 <button v-if="cause" type="button" class="ui-more" @click="cause = ''">Toutes les causes</button>
-                <SearchField v-model="f.q" data-search placeholder="Numéro, message ou job" kbd="/" label="Chercher un routage : numéro (en entier ou en partie), message ou job" />
+                <SearchField v-model="f.q" data-search placeholder="Numéro, adresse, message, job" kbd="/" label="Chercher un routage : numéro (en entier ou en partie), adresse de routage, message ou job" />
                 <div class="cols">
                     <button type="button" class="ui-btn" :aria-expanded="colsOpen" @click="colsOpen = !colsOpen"><Columns3 :size="14" :stroke-width="2" />Colonnes<span v-if="extraCount" class="ui-cnt">{{ extraCount }}</span></button>
                     <div v-if="colsOpen" class="ui-pop right">

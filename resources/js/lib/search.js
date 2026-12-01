@@ -33,7 +33,7 @@ export const VIEWS = [
 
 // Autres mots qui mènent à une entrée du menu
 /** @type {Record<string, string>} */
-export const MENU_WORDS = { '/suppliers': 'companies providers', '/blacklists': 'blacklist', '/calls-to-review': 'signalés écoutes' }
+export const MENU_WORDS = { '/suppliers': 'companies providers', '/blacklists': 'blacklist', '/calls-to-review': 'signalés écoutes', '/callcenter-performance': 'call centers centres' }
 
 /**
  * Rang d'un libellé pour une saisie, comme SearchController::tier : 0 identique, 1 le libellé ou l'un de ses mots commence
@@ -120,7 +120,7 @@ export function groupsOf(d, pages, q) {
     const calls = []
     if (d?.call) {
         const c = d.call
-        calls.push({ kind: 'call', title: `Appel n° ${c.id}`, sub: join(when(c.called_at), c.brand, c.agent), href: c.id < 1e8 ? `/calls?call_id=${c.id}` : `/calls/${c.id}` })
+        calls.push({ kind: 'call', title: `Appel n° ${c.id}`, sub: join(when(c.called_at), c.brand, c.agent), href: `/calls?appel=${c.id}` })
     }
     if (d?.caller) calls.push({ kind: 'caller', tag: d.blacklist ? 'Liste noire' : undefined, bad: !!d.blacklist, title: `Appels de ${formatPhone(d.caller.number)}`, sub: join(plural(d.caller.calls, 'appel'), d.caller.last_at && `dernier le ${day(d.caller.last_at)}`), href: `/calls?q=${enc(d.caller.number)}&period=all` })
     if (d?.called) calls.push({ kind: 'caller', title: `Appels vers ${formatPhone(d.called)}`, sub: 'toutes dates', href: `/calls?q=${enc(d.called)}&period=all` })

@@ -6,6 +6,7 @@ use App\Http\Controllers\AssignmentHistoryController;
 use App\Http\Controllers\BlacklistController;
 use App\Http\Controllers\CallController;
 use App\Http\Controllers\CallcenterController;
+use App\Http\Controllers\CallcenterPerformanceController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\OverviewController;
 use App\Http\Controllers\PartnerStatsController;
@@ -63,6 +64,16 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/dashboard', fn () => Inertia::render('Dashboard'))->name('dashboard');
     Route::get('/quality', fn () => Inertia::render('Quality'))->name('quality');
     Route::redirect('/dashboard-full', '/dashboard');
+    // Ancien tableau de bord mini : revenu par appel, attente avant décroché et part de non décrochés sont dans Jour par jour
+    // (colonnes « CA par appel » et « Non décrochés et attente », ouvertes) ; mois et filtres repris
+    Route::get('/dashboard-mini', function (\Illuminate\Http\Request $r) {
+        $q = array_filter($r->only(['source_id', 'provider_id', 'company_id', 'brand_name', 'carrier', 'agent_name', 'platform']), fn ($v) => is_string($v) && $v !== '');
+        if (preg_match('/^\d{4}-\d{2}$/', (string) $r->query('month'))) {
+            $q = ['month' => $r->query('month')] + $q;
+        }
+
+        return redirect('/dashboard?'.http_build_query($q + ['with_loss' => 'true', 'with_per_call' => 'true']), 301);
+    });
     Route::get('/calls', [CallController::class, 'index'])->name('calls.index');
     Route::get('/calls/export', [CallController::class, 'export'])->name('calls.export');
     Route::get('/calls/{call}', [CallController::class, 'show'])->name('calls.show');
@@ -114,15 +125,12 @@ Route::middleware(['auth'])->group(function () {
     Route::redirect('/sip-server', '/live');
     Route::get('/softphone/history', [SoftphoneController::class, 'history'])->name('softphone.history');
     Route::get('/sip-server/settings', [SipServerController::class, 'settings'])->name('sip-server.settings');
-    // Centres : rentabilité et productivité des centres (ancienne « Performance », adresses redirigées)
+    // Centres : rentabilité et productivité des centres
     Route::get('/callcenters', [CallcenterController::class, 'index'])->name('callcenters.index');
     Route::get('/callcenters/report', [CallcenterController::class, 'report'])->name('callcenters.report');
-    Route::get('/callcenter-performance', function (\Illuminate\Http\Request $r) {
-        $q = $r->filled('from') && $r->filled('to') ? ['period' => 'range', 'from' => $r->query('from'), 'to' => $r->query('to')] : [];
-
-        return redirect('/callcenters'.($q ? '?'.http_build_query($q) : ''), 301);
-    });
-    Route::get('/callcenter-performance/report', fn (\Illuminate\Http\Request $r) => redirect('/callcenters/report'.($r->getQueryString() ? '?'.$r->getQueryString() : ''), 301));
+    // Performance CC : l'ancienne page des centres, gardée telle quelle (habillage du kit)
+    Route::get('/callcenter-performance', [CallcenterPerformanceController::class, 'index'])->name('callcenter-performance.index');
+    Route::get('/callcenter-performance/report', [CallcenterPerformanceController::class, 'report'])->name('callcenter-performance.report');
 
     // Liste noire : inscription et modification dans la page (anciennes adresses redirigées)
     Route::get('/blacklists', [BlacklistController::class, 'index'])->name('blacklists.index');
@@ -131,13 +139,35 @@ Route::middleware(['auth'])->group(function () {
 
     Route::get('/assignment-history', $numeros(['vue' => 'assignations'], $keep))->name('assignment-history.index');
 
-    // Appels rejetés : bloc de la page Service
-    Route::redirect('/rejected-calls', '/service');
+    // Appels rejetés : bloc de la page Service. Un ancien lien avec un mois ou un filtre (source, company, provider) ouvre Service,
+    // bloc Appels rejetés en vue Mois par mois, mêmes filtres, sur le mois demandé (le mois en cours à défaut) : ses jours, raison
+    // par raison, comme l'ancienne page
+    Route::get('/rejected-calls', function (\Illuminate\Http\Request $r) {
+        $q = array_filter($r->only(['source_id', 'company_id', 'provider_id']), fn ($v) => is_string($v) && preg_match('/^\d+(,\d+)*$/', $v));
+        $month = preg_match('/^\d{4}-\d{2}$/', (string) $r->query('month')) ? $r->query('month') : null;
+        if (!$q && !$month) {
+            return redirect('/service', 301);
+        }
+
+        return redirect('/service?'.http_build_query(['rj' => 'mois', 'rj_month' => $month ?? \Carbon\Carbon::now('Europe/Paris')->format('Y-m')] + $q), 301);
+    });
     Route::get('/calls-to-review', [CallReviewController::class, 'index'])->name('calls-to-review.index');
     Route::get('/agent-alerts', [AgentAlertController::class, 'index'])->name('agent-alerts.index');
     Route::redirect('/wait-loss', '/service', 301);
     Route::get('/service', [PilotageController::class, 'index'])->name('service.index');
-    Route::redirect('/pilotage', '/service');
+    // Ancien Pilotage : hier et un jour choisi → ce jour ; 7 derniers jours → la semaine ; 4 à 26 semaines → 4 semaines
+    Route::get('/pilotage', function (\Illuminate\Http\Request $r) {
+        $date = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $r->query('date')) ? $r->query('date') : null;
+        $q = match ($r->query('period')) {
+            'yesterday' => ['period' => 'day', 'date' => \Carbon\Carbon::now('Europe/Paris')->subDay()->toDateString()],
+            'day' => $date ? ['period' => 'day', 'date' => $date] : [],
+            'week' => ['period' => 'week'],
+            'w4', 'w8', 'w12', 'w26', 'weeks' => ['period' => 'weeks'],
+            default => [],
+        };
+
+        return redirect('/service'.($q ? '?'.http_build_query($q) : ''), 301);
+    });
     Route::redirect('/staffing', '/service');
     Route::get('/assistant', [AssistantController::class, 'index'])->name('assistant.index');
     Route::get('/superviseur/settings', [SuperviseurController::class, 'settings'])->name('superviseur.settings');
@@ -253,6 +283,9 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/callcenters', [CallcenterController::class, 'data']);
         Route::get('/callcenters/agent', [CallcenterController::class, 'agent']);
         Route::get('/callcenters/csv', [CallcenterController::class, 'csv']);
+        Route::get('/callcenter-performance', [CallcenterPerformanceController::class, 'data']);
+        Route::get('/callcenter-performance/agent', [CallcenterPerformanceController::class, 'agentDaily']);
+        Route::get('/callcenter-performance/csv', [CallcenterPerformanceController::class, 'csv']);
 
         Route::get('/blacklists', [BlacklistController::class, 'data']);
         Route::post('/blacklists', [BlacklistController::class, 'store']);
@@ -270,6 +303,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/calls-to-review/{id}', [CallReviewController::class, 'detail'])->whereNumber('id');
         Route::get('/service/rejected', [RejectedCallController::class, 'service']);
         Route::get('/service/rejected/calls', [RejectedCallController::class, 'serviceCalls']);
+        Route::get('/service/rejected/months', [RejectedCallController::class, 'serviceMonths']);
         Route::get('/pilotage', [PilotageController::class, 'data']);
         Route::get('/pilotage/voxnode-examples', [PilotageController::class, 'voxnodeExamples']);
         // Superviseur (réglages) : fichier en ligne (téléchargement, mise en ligne en multipart, remise en ligne du fichier d'avant), clé
@@ -304,7 +338,6 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/assistant/runs/{runId}/stop', [AssistantController::class, 'stop'])->whereUuid('runId');
 
         Route::get('/routing-logs/summary', [RoutingLogController::class, 'summary']);
-        Route::get('/routing-logs/has-errors', [RoutingLogController::class, 'hasErrors']);
         Route::get('/routing-logs/{id}', [RoutingLogController::class, 'show'])->whereNumber('id');
         Route::get('/routing-logs', [RoutingLogController::class, 'data']);
 

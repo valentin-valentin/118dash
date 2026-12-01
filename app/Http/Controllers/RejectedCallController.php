@@ -17,6 +17,13 @@ class RejectedCallController extends Controller
 {
     private const TZ = 'Europe/Paris';
 
+    /** Filtres Source, Company, Provider (ids séparés par des virgules), portés par le numéro (RejectedCallAnalyzer) */
+    private const FILTER_RULES = [
+        'source_id' => ['nullable', 'regex:/^\d+(,\d+)*$/'],
+        'company_id' => ['nullable', 'regex:/^\d+(,\d+)*$/'],
+        'provider_id' => ['nullable', 'regex:/^\d+(,\d+)*$/'],
+    ];
+
     public function __construct(private RejectedCallAnalyzer $analyzer)
     {
     }
@@ -35,10 +42,11 @@ class RejectedCallController extends Controller
             'prev_from' => 'nullable|date_format:Y-m-d',
             'prev_to' => 'nullable|date_format:Y-m-d|after_or_equal:prev_from',
             'until' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
-        ]);
+        ] + self::FILTER_RULES);
         $until = $v['until'] ?? null;
-        $cur = $this->summary($this->calls($v['from'], $v['to'], $until), $v['from'], $v['to']);
-        $prev = isset($v['prev_from']) ? $this->summary($this->calls($v['prev_from'], $v['prev_to'] ?? $v['prev_from'], $until), $v['prev_from'], $v['prev_to'] ?? $v['prev_from']) : null;
+        $f = $this->filters($request);
+        $cur = $this->summary($this->calls($v['from'], $v['to'], $until, $f), $v['from'], $v['to']);
+        $prev = isset($v['prev_from']) ? $this->summary($this->calls($v['prev_from'], $v['prev_to'] ?? $v['prev_from'], $until, $f), $v['prev_from'], $v['prev_to'] ?? $v['prev_from']) : null;
         // Rejetés du même numéro sur la période comparée
         if ($prev) {
             $byKey = collect($prev['numbers'])->keyBy('key');
@@ -66,8 +74,8 @@ class RejectedCallController extends Controller
             'to' => 'required|date_format:Y-m-d|after_or_equal:from',
             'until' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
             'number' => 'nullable|string|max:40',
-        ]);
-        $calls = $this->calls($v['from'], $v['to'], $v['until'] ?? null);
+        ] + self::FILTER_RULES);
+        $calls = $this->calls($v['from'], $v['to'], $v['until'] ?? null, $this->filters($request));
         if (isset($v['number'])) {
             $calls = array_values(array_filter($calls, fn ($c) => $this->keyOf($c) === $v['number']));
         }
@@ -108,12 +116,82 @@ class RejectedCallController extends Controller
         return $until ? Carbon::parse("{$to} {$until}", self::TZ)->subSecond() : Carbon::parse($to, self::TZ)->endOfDay();
     }
 
+    /** Les filtres de la requête, seuls lus par l'analyse (source_id, company_id, provider_id). */
+    private function filters(Request $request): Request
+    {
+        return new Request(array_filter($request->only(['source_id', 'company_id', 'provider_id']), fn ($x) => is_string($x) && $x !== ''));
+    }
+
     /** Rejetés dédupliqués de la période (bornes en heure de Paris), avec la raison et le type d'appelant. */
-    private function calls(string $from, string $to, ?string $until): array
+    private function calls(string $from, string $to, ?string $until, ?Request $filters = null): array
     {
         $start = Carbon::parse($from, self::TZ)->startOfDay();
 
-        return $this->analyzer->withCallerKind($this->analyzer->withReasons($this->analyzer->dedupedCalls(new Request(), $start, $this->end($to, $until))));
+        return $this->callsBetween($start, $this->end($to, $until), $filters);
+    }
+
+    private function callsBetween(Carbon $start, Carbon $end, ?Request $filters = null): array
+    {
+        return $this->analyzer->withCallerKind($this->analyzer->withReasons($this->analyzer->dedupedCalls($filters ?? new Request(), $start, $end)));
+    }
+
+    /**
+     * Les 12 derniers mois civils (le mois en cours compris, jusqu'à aujourd'hui, coupé à until), du plus ancien au plus récent :
+     * rejetés, connus et nouveaux, et les raisons, avec le mois précédent à jour égal (règle du Dashboard, monthWindows : jusqu'au
+     * même jour du mois, et pour le mois en cours jusqu'à la même heure). Un mois à la fois (la mémoire reste petite).
+     */
+    public function serviceMonths(Request $request): JsonResponse
+    {
+        $v = $request->validate([
+            'until' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
+        ] + self::FILTER_RULES);
+        $f = $this->filters($request);
+        $now = Carbon::now(self::TZ);
+        // Fin du mois en cours : aujourd'hui, coupé à until comme le reste du bloc
+        $cut = $this->end($now->format('Y-m-d'), $v['until'] ?? null);
+        $empty = ['total' => 0, 'existing' => 0, 'new' => 0] + array_fill_keys(RejectedCallAnalyzer::REASONS, 0);
+        $count = function (array $calls, ?string $until = null) use ($empty): array {
+            $t = $empty;
+            foreach ($calls as $c) {
+                if ($until !== null && $c['at'] > $until) {
+                    continue;
+                }
+                $t['total']++;
+                $t[$c['kind']]++;
+                $t[$c['reason']]++;
+            }
+
+            return $t;
+        };
+        // 13 mois, un à la fois (le premier sert de comparaison au deuxième) ; du mois précédent, on garde l'heure, le type
+        // d'appelant et la raison de chaque rejet, pour le compter à jour égal
+        $out = [];
+        $prev = null;
+        for ($m = $now->copy()->startOfMonth()->subMonthsNoOverflow(12); $m->lte($now); $m->addMonthNoOverflow()) {
+            $start = $m->copy()->startOfMonth();
+            $isNow = $start->isSameMonth($now);
+            $end = $isNow ? $cut : $start->copy()->endOfMonth();
+            // Par tranches de 10 jours (même résultat : la réunion des répétitions regarde 10 min avant chaque tranche)
+            $calls = [];
+            for ($a = $start->copy(); $a->lte($end); $a->addDays(10)) {
+                $b = $a->copy()->addDays(10)->subSecond()->min($end);
+                foreach ($this->callsBetween($a, $b, $f) as $c) {
+                    $calls[] = ['at' => $c['paris_at']->format('Y-m-d H:i:s'), 'kind' => $c['existing_caller'] ? 'existing' : 'new', 'reason' => $c['reason']];
+                }
+            }
+            if ($prev) {
+                // Mois précédent à jour égal : jusqu'au même jour (et pour le mois en cours, la même heure)
+                $pStart = $prev['start'];
+                $pEnd = $isNow
+                    ? $pStart->copy()->day(min($end->day, $pStart->daysInMonth))->setTime($end->hour, $end->minute, $end->second)
+                    : $pStart->copy()->day(min($start->daysInMonth, $pStart->daysInMonth))->endOfDay();
+                $out[] = ['month' => $start->format('Y-m'), 'from' => $start->format('Y-m-d'), 'to' => $end->format('Y-m-d'), 'current' => $isNow,
+                    'cur' => $count($calls), 'prev' => $count($prev['calls'], $pEnd->format('Y-m-d H:i:s')), 'prev_to' => $pEnd->format('Y-m-d')];
+            }
+            $prev = ['start' => $start, 'calls' => $calls];
+        }
+
+        return response()->json(['ok' => true, 'data' => ['months' => $out]]);
     }
 
     private function summary(array $calls, string $from, string $to): array
@@ -122,7 +200,7 @@ class RejectedCallController extends Controller
         $total = ['total' => 0, 'existing' => 0, 'new' => 0] + $reasons;
         $days = [];
         for ($d = Carbon::parse($from, self::TZ); $d->format('Y-m-d') <= $to; $d->addDay()) {
-            $days[$d->format('Y-m-d')] = ['date' => $d->format('Y-m-d'), 'total' => 0, 'existing' => 0, 'new' => 0];
+            $days[$d->format('Y-m-d')] = ['date' => $d->format('Y-m-d'), 'total' => 0, 'existing' => 0, 'new' => 0] + $reasons;
         }
         $byNumber = [];
         // Appelants distincts (numéros masqués exclus), en tout et par type au moment du rejet (A1, tour 6)
@@ -140,6 +218,7 @@ class RejectedCallController extends Controller
             if (isset($days[$day])) {
                 $days[$day]['total']++;
                 $days[$day][$kind]++;
+                $days[$day][$c['reason']]++;
             }
             $key = $this->keyOf($c);
             $byNumber[$key] ??= ['key' => $key, 'id' => (int) $c['phonenumber_id'], 'to' => $c['to'], 'total' => 0, 'existing' => 0, 'new' => 0] + $reasons;

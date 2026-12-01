@@ -505,3 +505,16 @@ voxnode118 n'a pas relu : le propriétaire a décidé que 118dash lit la base lu
 - Captures `scratchpad/fin/marques/r4` (`ui:shots --dialogs`, `ui:tiles`, 1 794 tuiles), relues en pleine résolution pour chaque correction (tuiles citées).
 
 **Ouverts** : question pour voxnode118 (au coordinateur) : comment le softphone a-t-il associé « Doctolib » à Google (aucun nom ni autre nom de Google n'a cette clé aujourd'hui) ? Demande au coordinateur : `ui:shots --dialogs` garde la fenêtre de 2 400 px pour les états (barres fixées en bas trompeuses au téléphone). Points ouverts des tours précédents inchangés.
+
+## Retour du propriétaire, interrupteurs remis (2/12)
+
+Demande du propriétaire, mot pour mot : « dans le tableau des marques … modifier "Transfert" et "Message avant transfert" avec un toggle ». Elle prime sur la règle « pas d'interrupteur dans un tableau » et sur la décision N4 de plan.md.
+
+- **Serveur** : route `PATCH /data/brands/{brand}/flags` et `BrandController::flags` remises telles qu'au commit 5ed2472 (supprimées par erreur, la page ne les appelait plus) : transaction, `lockForUpdate`, refus 422 « Sans numéro de transfert. » si Transfert passe à oui sans numéro valide (`BrandPhone::transferable`), journal de l'avant / après.
+- **Tableau** : colonnes « Transfert » (76 px) et « Message avant transfert » (112 px, en-tête sur deux lignes) avec le Toggle du kit (`.ui-switch`). Clic enregistré tout de suite, mise à jour optimiste ; refus : l'interrupteur revient et le message du serveur s'affiche au-dessus du tableau (Notice). Le clic ne propage pas à la ligne (la fiche ne s'ouvre pas). Interrupteur bloqué pendant l'enregistrement.
+- **Transfert** : bloqué (curseur interdit, infobulle « Pas de numéro de transfert valide ») quand il est à non et que le numéro n'est pas valide ; il peut toujours repasser à non (une fiche à oui sans numéro valide garde la piste neutre et l'infobulle d'avant).
+- **Message avant transfert** : le serveur l'accepte quelle que soit la valeur de Transfert (`flags` ne contrôle que `can_transfer`) ; il reste donc cliquable, piste neutre (`.idle` du kit, « réglage sans effet pour l'instant ») quand Transfert est à non, infobulle « Lu seulement si Transfert ».
+- Kit : `Toggle` reçoit `ariaLabel` (nom de l'interrupteur sans libellé visible, lu sur l'`input`).
+- États déclarés : `interrupteur-en-cours`, `interrupteur-erreur`.
+
+**Vérifications** : `php -l` ; essai de `flags` dans une transaction annulée (fiche 10 : activer 200 puis désactiver 200 ; fiche 16 sans numéro : 422 « Sans numéro de transfert. » ; Message sur une fiche sans transfert : 200 ; valeurs d'origine retrouvées après l'annulation) ; `ui:check -- /brands` sans ✗ (une première passe : 3 ✗ « en-tête qui touche le bord », colonne élargie de 100 à 112 px) ; capture 1440 clair relue en tuiles pleine résolution (tableau, états interrupteur), puis supprimée.

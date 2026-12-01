@@ -18,6 +18,7 @@ import TextField from '@/components/kit/TextField.vue'
 import UndoBar from '@/components/kit/UndoBar.vue'
 import { pushKeys } from '@/components/kit/keys'
 import { useFilters } from '@/composables/useFilters'
+import { useUrlParam, writeParam } from '@/composables/useUrlParam'
 import { close as closePlayer, isOn, play as playItem, player } from '@/composables/useAudioPlayer'
 import { agentLabel, formatDuration, formatPhone } from '@/lib/calls'
 import { xsrfToken } from '@/lib/csrf'
@@ -229,6 +230,8 @@ async function openFiche(row) {
     }
 }
 watch(() => F.open, (o) => !o && stopAudio())
+// La fiche ouverte est dans l'adresse (?numero=, numéro international) : un lien copié ou un rechargement la rouvre
+const urlNumero = useUrlParam('numero', () => (F.open ? F.number : null))
 const ficheTitle = computed(() => formatPhone(F.data?.phonenumber ?? F.number))
 const facts = computed(() => {
     const d = F.data
@@ -503,14 +506,19 @@ onMounted(async () => {
     document.fonts?.addEventListener?.('loadingdone', onFonts)
     const p = new URLSearchParams(window.location.search)
     if (p.has('inscrire')) openIns(p.get('inscrire') ?? '')
-    const numero = p.get('numero')
+    const numero = urlNumero
     if (numero) {
         const n = normalizeFr(numero) ?? normalizeFr(`+${numero.trim()}`)
         try {
             const j = n ? await api(`/data/blacklists?${new URLSearchParams({ q: n, sort: 'inscrit', dir: 'asc' })}`) : null
             if (j?.items.length) openFiche(j.items[0])
-            else f.q = numero
+            // Pas inscrit : cherché dans la liste, qui le dit (« … n'est pas inscrit », « L'inscrire »)
+            else {
+                writeParam('numero', null)
+                f.q = numero
+            }
         } catch {
+            writeParam('numero', null)
             f.q = numero
         }
     }
@@ -681,7 +689,7 @@ load()
         </div>
 
         <!-- ═══ Fiche d'un numéro ═══ -->
-        <DetailDialog v-model:open="F.open" :title="ficheTitle" :sub="F.data?.note || ''" fit wide :guard="ficheGuard" :on-key="ficheKey">
+        <DetailDialog v-model:open="F.open" :title="ficheTitle" :sub="F.data?.note || ''" fit wide link :guard="ficheGuard" :on-key="ficheKey">
             <!-- Sous 900 px, le kit passe ces actions sous le titre -->
             <template v-if="F.data && F.mode === 'view'" #actions>
                 <button type="button" class="ui-btn" @click="startEdit">Modifier</button><button type="button" class="ui-btn" @click="askRemove">Retirer</button>

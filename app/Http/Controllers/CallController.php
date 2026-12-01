@@ -812,7 +812,7 @@ class CallController extends Controller
      */
     public function filterOptions(): JsonResponse
     {
-        return response()->json(Cache::remember('calls_filter_options_v2', 3600, fn () => [
+        return response()->json(Cache::remember('calls_filter_options_v2', 600, fn () => [
             'brands' => Call::select('brand_name')->distinct()->whereNotNull('brand_name')->where('brand_name', '!=', '')->orderBy('brand_name')->pluck('brand_name'),
             'agents' => Call::select('agent_name')->distinct()->whereNotNull('agent_name')->where('agent_name', '!=', '')->orderBy('agent_name')->pluck('agent_name'),
             'carriers' => Call::select('carrier')->distinct()->whereNotNull('carrier')->where('carrier', '!=', '')->pluck('carrier')

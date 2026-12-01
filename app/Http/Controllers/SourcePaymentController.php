@@ -134,7 +134,7 @@ class SourcePaymentController extends Controller
             'from_source_id' => 'required|exists:sources,id',
             'to_source_id' => 'required|exists:sources,id|different:from_source_id',
             'amount' => 'required|numeric|min:0.01|max:99999999',
-            'description' => 'nullable|string|max:200',
+            'description' => 'nullable|string|max:255',
         ], $this->messages() + ['to_source_id.different' => 'Choisir une autre source que celle de départ.']);
         abort_if(in_array(SourcePayment::INTERNAL_SOURCE_ID, [(int) $validated['from_source_id'], (int) $validated['to_source_id']], true), 422, self::INTERNAL);
 
@@ -166,7 +166,7 @@ class SourcePaymentController extends Controller
     /** Motif d'un mouvement (le seul champ modifiable) ; pour un transfert, les deux lignes, préfixe gardé */
     public function updateMotif(Request $request, SourcePayment $payment): JsonResponse
     {
-        $validated = $request->validate(['description' => 'nullable|string|max:200']);
+        $validated = $request->validate(['description' => 'nullable|string|max:255']);
         $motif = trim((string) ($validated['description'] ?? '')) ?: null;
         $pairId = DB::table('source_payments as p')->where('p.id', $payment->id)->select(['p.id'])->selectSub(SourcePayment::pairSub('p'), 'pair_id')->first()?->pair_id;
 
@@ -254,7 +254,8 @@ class SourcePaymentController extends Controller
 
     private function transferText(string $dir, string $name, ?string $motif): string
     {
-        return "Transfert {$dir} {$name}".($motif ? " — {$motif}" : '');
+        // Motif jusqu'à 255 caractères (longueur de la colonne, borne de l'ancien code) : le texte préfixé est coupé à 255
+        return mb_substr("Transfert {$dir} {$name}".($motif ? " — {$motif}" : ''), 0, 255);
     }
 
     private function author(Request $request): array

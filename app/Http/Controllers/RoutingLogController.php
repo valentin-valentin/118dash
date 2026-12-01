@@ -95,9 +95,12 @@ class RoutingLogController extends Controller
             $q->where('phonenumber_id', (int) $r->input('numero'));
         } elseif ($number) {
             $frag = Phonenumber::searchFragment($search);
-            $q->whereIn('phonenumber_id', Phonenumber::withTrashed()->where('phonenumber', 'like', "%{$frag}%")->select('id'));
+            // Une adresse IP (chiffres et points) se cherche aussi dans l'adresse de routage
+            $q->where(fn ($q) => $q->whereIn('phonenumber_id', Phonenumber::withTrashed()->where('phonenumber', 'like', "%{$frag}%")->select('id'))
+                ->when(str_contains($search, '.'), fn ($q) => $q->orWhere('endpoint', 'like', "%{$search}%")));
         } elseif ($search !== '') {
-            $q->where(fn ($q) => $q->where('job_id', 'like', "%{$search}%")->orWhere('message', 'like', "%{$search}%"));
+            // Identifiant du job, message, adresse de routage (comme l'ancien journal)
+            $q->where(fn ($q) => $q->where('job_id', 'like', "%{$search}%")->orWhere('message', 'like', "%{$search}%")->orWhere('endpoint', 'like', "%{$search}%"));
         }
         // Un numéro précis : tout son historique ; sinon la période choisie
         if ($withPeriod && ! $r->filled('numero') && ! $number) {
@@ -273,13 +276,5 @@ class RoutingLogController extends Controller
         }
 
         return $data;
-    }
-
-    /** Erreurs de routage des dernières 24 h (compteur rouge du menu « Routage », tant que le menu n'a pas changé). */
-    public function hasErrors(): JsonResponse
-    {
-        $count = RoutingLog::whereIn('status', self::ERROR)->where('created_at', '>=', now()->subDay())->count();
-
-        return response()->json(['has_errors' => $count > 0, 'count' => $count]);
     }
 }

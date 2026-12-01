@@ -146,7 +146,8 @@ return [
     'features' => [
         // Registration disabled — admin dashboard, no public sign-up
         // Features::registration(),
-        Features::resetPasswords(),
+        // Mot de passe oublié retiré : la page est supprimée
+        // Features::resetPasswords(),
         // Features::emailVerification(),
         // Features::twoFactorAuthentication(['confirm' => true, 'confirmPassword' => true]),
     ],

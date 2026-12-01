@@ -68,12 +68,14 @@ class RejectedCallAnalyzer
         $kept = [];
         $keptIndexByPair = [];
 
+        $startTs = $startUtc->timestamp;
         foreach ($rows as $row) {
-            $calledAt = Carbon::parse($row->called_at, 'UTC');
+            // Secondes UTC (plusieurs mois : des dizaines de milliers d'appels, une date objet seulement pour ceux gardés)
+            $ts = Carbon::parse($row->called_at, 'UTC')->timestamp;
             $key = $row->from . '|' . $row->to;
 
-            $isRetry = isset($lastSeen[$key]) && $lastSeen[$key]->diffInSeconds($calledAt) <= self::RETRY_GAP;
-            $lastSeen[$key] = $calledAt;
+            $isRetry = isset($lastSeen[$key]) && $ts - $lastSeen[$key] <= self::RETRY_GAP;
+            $lastSeen[$key] = $ts;
 
             if ($isRetry) {
                 if (isset($keptIndexByPair[$key])) {
@@ -85,10 +87,11 @@ class RejectedCallAnalyzer
             // Nouvel appel : s'il est hors périmètre, ses retries ne comptent pour personne
             unset($keptIndexByPair[$key]);
 
-            if ($calledAt->lt($startUtc)) {
+            if ($ts < $startTs) {
                 continue;
             }
 
+            $calledAt = Carbon::createFromTimestamp($ts, 'UTC');
             $parisAt = $calledAt->copy()->setTimezone('Europe/Paris');
             if ($parisAt->hour < 8 || $parisAt->hour >= 20 || $parisAt->isSunday()) {
                 continue;
@@ -168,16 +171,21 @@ class RejectedCallAnalyzer
         $phoneIds = array_values(array_unique(array_filter(array_column($calls, 'phonenumber_id'))));
         $maxAt = max(array_column($calls, 'called_at'));
 
-        // Toutes les assignations commencées avant le dernier appel : la dernière fin peut dater de plusieurs jours
-        $assignments = DB::table('assignment_history')
+        // Toutes les assignations commencées avant le dernier appel : la dernière fin peut dater de plusieurs jours.
+        // Dates lues une fois en secondes (une période de plusieurs mois compte des millions de comparaisons)
+        $assignments = [];
+        foreach (DB::table('assignment_history')
             ->whereIn('phonenumber_id', $phoneIds)
             ->where('start_at', '<=', $maxAt)
             ->orderBy('start_at')
-            ->get(['phonenumber_id', 'start_at', 'end_at', 'company_id', 'source_id'])
-            ->groupBy('phonenumber_id');
+            ->get(['phonenumber_id', 'start_at', 'end_at', 'company_id', 'source_id']) as $a) {
+            $a->start_ts = Carbon::parse($a->start_at, 'UTC')->timestamp;
+            $a->end_ts = $a->end_at === null ? null : Carbon::parse($a->end_at, 'UTC')->timestamp;
+            $assignments[$a->phonenumber_id][] = $a;
+        }
 
         foreach ($calls as &$call) {
-            [$reason, $delay, $a] = $this->classify($call, $assignments->get($call['phonenumber_id']) ?? collect());
+            [$reason, $delay, $a] = $this->classify($call, $assignments[$call['phonenumber_id']] ?? []);
             $call['reason'] = $reason;
             $call['delay_minutes'] = $delay;
             $call['ended_at'] = $a?->end_at ? Carbon::parse($a->end_at, 'UTC')->setTimezone('Europe/Paris')->format('Y-m-d H:i') : null;
@@ -195,24 +203,20 @@ class RejectedCallAnalyzer
      * - never_assigned : aucune assignation du numéro terminée avant l'appel dans l'historique ;
      * - expired_* : délai entre la fin de la dernière assignation terminée avant l'appel et l'appel, quel que soit le jour.
      */
-    private function classify(array $call, $assignments): array
+    private function classify(array $call, array $assignments): array
     {
-        $t = $call['called_at'];
+        $t = $call['called_at']->timestamp;
         $last = null;
         $lastEnd = null;
 
         foreach ($assignments as $a) {
-            $startAt = Carbon::parse($a->start_at, 'UTC');
-            if ($startAt->lte($t) && ($a->end_at === null || Carbon::parse($a->end_at, 'UTC')->gt($t))) {
+            if ($a->start_ts <= $t && ($a->end_ts === null || $a->end_ts > $t)) {
                 return ['active_assignment', null, $a];
             }
 
-            if ($a->end_at !== null) {
-                $endAt = Carbon::parse($a->end_at, 'UTC');
-                if ($endAt->lte($t) && ($lastEnd === null || $endAt->gt($lastEnd))) {
-                    $lastEnd = $endAt;
-                    $last = $a;
-                }
+            if ($a->end_ts !== null && $a->end_ts <= $t && ($lastEnd === null || $a->end_ts > $lastEnd)) {
+                $lastEnd = $a->end_ts;
+                $last = $a;
             }
         }
 
@@ -220,7 +224,7 @@ class RejectedCallAnalyzer
             return ['never_assigned', null, null];
         }
 
-        $minutes = $lastEnd->diffInSeconds($t) / 60;
+        $minutes = ($t - $lastEnd) / 60;
         $delay = (int) floor($minutes);
 
         return [match (true) {

@@ -12,6 +12,7 @@ import SelectField from '@/components/kit/SelectField.vue'
 import UndoBar from '@/components/kit/UndoBar.vue'
 import { isOn, play as playItem, player } from '@/composables/useAudioPlayer'
 import { useFilters } from '@/composables/useFilters'
+import { useUrlParam, writeParam } from '@/composables/useUrlParam'
 import { call as callNumber, normalizeNumber } from '@/composables/useSoftphone'
 import { agentLabel, formatPhone } from '@/lib/calls'
 import { api, day, dayTime, errText, nf, plural, until } from '@/lib/marques'
@@ -171,6 +172,23 @@ async function setChecked(b, checked, undo = false) {
 // ─── Fenêtre d'une marque ──────────────────────────────────────────────────────────────────────────────────────────
 const dlg = reactive({ open: false, b: null })
 const openBrand = (b) => Object.assign(dlg, { open: true, b })
+// La marque ouverte est dans l'adresse (?marque=, n° de fiche ; sans fiche : sa clé) : un lien copié ou un rechargement rouvre
+// sa fenêtre, dans son onglet, dès la liste reçue ; absente de la liste avec ces réglages : la page le dit
+const markOf = (b) => String(b.brand_id ?? b.key)
+const urlBrand = useUrlParam('marque', () => (dlg.open && dlg.b ? markOf(dlg.b) : null))
+if (urlBrand) {
+    const stop = watch(() => L.data, (ready) => {
+        if (!ready) return
+        stop()
+        const b = all.value.find((x) => markOf(x) === urlBrand)
+        if (!b) {
+            writeParam('marque', null)
+            return Object.assign(UB, { text: "Cette marque n'est pas dans la liste avec ces réglages.", action: '', tone: 'ok', act: null })
+        }
+        f.view = b.verified ? 'done' : 'todo'
+        openBrand(b)
+    })
+}
 const T_ALL = [
     { k: 'called_at', label: 'Heure', l: true, w: '124px', tip: 'Début de l\'appel, heure de Paris' },
     { k: 'seconds', label: 'Transfert', w: '96px', tip: `Durée réelle du transfert. Notre serveur : depuis le décroché de la marque ; Voxnode : durée de l'enregistrement ; ▶ : écouter ; — : ${NO_REC}` },
@@ -349,7 +367,7 @@ load()
             </section>
         </div>
 
-        <DetailDialog v-model:open="dlg.open" :title="brandName(dlg.b)" :sub="dlg.b?.phonenumber ? `Numéro de transfert ${phoneText(dlg.b.phonenumber)}` : ''" fit wide>
+        <DetailDialog v-model:open="dlg.open" link :title="brandName(dlg.b)" :sub="dlg.b?.phonenumber ? `Numéro de transfert ${phoneText(dlg.b.phonenumber)}` : ''" fit wide>
             <template #actions>
                 <button v-if="dlg.b && callable(dlg.b.phonenumber)" type="button" class="ui-btn" @click="callNumber(dlg.b.phonenumber)"><Phone :size="14" :stroke-width="2" />Appeler</button>
                 <a v-if="dlg.b?.brand_id" :href="`/brands/${dlg.b.brand_id}/edit`" class="ui-more">Fiche de la marque<ChevronRight :size="14" :stroke-width="2" /></a>

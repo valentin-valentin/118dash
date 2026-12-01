@@ -698,7 +698,7 @@ if (import.meta.env.DEV) {
         </div>
 
         <!-- ═══ Fiche ═══ -->
-        <DetailDialog v-model:open="dlgOpen" :title="dlgTitle" :sub="dlgSub" fit :guard="guardClose">
+        <DetailDialog v-model:open="dlgOpen" :title="dlgTitle" :sub="dlgSub" fit :guard="guardClose" :link="!!view && !view.isNew && !notFound && !form">
             <template v-if="view && !form && !notFound && D.providers" #actions>
                 <button type="button" class="ui-btn" data-shot-edit @click="startEdit">Modifier</button>
             </template>

@@ -6,6 +6,7 @@ import AppLayout from '@/layouts/AppLayout.vue'
 import CopyButton from '@/components/kit/CopyButton.vue'
 import DayStepper from '@/components/kit/DayStepper.vue'
 import DetailDialog from '@/components/kit/DetailDialog.vue'
+import FilterPills from '@/components/kit/FilterPills.vue'
 import ModelTable from '@/components/kit/ModelTable.vue'
 import Notice from '@/components/kit/Notice.vue'
 import WeekStepper from '@/components/kit/WeekStepper.vue'
@@ -76,7 +77,10 @@ const props = defineProps({ today: { type: String, required: true } })
 const today = ref(props.today)
 const thisWeek = computed(() => isoWeek(today.value))
 const lastDoneWeek = computed(() => isoWeek(addDays(today.value, -((parse(today.value).getDay() + 6) % 7) - 1)))
-const { filters: f } = useFilters({ period: 'day', date: props.today, week: isoWeek(props.today), end: isoWeek(addDays(props.today, -((parse(props.today).getDay() + 6) % 7) - 1)), pf: 'server' }, () => load())
+// rj : vue du bloc Appels rejetés (numéros, jours, mois) ; rj_month : mois ouvert dans sa fenêtre ; source_id, company_id,
+// provider_id : filtres du bloc Appels rejetés (l'ancienne adresse /rejected-calls y mène). Seule la période recharge les chiffres
+// du service (la plateforme et les filtres des rejetés ne les changent pas)
+const { filters: f } = useFilters({ period: 'day', date: props.today, week: isoWeek(props.today), end: isoWeek(addDays(props.today, -((parse(props.today).getDay() + 6) % 7) - 1)), pf: 'server', rj: 'nums', rj_month: '', source_id: [], company_id: [], provider_id: [] }, () => { if (loadKey() !== R.key || R.error) load() })
 
 // ─── Données ─────────────────────────────────────────────────────────────────
 const R = reactive({ cur: null, prev: null, until: null, error: false, loading: false, at: 0, key: '' })
@@ -466,12 +470,12 @@ const block1 = computed(() => {
             // toute la période ; « appels sur 23 j » : plateforme sans appels certains jours), même forme que « % sur 18 j »
             sub: partial ? NB(v.kind === 'day' ? 'pertes non mesurées' : noCalls ? `appels sur ${C[p].withCalls} j` : `pertes sur ${C[p].lossMeasured} j`) : allPart ? NB(`% sur ${x.pctDays} j`) : undefined,
             ltip: partial ? `${noCalls ? `Appels ${jours(C[p].withCalls)} sur ${C.days} ; ` : ''}Pertes mesurées ${jours(C[p].lossMeasured)} sur ${C.days} ; appels et décrochés : tous les jours où la plateforme a des appels ; les perdus des jours non mesurés sont comptés en moment inconnu` : allPart ? `% des mis en file : sur les ${jours(x.pctDays)} où les pertes des deux plateformes sont mesurées ; les autres colonnes additionnent les plateformes sur leurs jours mesurés` : undefined,
-            cells: [...b1Cells(x, y, cmp.b1, p, p === 'all' ? { of: [comps.server, comps.voxnode] } : { out: comps[p] }, null, cols)],
+            cells: [...b1Cells(x, y, cmp.b1, p, p === 'all' ? { of: [comps.server, comps.voxnode] } : { out: comps[p] }, null, cols), ...(v.kind === 'day' ? [] : [p === 'all' ? outTotal(v, x, y) : { ...plain('—', 'gs'), tip: 'Hors horaires : tout le centre seulement (rangée Total)' }])],
         }
     }
     const list = [rows.all, rows.server, rows.voxnode]
     const compared = list.some((r) => r.cells.some((c) => c.c && c.c !== '—'))
-    return { t: { cls: 'dense pin', lw: 'var(--ui-lw)', first: 'Plateforme', cols: colsOf(cols), groups: groupsOf(cols, B1_GRPS), rows: list }, compared }
+    return { t: { cls: 'dense pin', lw: 'var(--ui-lw)', first: 'Plateforme', cols: [...colsOf(cols), ...(v.kind === 'day' ? [] : [OUT_COL(v.kind)])], groups: [...groupsOf(cols, B1_GRPS), ...(v.kind === 'day' ? [] : [{ label: '', span: 1, gs: true }])], rows: list }, compared }
 })
 
 // ─── Bloc 2. Demi-heure par demi-heure (vue Jour) ───────────────────────────
@@ -527,8 +531,13 @@ const block2 = computed(() => {
     const row = v.cur.rows[0]
     const p = f.pf
     const sub = `aux heures d'ouverture${upTo(v.until)}`
+    // Hors horaires du jour : sous les demi-heures, avec ses décrochés et ses perdus (tout le centre ; aujourd'hui, ceux d'avant
+    // l'ouverture). Une note : la colonne Heure (72 px) ne tient pas « Hors horaires » sur une ligne
+    const oh = v.cur.fate?.outsideHours
+    const ohN = v.cur.days?.[0]?.outsideHours ?? oh?.calls ?? 0
+    const outNote = ohN ? `Hors horaires, tout le centre : ${nf(ohN)} appel${ohN > 1 ? 's' : ''}${oh ? `, dont ${nf(oh.answered)} décroché${oh.answered > 1 ? 's' : ''} et ${nf(oh.lost)} perdu${oh.lost > 1 ? 's' : ''}` : ''}.` : ''
     // Plateforme choisie sans aucun appel ni relevé ce jour-là : une note, pas 24 rangées de « — » (D4, P5, tour 6)
-    if (!v.cur.fate?.[p]?.calls && !row.cells.some((z) => z.state === 'open' && z.live?.[p])) return { sub, t: null, none: `Aucun appel sur ${PFL[p]} ${v.today ? "pour l'instant" : 'ce jour-là'}.`, legends: [] }
+    if (!v.cur.fate?.[p]?.calls && !row.cells.some((z) => z.state === 'open' && z.live?.[p])) return { sub, outNote, t: null, none: `Aucun appel sur ${PFL[p]} ${v.today ? "pour l'instant" : 'ce jour-là'}.`, legends: [] }
     // Colonnes « Client resté en file » : seulement si le classement existe pour la plateforme
     const cols0 = B2_COLS.filter((c) => !c.res || row.cells.some((z) => z.state === 'open' && qcObj(z[p])))
     // Téléphone : « Mis en file » (Perdus, la colonne colorée) juste après l'Heure, dans le premier écran (N2, finition 1)
@@ -577,7 +586,7 @@ const block2 = computed(() => {
     // Même échelle pour les deux mesures : une seule légende qui les nomme (O5, finition 2)
     const ln = [['lost', 'Perdus'], ['sh', 'agents manquants']].filter(([k]) => inked(k)).map(([, l]) => l)
     const legends = ln.length ? [cap(ln.join(' et '))] : []
-    return { sub, t: { cls: `dense pin b2${mid.value ? (res ? ' b2-mid' : ' b2-mid0') : ''}`, widths, first: 'Heure', cols: colsH, groups: groupsOf(cols, names), rows }, legend: binLabels(BINS, (x) => nf(x), true), legends }
+    return { sub, outNote, t: { cls: `dense pin b2${mid.value ? (res ? ' b2-mid' : ' b2-mid0') : ''}`, widths, first: 'Heure', cols: colsH, groups: groupsOf(cols, names), rows }, legend: binLabels(BINS, (x) => nf(x), true), legends }
 })
 
 // ─── Jour par jour (Semaine) / Semaine par semaine (4 semaines) ─────────────
@@ -590,14 +599,19 @@ const blockDays = computed(() => {
     const cols = b1Cols()
     let rows
     let notes = []
+    // Hors horaires : appels des jours ouverts hors des heures d'ouverture (tout le centre), comparés comme leurs voisines
+    const allDays = [...v.cur.days, ...(v.prev.days ?? [])]
+    const outOf = (from, to) => allDays.filter((d) => !d.closed && d.date >= from && d.date <= to).reduce((a, d) => a + (d.outsideHours ?? 0), 0)
+    const outCell = (x, y, why) => withCls(cell((z) => nf(z), x, y, 'pct', mode, y == null ? { ok: false, why: why ?? 'Pas de valeur à comparer' } : { ok: true }, x ? OUT_TIP_CELL : ''), 'gs')
     if (v.kind === 'week') {
-        const byDate = Object.fromEntries([...v.cur.days, ...(v.prev.days ?? [])].map((d) => [d.date, d]))
+        const byDate = Object.fromEntries(allDays.map((d) => [d.date, d]))
         rows = v.cur.days.filter((d) => !d.closed).map((d) => {
             const x = dayFacts(d, p)
             const date = parse(d.date)
             // Aujourd'hui : « en cours », comparé à J-7 coupé à la même heure
             const live = d.date === today.value && !!v.until
-            return { key: d.date, label: `${WD[date.getDay()]} ${date.getDate()}`, now: live ? 'en cours' : null, link: { period: 'day', date: d.date }, cells: b1Cells(x, dayFacts(byDate[addDays(d.date, -7)], p), mode, p, undefined, null, cols) }
+            const j7 = byDate[addDays(d.date, -7)]
+            return { key: d.date, label: `${WD[date.getDay()]} ${date.getDate()}`, now: live ? 'en cours' : null, link: { period: 'day', date: d.date }, cells: [...b1Cells(x, dayFacts(j7, p), mode, p, undefined, null, cols), outCell(d.outsideHours ?? 0, j7 && !j7.closed ? j7.outsideHours ?? 0 : null, j7?.closed ? 'Jour fermé la semaine précédente' : undefined)] }
         })
         notes = v.cur.days.filter((d) => d.closed).map((d) => `${cap(longDate(d.date))} : fermé, ${nf(d.outsideHours)} appels hors heures d'ouverture.`)
         // Un seul jour commencé : sa rangée répète le bloc Le service au chiffre près (O3, tour 6)
@@ -612,17 +626,34 @@ const blockDays = computed(() => {
             const cov = [dd.calls < o ? `appels ${jours(dd.calls)}` : '', dd.loss < o ? `pertes mesurées ${jours(dd.loss)}` : ''].filter(Boolean).join(', ')
             const range = `${parse(w.from).getDate()}–${b.getDate()} ${MS[b.getMonth()]}`
             // « 5 j sur 6 » sur une ligne (D4, N4) ; le sens est dans l'infobulle
-            return { key: w.from, label: `Semaine ${weekNo(w.from)}`, strong: true, sub: cov ? `${range} · ${NB(`${Math.min(dd.calls, dd.loss)} j sur ${o}`)}` : range, ltip: cov ? `${PF[p]} : ${cov} sur ${o} ; les perdus des jours non mesurés sont comptés en moment inconnu` : undefined, link: { period: 'week', week: isoWeek(w.from) }, cells: b1Cells(x, weekFacts(all.find((z) => z.from === addDays(w.from, -7)), p), mode, p, undefined, null, cols) }
+            const pw = all.find((z) => z.from === addDays(w.from, -7))
+            // Semaine comparée : même nombre de jours ouverts (règle des autres colonnes)
+            const out = !pw ? outCell(outOf(w.from, w.to), null) : pw.openDays !== o ? outCell(outOf(w.from, w.to), null, `${o} jours ouverts contre ${pw.openDays} : pas d'écart`) : outCell(outOf(w.from, w.to), outOf(pw.from, pw.to))
+            return { key: w.from, label: `Semaine ${weekNo(w.from)}`, strong: true, sub: cov ? `${range} · ${NB(`${Math.min(dd.calls, dd.loss)} j sur ${o}`)}` : range, ltip: cov ? `${PF[p]} : ${cov} sur ${o} ; les perdus des jours non mesurés sont comptés en moment inconnu` : undefined, link: { period: 'week', week: isoWeek(w.from) }, cells: [...b1Cells(x, weekFacts(pw, p), mode, p, undefined, null, cols), out] }
         })
     }
     return {
         title: v.kind === 'week' ? 'Jour par jour' : 'Semaine par semaine',
         sub: v.kind === 'week' ? 'vs le même jour de la semaine précédente' : 'vs la semaine précédente',
-        t: { cls: 'dense pin', lw: 'var(--ui-lw)', first: v.kind === 'week' ? 'Jour' : 'Semaine', cols: colsOf(cols), groups: groupsOf(cols, B1_GRPS), rows },
+        t: { cls: 'dense pin', lw: 'var(--ui-lw)', first: v.kind === 'week' ? 'Jour' : 'Semaine', cols: [...colsOf(cols), { label: 'Hors\nhoraires', tip: v.kind === 'week' ? OUT_TIP : `${OUT_TIP} ; jours ouverts de la semaine`, cls: 'gs' }], groups: [...groupsOf(cols, B1_GRPS), { label: '', span: 1, gs: true }], rows },
         note: notes.join(' '),
     }
 })
 const goRow = (link) => Object.assign(f, link)
+// Hors horaires (voxnode118 StaffingStats, équipe « closed ») : appels d'un jour ouvert avant l'ouverture ou après la fermeture,
+// tests et agent IA exclus, tout le centre ; comptés dans aucune autre colonne
+const OUT_TIP = "Appels reçus avant l'ouverture ou après la fermeture d'un jour ouvert, tout le centre (les deux plateformes) ; comptés dans aucune autre colonne. Dessous : écart avec la période comparée"
+const OUT_TIP_CELL = "Tout le centre, quelle que soit la plateforme choisie"
+const OUT_COL = (kind) => ({ label: 'Hors\nhoraires', tip: kind === 'day' ? OUT_TIP : `${OUT_TIP} ; jours ouverts de la période`, cls: 'gs' })
+// Hors horaires d'une période (jours ouverts seulement ; les jours fermés sont dans la note de Jour par jour)
+const outOfPeriod = (P) => (P?.days ?? []).filter((d) => !d.closed).reduce((a, d) => a + (d.outsideHours ?? 0), 0)
+// Rangée Total du bloc Le service : décrochés et perdus hors horaires en infobulle (un jour) ; écart si autant de jours ouverts
+function outTotal(v, x, y) {
+    const oh = v.kind === 'day' ? v.cur.fate?.outsideHours : null
+    const more = oh ? `${nf(oh.answered)} décroché${oh.answered > 1 ? 's' : ''}, ${nf(oh.lost)} perdu${oh.lost > 1 ? 's' : ''}` : ''
+    const comp = !v.prev ? { ok: false, why: 'Pas de période comparée' } : x && y && x.cov.open !== y.cov.open ? { ok: false, why: `${x.cov.open} jours ouverts contre ${y.cov.open} : pas d'écart` } : { ok: true }
+    return withCls(cell((z) => nf(z), outOfPeriod(v.cur), v.prev ? outOfPeriod(v.prev) : null, 'pct', cmp.b1, comp, more), 'gs')
+}
 
 // ─── Grille sur plusieurs jours (Semaine : les dates ouvertes ; 4 semaines : semaine type) ──
 const lvOf = (c, p) => (p === 'both' ? c.live?.both : c.live?.[p])
@@ -930,21 +961,152 @@ const block4 = computed(() => {
     return { sub, t: { cls: 'dense pin', lw: 'var(--ui-lw)', first: 'Équipe', cols: colsOf(tmCols), groups: groupsOf(tmCols, { pt: ['Part du temps pointé', 'Temps pointé = travail + pauses + déjeuners'], ring: ['Sonneries / 100 décrochés, notre serveur', "Sonneries pour 100 décrochés sur notre serveur : journal de notre serveur (Asterisk), pour 100 décrochés de l'équipe sur notre serveur ; Total : toutes les sonneries / tous les décrochés sur notre serveur. Dessous : écart en sonneries pour 100 décrochés (« +2,2 » : 2,2 sonneries de plus pour 100 décrochés). Clic sur une équipe : agent par agent"] }), rows } }
 })
 
+// ─── Bloc 4, vue Par jour : les agents jour par jour (périodes de plusieurs jours) ───
+// Chiffres du jour de GET /pilotage (days : agentHours, agentsAnswered, answeredPerHour, occupancyPct, breakHours, missed, écarts de
+// planning et réel), pour toutes les équipes ou une seule (team) ; la rangée Total reprend celle de la vue Par équipe (teamSummary)
+const tmView = ref('teams')
+const tmTeam = ref('all')
+const AG = reactive({ key: '', data: null, loading: false, error: false })
+const agKey = () => (V.value && V.value.kind !== 'day' && tmView.value === 'days' && tmTeam.value !== 'all' ? `${loadKey()}|${tmTeam.value}` : '')
+async function loadAgents(force = false) {
+    const key = agKey()
+    if (!key || (!force && key === AG.key && (AG.loading || (AG.data && !AG.error)))) return
+    Object.assign(AG, { key, loading: true, error: false })
+    try {
+        const q = f.period === 'week' ? { period: 'week', week: f.week } : { period: 'weeks', weeks: 4, end: f.end }
+        const j = await get({ ...q, team: tmTeam.value })
+        if (AG.key === key) AG.data = j.data
+    } catch {
+        if (AG.key === key) Object.assign(AG, { error: true, data: null })
+    } finally {
+        if (AG.key === key) AG.loading = false
+    }
+}
+watch([agKey, () => R.at], () => loadAgents(), { immediate: true })
+// Heures « +3,5 h / −1,0 h » : en trop / manquantes (null : non mesuré)
+const gapTxt = (o, sh) => (o == null || sh == null ? '—' : `+${nf(o, 1)} h / −${nf(sh, 1)} h`)
+const TD_COLS = [
+    { k: 'hours', label: "Heures d'agents", f: hh, kind: 'pct', tip: "Temps de travail sur la feuille de présence, pauses et déjeuners exclus, aux heures d'ouverture (comme la vue Par équipe)" },
+    { k: 'answered', label: 'Décrochés', f: (v) => nf(v), kind: 'pct', tip: "Appels décrochés par les agents de l'équipe" },
+    { k: 'perHour', label: "Décrochés par\nheure d'agent", f: (v) => nf(v, 1), kind: 'pct', strong: true, tip: "Décrochés / heures d'agents" },
+    { k: 'occ', label: 'Occupation', f: (v) => pc(v, 0), kind: 'pt', tip: "Temps en appel / heures d'agents (pauses et déjeuners exclus). La vue Par équipe rapporte le temps en appel au temps pointé (pauses et déjeuners compris)" },
+    { k: 'plan', grp: 'gap', gs: true, gap: true, label: 'De planning', tip: "Heures d'agents en trop / manquantes, demi-heure par demi-heure : agents présents sur la feuille − agents nécessaires" },
+    { k: 'real', grp: 'gap', gap: true, label: 'Réel', tip: 'Heures en trop / manquantes : agents joignables (téléphone connecté) − agents nécessaires ; seulement les jours où les téléphones sont relevés' },
+    { k: 'brk', gs: true, label: 'Pauses et\ndéjeuners', f: hh, kind: 'pct', tip: "Temps en pause et en déjeuner sur la feuille de présence, aux heures d'ouverture" },
+    { k: 'missed', label: 'Sonnés sans\nréponse', f: (v) => nf(v), kind: 'pct', tip: "Appels qui ont sonné chez un agent sans qu'il décroche (journal des agents : sonnerie arrivée au bout)" },
+]
+// Total d'une liste d'équipes (teamSummary) : mêmes heures, décrochés et décrochés par heure que la vue Par équipe (teamVals)
+function tdTotal(list) {
+    const t = teamVals(list)
+    if (!t) return null
+    const s = (k) => list.reduce((a, x) => a + (x[k] ?? 0), 0)
+    const sec = list.every((x) => x.agentSec != null)
+    const talk = sec ? s('talkSec') / 3600 : s('talkHours')
+    return { hours: t.hours, answered: t.answered, perHour: t.perHour, occ: t.hours ? (talk / t.hours) * 100 : null, brk: sec ? (s('pauseSec') + s('lunchSec')) / 3600 : s('pauseHours') + s('lunchHours'), missed: s('missed'), plan: null, real: null }
+}
+const dayAg = (d) => (!d || d.closed ? null : { hours: d.agentHours, answered: d.agentsAnswered, perHour: d.answeredPerHour, occ: d.occupancyPct, brk: d.breakHours, missed: d.missed, plan: [d.plannedOverHours, d.plannedShortHours], real: [d.overHours, d.shortHours] })
+const blockTmDays = computed(() => {
+    const v = V.value
+    if (!v || v.kind === 'day' || v.closed || v.notYet || tmView.value !== 'days') return null
+    const team = tmTeam.value
+    const src = team === 'all' ? { cur: v.cur, prev: v.prev } : AG.data && AG.key === agKey() ? { cur: AG.data, prev: AG.data.previous ?? null } : null
+    if (!src) return { t: null, loading: AG.loading || !AG.error, error: AG.error }
+    const mode = cmp.b1
+    const days = src.cur.days ?? []
+    const byDate = Object.fromEntries([...days, ...(src.prev?.days ?? [])].map((d) => [d.date, d]))
+    // Écarts de planning et réel : seulement s'ils sont mesurés un jour de la période (sinon, colonnes absentes)
+    const cols = TD_COLS.filter((c) => (c.k === 'plan' ? days.some((d) => d.plannedOverHours != null) : c.k === 'real' ? days.some((d) => d.overHours != null) : true))
+        .map((c, i, a) => ({ ...c, gs: c.gs && i > 0 && !(c.k === 'real' && a[i - 1].k === 'plan') }))
+    const gapCols = cols.some((c) => c.gap)
+    if (!gapCols) cols.forEach((c) => (c.gs = false))
+    const cellsOf = (x, y, why) => cols.map((c) => {
+        const cls = [c.gs && 'gs', c.strong && 'strong']
+        if (!x) return plain('—', ...cls)
+        if (c.gap) return plain(gapTxt(x[c.k]?.[0], x[c.k]?.[1]), ...cls)
+        return withCls(cell(c.f, x[c.k], y?.[c.k] ?? null, c.kind, mode, y ? { ok: true } : { ok: false, why: why ?? 'Pas de valeur à comparer' }), ...cls)
+    })
+    // Total : la rangée Total de la vue Par équipe (toutes les équipes) ou la rangée de l'équipe, comparées de même
+    const cur = v.cur.teamSummary ?? []
+    const prev = v.prev?.teamSummary ?? []
+    const pick = (list) => (team === 'all' ? list : list.filter((t) => t.id === team))
+    const T = tdTotal(pick(cur))
+    const P = v.prev ? tdTotal(pick(prev)) : null
+    const rows = [{ key: 'all', label: 'Total', strong: true, cls: 'r-total', ltip: v.prev ? `Comparé : ${vsOf(v).replace(/^vs /, '')}` : undefined, cells: cellsOf(T, P, 'Pas de période comparée') }]
+    // Une rangée par jour de la période (jusqu'à aujourd'hui) ; jour fermé : « Fermé »
+    for (let date = v.cur.from; date <= v.cur.to; date = addDays(date, 1)) {
+        const d = byDate[date]
+        const dt = parse(date)
+        const label = `${WD[dt.getDay()]} ${dt.getDate()}`
+        if (!d || d.closed) {
+            rows.push({ key: date, label, cls: 'r-plain sun', ltip: `${cap(longDate(date))} : fermé`, cells: [{ v: 'Fermé', c: '', cls: 'txt', span: cols.length }] })
+            continue
+        }
+        const j7 = byDate[addDays(date, -7)]
+        const live = date === today.value && !!v.until
+        rows.push({ key: date, label, ltip: cap(longDate(date)), now: live ? 'en cours' : null, link: { period: 'day', date }, cells: cellsOf(dayAg(d), dayAg(j7), j7?.closed ? 'Jour fermé la semaine précédente' : undefined) })
+    }
+    const teamName = team === 'all' ? '' : teams.value.find((t) => t.id === team)?.name ?? team
+    return {
+        t: { cls: 'dense pin', lw: 'var(--ui-lw)', first: 'Jour', cols: colsOf(cols), groups: gapCols ? groupsOf(cols, { gap: ['Écart (heures)', 'Heures en trop / manquantes'] }) : null, rows },
+        sub: [`aux heures d'ouverture${upTo(v.until)}`, teamName, v.prev ? 'vs le même jour de la semaine précédente' : ''].filter(Boolean).join(' · '),
+    }
+})
+
 // ─── Appels rejetés (disabled_calls, base de 118dash) ───────────────────────
 // Appels arrivés sur un de nos numéros pendant qu'il était inactif, de 8:00 à 20:00 hors dimanche, répétitions de
 // l'opérateur réunies (5 min) ; numéro par numéro, avec la company et la source de sa dernière assignation
 const RJ = reactive({ key: '', data: null, error: false, loading: false })
+// Période des rejetés : tirée des filtres, sans attendre l'API de téléphonie (les rejetés viennent de notre base) ; de la
+// réponse de l'API, seulement la coupure d'aujourd'hui et les jours fermés quand elle a répondu pour cette période
+const monOf = (w) => { const [y, n] = w.split('-W').map(Number); const d = new Date(Date.UTC(y, 0, 4)); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7) + (n - 1) * 7); return d.toISOString().slice(0, 10) }
+// Coupure d'aujourd'hui, même règle que le serveur (PilotageController::cut) : demi-heure de maintenant − 30 min, heure de Paris
+const parisCut = () => { const [h, m] = new Date(Date.now() - 1800000).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).split(':').map(Number); const c = `${pad(h)}:${m < 30 ? '00' : '30'}`; return c >= '20:00' ? null : c }
+const RV = computed(() => {
+    const t = today.value
+    const kind = f.period === 'week' ? 'week' : f.period === 'weeks' ? 'weeks' : 'day'
+    let from
+    let to
+    let back = 7
+    if (kind === 'day') from = to = f.date > t ? t : f.date
+    else if (kind === 'week') { from = monOf(f.week); to = addDays(from, 6) }
+    else { to = addDays(monOf(f.end), 6); from = addDays(to, -27); back = 28 }
+    if (to > t) to = t
+    const api = V.value && R.key === loadKey() ? V.value : null
+    const days = api?.cur.days ?? Array.from({ length: Math.round((parse(to) - parse(from)) / 86400000) + 1 }, (_, i) => { const d = addDays(from, i); return { date: d, closed: parse(d).getDay() === 0 } })
+    const until = to === t ? (api ? api.until : parisCut()) : null
+    return {
+        kind, until, today: kind === 'day' && from === t,
+        cur: { from, to, days }, prev: { from: addDays(from, -back), to: addDays(to, -back) },
+        closed: api ? api.closed : kind === 'day' && parse(from).getDay() === 0, notYet: api?.notYet ?? false,
+    }
+})
+// Filtres Source, Company, Provider du bloc (ids séparés par des virgules ; le numéro les porte, RejectedCallAnalyzer)
+const RJ_FIELDS = [
+    { k: 'source_id', label: 'Source', opt: 'sources', groups: true },
+    { k: 'company_id', label: 'Company', opt: 'companies' },
+    { k: 'provider_id', label: 'Provider', opt: 'providers' },
+]
+const rjOptions = reactive({ sources: [], companies: [], providers: [] })
+onMounted(async () => {
+    try {
+        const r = await fetch('/data/dashboard/filter-options', { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
+        if (r.ok) Object.assign(rjOptions, await r.json())
+    } catch {
+        // sans listes, les pastilles restent vides
+    }
+})
+const rjFilterQ = computed(() => Object.fromEntries(RJ_FIELDS.map((x) => [x.k, (f[x.k] ?? []).join(',')]).filter(([, v]) => v)))
+const rjFiltered = computed(() => Object.keys(rjFilterQ.value).length > 0)
 const rjRange = computed(() => {
-    const v = V.value
-    if (!v || v.closed || v.notYet) return null
-    return { from: v.cur.from, to: v.cur.to, ...(v.prev ? { prev_from: v.prev.from, prev_to: v.prev.to } : {}), ...(v.until ? { until: v.until } : {}) }
+    const v = RV.value
+    return { from: v.cur.from, to: v.cur.to, prev_from: v.prev.from, prev_to: v.prev.to, ...(v.until ? { until: v.until } : {}), ...rjFilterQ.value }
 })
 // force : Réessayer. Une erreur efface les chiffres reçus avant : ni lien ni « vs » d'une autre période (N1, N2, O2, D2, tour 7)
 async function loadRejected(force = false) {
     const q = rjRange.value
     if (!q) return
     const key = new URLSearchParams(q).toString()
-    if (!force && key === RJ.key && RJ.data && !RJ.error) return
+    if (!force && key === RJ.key && (RJ.loading || (RJ.data && !RJ.error))) return
     Object.assign(RJ, { key, loading: true, error: false })
     try {
         const r = await fetch(`/data/service/rejected?${key}`, { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
@@ -961,9 +1123,9 @@ watch(rjRange, () => loadRejected(), { immediate: true })
 // « +33893040626 » → « 08 93 04 06 26 »
 const phone = (n) => { if (!n) return '—'; const d = String(n).replace(/^\+33/, '0'); return /^0\d{9}$/.test(d) ? d.replace(/(\d{2})(?=\d)/g, '$1 ') : n }
 // « 5 févr. », avec l'année si elle n'est pas celle de la période (N8)
-const dayYr = (s) => { const y = parse(V.value?.cur.to ?? today.value).getFullYear(); const d = parse(s); return `${shortDate(s)}${d.getFullYear() !== y ? ` ${d.getFullYear()}` : ''}` }
+const dayYr = (s) => { const y = parse(RV.value?.cur.to ?? today.value).getFullYear(); const d = parse(s); return `${shortDate(s)}${d.getFullYear() !== y ? ` ${d.getFullYear()}` : ''}` }
 // Fin de l'assignation : l'heure seule pour le jour affiché (D8), sinon le jour et l'heure
-const endTxt = (s) => { if (!s) return '—'; const [d, t] = s.split(' '); return V.value?.kind === 'day' && d === V.value.cur.to ? t : `${dayYr(d)} ${t}` }
+const endTxt = (s) => { if (!s) return '—'; const [d, t] = s.split(' '); return RV.value?.kind === 'day' && d === RV.value.cur.to ? t : `${dayYr(d)} ${t}` }
 const endLong = (s) => NB(`${longDate(s.slice(0, 10))} à ${s.slice(11, 16)}`)
 // Délai depuis la fin de l'assignation : « < 1 min » (N8, D4, A8), « 13 min », « 9 h 24 », « 2 j 3 h »
 // Au-delà d'un jour, heures tronquées et sans zéro : « 9 j », « 9 j 1 h » ; le délai exact en infobulle (N4, tour 7)
@@ -1003,7 +1165,7 @@ const rjSub = (v, compared) => [v.kind === 'day' && v.until ? `sur un numéro in
 // Bloc et fenêtre des numéros : le même modèle ; dans la fenêtre, une largeur fixe (colonnes de chiffres égales, D2)
 function rjModel(list, inDlg) {
     const d = RJ.data
-    const v = V.value
+    const v = RV.value
     const T = d.cur.total
     const P = d.prev?.total ?? null
     const mode = cmp.b1
@@ -1055,9 +1217,10 @@ function rjModel(list, inDlg) {
 }
 const RJ_TOP = 10
 const blockRj = computed(() => {
-    const v = V.value
-    if (!rjRange.value) return null
+    const v = RV.value
     const d = RJ.data
+    // Jour fermé ou pas encore ouvert : le bloc seulement si la base a des rejets, ou s'il montre les mois ou des filtres
+    if ((v.closed || v.notYet) && !d?.cur.total.total && rjView.value !== 'mois' && !rjFiltered.value) return null
     if (RJ.error || !d) return { sub: rjSub(v, false), t: null }
     if (!d.cur.total.total) {
         // N9 : aucun rejet enregistré depuis avant la période → le relevé est arrêté, ce n'est pas « aucun rejet »
@@ -1067,12 +1230,142 @@ const blockRj = computed(() => {
     }
     return { sub: rjSub(v, !!d.prev), t: rjModel(d.cur.numbers.slice(0, RJ_TOP), false), more: d.cur.numbers.length > RJ_TOP ? d.cur.numbers.length : 0 }
 })
+
+// Vues du bloc : numéro par numéro (période de la page), jour par jour (plusieurs jours), mois par mois (12 mois civils)
+const rjView = computed(() => (f.rj === 'jours' && RV.value.kind !== 'day' ? 'jours' : f.rj === 'mois' ? 'mois' : 'nums'))
+const RJ_VIEWS = computed(() => [['nums', 'Par numéro'], ...(RV.value.kind !== 'day' ? [['jours', 'Jour par jour']] : []), ['mois', 'Mois par mois']])
+// En-têtes des raisons (libellés des tranches du bloc, RJ_REASONS en infobulle) : une colonne par raison, dans l'ordre de l'analyse
+const RJ_HEAD = {
+    expired_lt_5: 'Moins de\n5 min', expired_5_10: '5 min\nà 10 min', expired_10_15: '10 min\nà 15 min', expired_15_20: '15 min\nà 20 min', expired_20_30: '20 min\nà 30 min',
+    expired_30_45: '30 min\nà 45 min', expired_45_60: '45 min\nà 1 h', expired_1h_2h: '1 h\nà 2 h', expired_2h_4h: '2 h\nà 4 h', expired_4h_8h: '4 h\nà 8 h',
+    expired_8h_24h: '8 h\nà 24 h', expired_gt_24h: "Plus\nd'un jour", never_assigned: 'Sans\nassignation', active_assignment: 'Assigné\n(anomalie)',
+}
+const RJ_OPT = ['never_assigned', 'active_assignment']
+const RJ_LONG = Object.fromEntries(RJ_REASONS)
+const reasonTip = (k) => (k === 'never_assigned' ? RJ_BUCKETS[5].tip : k === 'active_assignment' ? RJ_BUCKETS[6].tip : `Rejetés ${RJ_LONG[k].toLowerCase()} après la fin de l'assignation du numéro`)
+/**
+ * Grille des rejetés par raison : Total puis une rangée par jour (ou par mois). rows : [{ key, label, x, y, link, now, ltip, sub }]
+ * (x : comptes de la rangée, y : comptes comparés ou null). Rejetés, Connu et Nouveau avec leur écart ; chaque raison, son nombre
+ * (part et valeur comparée en infobulle). « Sans assignation » et l'anomalie seulement s'il y en a.
+ */
+function rjGrid(total, rows, first, lw = '86px') {
+    const mode = cmp.b1
+    const keys = RejectedReasons.filter((k) => !RJ_OPT.includes(k) || [total, ...rows].some((r) => r.x?.[k] || r.y?.[k]))
+    const cols = [
+        { label: 'Rejetés', tip: "Appels rejetés, répétitions de l'opérateur réunies (même appelant, même numéro, moins de 5 min). Dessous : écart avec la période comparée" },
+        { label: RJ_WHO.existing[0], gs: true, grp: 'who', tip: RJ_WHO.existing[1] },
+        { label: RJ_WHO.new[0], grp: 'who', tip: RJ_WHO.new[1] },
+        ...keys.map((k, i) => ({ label: RJ_HEAD[k], gs: i === 0 || k === 'never_assigned', grp: RJ_OPT.includes(k) ? undefined : 'since', tip: `${reasonTip(k)}. Part et valeur comparée en infobulle` })),
+    ]
+    const share = (x, n) => (x?.total ? `${pc((n / x.total) * 100)} des rejetés` : '')
+    const cmpC = (x, y, k, why, cls) => withCls(cell((z) => nf(z), x?.[k] ?? 0, y ? y[k] ?? 0 : null, 'pct', mode, y ? { ok: true } : { ok: false, why }, k === 'total' ? '' : share(x, x?.[k] ?? 0)), cls)
+    const cellsOf = (r, strong) => [
+        cmpC(r.x, r.y, 'total', r.why, strong && 'strong'),
+        cmpC(r.x, r.y, 'existing', r.why, 'gs'),
+        cmpC(r.x, r.y, 'new', r.why),
+        ...keys.map((k, i) => {
+            const n = r.x?.[k] ?? 0
+            const tip = [share(r.x, n), r.y ? `Comparé : ${nf(r.y[k] ?? 0)}` : ''].filter(Boolean).join(' · ') || undefined
+            return withCls({ v: nf(n), c: '', tip }, (i === 0 || k === 'never_assigned') && 'gs')
+        }),
+    ]
+    const out = [{ key: 'total', label: total.label ?? 'Total', sub: total.sub, strong: true, cls: 'r-total', ltip: total.ltip, cells: cellsOf(total, true) },
+        ...rows.map((r) => ({ key: r.key, label: r.label, sub: r.sub, ltip: r.ltip, now: r.now, link: r.link, cls: r.cls, cells: cellsOf(r, true) }))]
+    // Une colonne par raison : largeur de son en-tête (deux lignes), le tableau défile en dessous de sa largeur utile
+    const w = (c) => (c.label === 'Sans\nassignation' ? '88px' : c.label === 'Assigné\n(anomalie)' ? '82px' : c.grp === 'since' ? '64px' : '72px')
+    return { cls: 'dense pin rjg', lw, cw: '66px', first, cols: cols.map((c) => ({ label: c.label, tip: c.tip, cls: c.gs ? 'gs' : '', w: w(c) })), groups: groupsOf(cols, { who: ['Appelant', RJ_WHO.existing[1].replace(/^Rejets d'un appelant connu : /, "Rejets selon l'appelant ; connu : ")], since: ["Depuis la fin de l'assignation", "Temps entre la fin de la dernière assignation du numéro terminée avant l'appel, quel que soit le jour, et l'appel"] }), rows: out }
+}
+const RejectedReasons = RJ_REASONS.map(([k]) => k)
+// Jours d'une réponse de /data/service/rejected (dimanche exclu : aucun rejet compté), comparés au même jour de la semaine précédente
+function rjDayRows(d, link = true) {
+    const byDate = Object.fromEntries([...d.cur.days, ...(d.prev?.days ?? [])].map((x) => [x.date, x]))
+    return d.cur.days.filter((x) => parse(x.date).getDay() !== 0).map((x) => {
+        const y = byDate[addDays(x.date, -7)] ?? null
+        return { key: x.date, label: `${WD[parse(x.date).getDay()]} ${parse(x.date).getDate()}`, ltip: cap(longDate(x.date)), x, y, why: 'Pas de valeur à comparer', now: x.date === today.value && RV.value.until ? 'en cours' : null, link: link ? { period: 'day', date: x.date } : undefined }
+    })
+}
+const blockRjDays = computed(() => {
+    const d = RJ.data
+    if (rjView.value !== 'jours' || !d) return null
+    const T = { ...d.cur.total, y: d.prev?.total ?? null, why: 'Pas de période comparée' }
+    return { sub: `${rjSub(RV.value, !!d.prev).replace(/ · vs .*$/, '')}${d.prev ? ' · vs le même jour de la semaine précédente' : ''}`, t: rjGrid({ x: d.cur.total, y: T.y, why: T.why, ltip: d.prev ? `Comparé : ${prevName(RV.value)}` : undefined }, rjDayRows(d), 'Jour') }
+})
+
+// Mois par mois : les 12 derniers mois civils, chacun comparé au mois précédent à jour égal (/data/service/rejected/months)
+const RM = reactive({ key: '', data: null, loading: false, error: false })
+const rmQ = computed(() => ({ ...(RV.value.until && RV.value.cur.to === today.value ? { until: RV.value.until } : {}), ...rjFilterQ.value }))
+async function loadMonths(force = false) {
+    if (rjView.value !== 'mois') return
+    const key = new URLSearchParams(rmQ.value).toString()
+    if (!force && key === RM.key && (RM.loading || (RM.data && !RM.error))) return
+    Object.assign(RM, { key, loading: true, error: false })
+    try {
+        const r = await fetch(`/data/service/rejected/months?${key}`, { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
+        const j = r.ok ? await r.json().catch(() => null) : null
+        if (!j?.ok) throw new Error('months')
+        if (RM.key === key) RM.data = j.data
+    } catch {
+        if (RM.key === key) Object.assign(RM, { error: true, data: null })
+    } finally {
+        if (RM.key === key) RM.loading = false
+    }
+}
+watch([rmQ, rjView], () => loadMonths(), { immediate: true })
+const monthName = (m) => `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`
+const prevMonthOf = (m) => { const d = parse(`${m}-01`); d.setMonth(d.getMonth() - 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}` }
+// « vs octobre, jusqu'au 30 » : le mois comparé et sa fin à jour égal
+const monthVs = (r) => `vs ${monthName(prevMonthOf(r.month))}${r.current || Number(r.prev_to.slice(8)) < new Date(Number(r.prev_to.slice(0, 4)), Number(r.prev_to.slice(5, 7)), 0).getDate() ? `, jusqu'au ${Number(r.prev_to.slice(8)) === 1 ? '1er' : Number(r.prev_to.slice(8))}` : ''}`
+const blockRjMonths = computed(() => {
+    const d = RM.data
+    if (rjView.value !== 'mois' || !d) return null
+    const list = d.months
+    const sum = Object.fromEntries(['total', 'existing', 'new', ...RejectedReasons].map((k) => [k, list.reduce((a, m) => a + (m.cur[k] ?? 0), 0)]))
+    const rows = list.map((m) => ({ key: m.month, label: cap(monthName(m.month)), ltip: `${cap(monthName(m.month))}${m.current ? `, jusqu'au ${longDate(m.to)}` : ''} · ${monthVs(m)}`, x: m.cur, y: m.prev, now: m.current ? 'en cours' : null, link: `rjm:${m.month}` }))
+    return { sub: `sur un numéro inactif, de 08:00 à 20:00 · 12 mois civils · chaque mois vs le précédent, à jour égal`, t: rjGrid({ x: sum, y: null, why: 'Pas de période comparée', label: 'Total', ltip: `${cap(monthName(list[0].month))} – ${monthName(list[list.length - 1].month)}` }, rows, 'Mois', '196px') }
+})
+// Fenêtre d'un mois : ses jours, raison par raison (comme l'ancienne page Appels rejetés) ; Total comparé au mois précédent à jour
+// égal (sa rangée de Mois par mois), chaque jour au même jour de la semaine précédente
+const RJM = reactive({ key: '', data: null, error: false })
+async function openRjMonth(m) {
+    if (!/^\d{4}-\d{2}$/.test(m)) return
+    f.rj_month = m
+    openDlg('rjm', m)
+    const from = `${m}-01`
+    const last = ymd(new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0))
+    const to = last > today.value ? today.value : last
+    if (from > today.value) return
+    const until = to === today.value ? RV.value.until : null
+    const q = { from, to, prev_from: addDays(from, -7), prev_to: addDays(to, -7), ...(until ? { until } : {}), ...rjFilterQ.value }
+    const k = new URLSearchParams(q).toString()
+    if (RJM.key === k && RJM.data) return
+    Object.assign(RJM, { key: k, data: null, error: false })
+    try {
+        const r = await fetch(`/data/service/rejected?${k}`, { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
+        const j = r.ok ? await r.json().catch(() => null) : null
+        if (!j?.ok) throw new Error('month')
+        if (RJM.key === k) RJM.data = j.data
+    } catch {
+        if (RJM.key === k) RJM.error = true
+    }
+}
+const rjmDlg = computed(() => {
+    if (!dlg.open || dlg.kind !== 'rjm') return null
+    const m = dlg.key
+    const row = RM.data?.months.find((x) => x.month === m) ?? null
+    const title = `Appels rejetés, ${monthName(m)}`
+    const sub = [row?.current ? `jusqu'au ${longDate(row.to)}${RV.value.until ? `, ${RV.value.until}` : ''}` : '', row ? `Total ${monthVs(row)}` : '', 'chaque jour vs le même jour de la semaine précédente'].filter(Boolean).join(' · ')
+    if (!RJM.data || RJM.key.indexOf(`from=${m}-01`) !== 0) return { title, sub, t: null }
+    const d = RJM.data
+    return { title, sub, t: rjGrid({ x: d.cur.total, y: row?.prev ?? null, why: 'Mois précédent pas encore lu' }, rjDayRows(d), 'Jour') }
+})
+// Adresse avec un mois (ancienne page /rejected-calls) : la vue Mois par mois et la fenêtre de ce mois
+onMounted(() => { if (/^\d{4}-\d{2}$/.test(f.rj_month)) { f.rj = 'mois'; openRjMonth(f.rj_month) } })
 // Fenêtres : tous les numéros ; un numéro ou le Total (appels un par un)
 const rjCalls = reactive({ key: '', list: null, error: false })
 async function openRj(key) {
     openDlg('rj', key)
     if (key === 'nums') return
-    const q = { from: rjRange.value.from, to: rjRange.value.to, ...(rjRange.value.until ? { until: rjRange.value.until } : {}), ...(key !== 'all' ? { number: key } : {}) }
+    const q = { from: rjRange.value.from, to: rjRange.value.to, ...(rjRange.value.until ? { until: rjRange.value.until } : {}), ...rjFilterQ.value, ...(key !== 'all' ? { number: key } : {}) }
     // Total sur plusieurs jours : pas de liste (les appels se lisent numéro par numéro ou jour par jour)
     if (key === 'all' && q.from !== q.to) return
     const k = new URLSearchParams(q).toString()
@@ -1100,7 +1393,7 @@ function rjShareRows(T, P, items) {
 // « Rejetés » partout, comme la colonne du bloc (O5, N5, tour 6)
 const RJ_SHARE_COLS = [{ label: 'Rejetés' }, { label: 'Part', tip: 'Part des rejetés ; dessous, écart avec la période comparée, en points' }]
 const rjDlg = computed(() => {
-    const v = V.value
+    const v = RV.value
     const d = RJ.data
     if (!dlg.open || dlg.kind !== 'rj' || !v || !d) return null
     // Même écriture que l'en-tête et que « vs … » (N6, D7, tour 6)
@@ -1150,7 +1443,7 @@ const rjDlg = computed(() => {
 const rjList = computed(() => {
     if (!rjDlg.value?.list || !rjCalls.list) return null
     const all = dlg.key === 'all'
-    const multi = V.value.cur.from !== V.value.cur.to
+    const multi = RV.value.cur.from !== RV.value.cur.to
     const cols = [
         { label: 'Appelant', cls: 'txt' },
         { label: "Depuis la fin\nde l'assignation", tip: "Temps entre la fin de la dernière assignation du numéro terminée avant l'appel, quel que soit le jour, et l'appel" },
@@ -1178,6 +1471,8 @@ const rjRow = (link) => { if (typeof link === 'object') { dlg.open = false; goRo
 // ─── Fenêtres ───────────────────────────────────────────────────────────────
 const dlg = reactive({ open: false, kind: '', key: '' })
 const openDlg = (kind, key = '') => Object.assign(dlg, { open: true, kind, key })
+// Fermeture de la fenêtre d'un mois : le mois quitte l'adresse
+watch(() => dlg.open, (o) => { if (!o && f.rj_month) f.rj_month = '' })
 const PF3 = [{ label: 'Notre serveur' }, { label: 'Voxnode' }, { label: 'Total', tip: 'Somme des deux plateformes' }]
 // « Tout le centre » quand ce n'est pas une somme (X1, N7, O9)
 const PF3A = [{ label: 'Notre serveur' }, { label: 'Voxnode' }, { label: 'Tout le centre', tip: 'Les deux plateformes ensemble, minute par minute (minutes où les deux sont relevées complètes) : pas la somme des colonnes ; les libres d\'une plateforme comptent face aux clients de l\'autre' }]
@@ -1443,7 +1738,7 @@ const ringsDlg = computed(() => {
     const d = V.value.cur.ringsByAgent.days
     return { title: 'Sonneries sans réponse', sub: `${cap(name)} · notre serveur · ${periodName(V.value)}${V.value.kind !== 'day' && d ? ` · sur ${jours(d)}` : ''}`, t: flat('Agent', cols, rows, '220px', '120px') }
 })
-const dlgTitle = computed(() => (dlg.kind === 'examples' ? 'Appels non distribués chez Voxnode' : (slotDlg.value ?? cellDlg.value ?? callsDlg.value ?? ringsDlg.value ?? rjDlg.value)?.title ?? ''))
+const dlgTitle = computed(() => (dlg.kind === 'examples' ? 'Appels non distribués chez Voxnode' : (slotDlg.value ?? cellDlg.value ?? callsDlg.value ?? ringsDlg.value ?? rjDlg.value ?? rjmDlg.value)?.title ?? ''))
 const dlgSub = computed(() => {
     if (dlg.kind === 'examples') {
         const nm = exUnmeasured.value ? ` · liste de Voxnode non relevée pour ${nf(exUnmeasured.value)} appel${exUnmeasured.value > 1 ? 's' : ''} mis en file` : ''
@@ -1451,7 +1746,7 @@ const dlgSub = computed(() => {
         const n = ex.list.length
         return `${longDate(ex.date)} · ${nf(n)} appel${n > 1 ? 's' : ''} resté${n > 1 ? 's' : ''} en file avec des agents libres, ${lostTxt(ex.list.filter((x) => x.lost).length)}${nm}`
     }
-    return (slotDlg.value ?? cellDlg.value ?? callsDlg.value ?? ringsDlg.value ?? rjDlg.value)?.sub ?? ''
+    return (slotDlg.value ?? cellDlg.value ?? callsDlg.value ?? ringsDlg.value ?? rjDlg.value ?? rjmDlg.value)?.sub ?? ''
 })
 // O4 : jamais « aucun » quand la liste de Voxnode manque pour une partie des appels du jour
 const exEmpty = computed(() => (exUnmeasured.value ? `Liste de Voxnode non relevée pour ${nf(exUnmeasured.value)} appel${exUnmeasured.value > 1 ? 's' : ''} mis en file le ${longDate(ex.date)}.` : !exDay.value || exListRead.value === false ? 'Liste de Voxnode non relevée ce jour-là.' : `Aucun appel laissé en file avec des agents libres le ${longDate(ex.date)}.`))
@@ -1469,14 +1764,14 @@ const slotsSoFar = () => {
     const [h, m] = new Date().toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }).split(':').map(Number)
     return Math.min(24, Math.max(1, Math.floor((h * 60 + m - 30 - 480) / 30)))
 }
-const skeleton = computed(() => [['Le service', 3, 54, 82], ...(f.period === 'day' ? [['Demi-heure par demi-heure', f.date >= today.value ? slotsSoFar() : 24, 38, 90]] : [[f.period === 'week' ? 'Jour par jour' : 'Semaine par semaine', f.period === 'week' ? 6 : 4, 54, 82], [f.period === 'week' ? 'Demi-heure par demi-heure' : 'Semaine type', 24, 38, 48]]), ['Appels mis en file', 9, 54, 74], ['Équipes', 4, 54, 82], ['Appels rejetés', 4, 54, 82]])
+const skeleton = computed(() => [['Le service', 3, 54, 82], ...(f.period === 'day' ? [['Demi-heure par demi-heure', f.date >= today.value ? slotsSoFar() : 24, 38, 90]] : [[f.period === 'week' ? 'Jour par jour' : 'Semaine par semaine', f.period === 'week' ? 6 : 4, 54, 82], [f.period === 'week' ? 'Demi-heure par demi-heure' : 'Semaine type', 24, 38, 48]]), ['Appels mis en file', 9, 54, 74], ['Équipes', 4, 54, 82]])
 
 // ─── États pour ui:check et ui:shots (hors production) ──────────────────────
 // window.__uiStates : les états que la vue affichée peut montrer ; window.__uiSetState(nom) : promesse résolue une fois l'état affiché
 if (import.meta.env.DEV) {
     const later = (ms) => new Promise((r) => setTimeout(r, ms))
     // Un filtre changé recharge après 300 ms (useFilters) : on attend la fin des chargements
-    const settle = async () => { await later(400); for (let i = 0; i < 300 && (R.loading || RJ.loading); i++) await later(100); await nextTick() }
+    const settle = async () => { await later(400); for (let i = 0; i < 300 && (R.loading || RJ.loading || AG.loading || RM.loading); i++) await later(100); await nextTick() }
     const lamia = () => (teams.value.find((t) => /lamia/i.test(t.name)) ?? teams.value[0])?.id
     const SET = {
         chargement: () => { seq++; Object.assign(R, { cur: null, prev: null, error: false, loading: true }) },
@@ -1489,6 +1784,15 @@ if (import.meta.env.DEV) {
         'menu-mesures': () => { menuOpen.value = true },
         'tout-le-centre': () => { gridM.value = 'shortHigh'; gridPf.value = 'both' },
         'rejetes-chargement': () => { RJ.data = null; RJ.loading = true },
+        'equipes-par-jour': async () => { tmView.value = 'days'; await settle() },
+        'equipes-par-jour-lamia': async () => { tmView.value = 'days'; tmTeam.value = lamia(); await settle() },
+        'equipes-par-jour-chargement': () => { tmView.value = 'days'; tmTeam.value = lamia(); AG.data = null; AG.loading = true },
+        'rejetes-jours': async () => { f.rj = 'jours'; await settle() },
+        'rejetes-mois': async () => { f.rj = 'mois'; await settle() },
+        'rejetes-mois-chargement': () => { f.rj = 'mois'; RM.data = null; RM.loading = true },
+        'rejetes-mois-erreur': () => { f.rj = 'mois'; Object.assign(RM, { data: null, loading: false, error: true }) },
+        'rejetes-mois-fenetre': async () => { f.rj = 'mois'; await settle(); const m = RM.data?.months.filter((x) => x.cur.total).pop()?.month ?? RM.data?.months.at(-1)?.month; await openRjMonth(m) },
+        'rejetes-filtre': async () => { const s0 = rjOptions.sources[0]?.value; if (s0 != null) f.source_id = [s0]; await settle() },
         'rejetes-erreur': () => { Object.assign(RJ, { error: true, data: null, loading: false }) },
         ...Object.fromEntries(Object.keys(M_BY).map((k) => [`mesure-${k}`, () => { gridM.value = k }])),
         // Fenêtres ouvertes dont la liste n'a pas pu être lue, ou est vide
@@ -1501,7 +1805,9 @@ if (import.meta.env.DEV) {
         const out = ['chargement', 'erreur']
         if (!v) return out
         if (!v.closed && !v.notYet) out.push('actualisation', 'erreur-actualisation', 'valeur-comparee')
-        if (rjRange.value) out.push('rejetes-chargement', 'rejetes-erreur')
+        if (blockRj.value) out.push('rejetes-chargement', 'rejetes-erreur', 'rejetes-mois', 'rejetes-mois-chargement', 'rejetes-mois-erreur', 'rejetes-mois-fenetre', 'rejetes-filtre')
+        if (blockRj.value && v.kind !== 'day') out.push('rejetes-jours')
+        if (block4.value && v.kind !== 'day') out.push('equipes-par-jour', ...(teams.value.length ? ['equipes-par-jour-lamia', 'equipes-par-jour-chargement'] : []))
         if (block2.value || blockDays.value || block3grid.value) out.push('voxnode')
         if (teams.value.length && (block2.value?.t || block3grid.value)) out.push('equipe-lamia')
         if (block3grid.value) out.push('menu-mesures', 'tout-le-centre')
@@ -1537,9 +1843,10 @@ if (import.meta.env.DEV) {
                 <!-- N11 : pas de bascule quand aucun bloc n'a de comparaison (jour fermé, pas encore ouvert) -->
                 <!-- D4, tour 7 : ni en erreur sans chiffres -->
                 <!-- N6, finition 2 : en erreur sans chiffres, la bascule reste en place, désactivée (l'en-tête ne change pas d'un état à l'autre) -->
-                <div v-if="V ? !V.closed && !V.notYet : true" class="ui-seg" role="group" aria-label="Sous chaque valeur">
-                    <button type="button" :class="cmp.b1 === 'delta' && 'on'" :disabled="!V && R.error" @click="cmp.b1 = 'delta'">Écart</button>
-                    <button type="button" :class="cmp.b1 === 'prev' && 'on'" :disabled="!V && R.error" @click="cmp.b1 = 'prev'">Valeur comparée</button>
+                <!-- Les rejetés (notre base) gardent leur comparaison quand l'API ne répond pas ou un jour fermé -->
+                <div v-if="V && (V.closed || V.notYet) ? !!blockRj?.t : true" class="ui-seg" role="group" aria-label="Sous chaque valeur">
+                    <button type="button" :class="cmp.b1 === 'delta' && 'on'" :disabled="!V && R.error && !blockRj?.t" @click="cmp.b1 = 'delta'">Écart</button>
+                    <button type="button" :class="cmp.b1 === 'prev' && 'on'" :disabled="!V && R.error && !blockRj?.t" @click="cmp.b1 = 'prev'">Valeur comparée</button>
                 </div>
                 <!-- D3, tour 7 : actualisation impossible, chiffres gardés : dans l'en-tête, avec leur heure, sans décaler la page -->
                 <div class="ui-head-aside">
@@ -1593,6 +1900,7 @@ if (import.meta.env.DEV) {
                     </div>
                     <div v-if="block2.t" class="ui-card" data-shot="slot" data-shot-click="tr.r-link >> nth=12"><ModelTable :t="block2.t" @row="(s) => openDlg('slot', s)" /></div>
                     <p v-else class="ui-note">{{ block2.none }}</p>
+                    <p v-if="block2.outNote" class="ui-note">{{ block2.outNote }}</p>
                     <div v-if="block2.legends.length" class="ui-legends">
                         <div v-for="m in block2.legends" :key="m" class="ui-legend"><span>{{ m }} :</span><span><i class="ui-ramp-0" />0</span><span v-for="(l, i) in block2.legend" :key="i"><i :class="`ui-ramp-${i + 1}`" />{{ l }}</span></div>
                     </div>
@@ -1657,32 +1965,59 @@ if (import.meta.env.DEV) {
                 </section>
 
                 <!-- ═══ Équipes ═══ -->
-                <section v-if="block4" class="ui-block" :class="R.loading && 'ui-dim'">
+                <section v-if="block4" class="ui-block" :class="(R.loading || (blockTmDays && AG.loading)) && 'ui-dim'">
                     <div class="ui-sec">
                         <h2 class="ui-h2">Équipes</h2>
-                        <span class="ui-sec-sub">{{ block4.sub }}</span>
+                        <span class="ui-sec-sub">{{ blockTmDays?.sub ?? block4.sub }}</span>
+                        <!-- Plusieurs jours : les équipes sur la période, ou les agents jour par jour (toutes les équipes ou une) -->
+                        <div v-if="V.kind !== 'day'" class="ui-sec-tools">
+                            <div v-if="tmView === 'days'" class="ui-seg" role="group" aria-label="Équipe">
+                                <button v-for="[k, l] in [['all', 'Toutes les équipes'], ...teams.map((t) => [t.id, t.name])]" :key="k" type="button" :class="tmTeam === k && 'on'" @click="tmTeam = k">{{ l }}</button>
+                            </div>
+                            <div class="ui-seg" role="group" aria-label="Vue">
+                                <button v-for="[k, l] in [['teams', 'Par équipe'], ['days', 'Par jour']]" :key="k" type="button" :class="tmView === k && 'on'" @click="tmView = k">{{ l }}</button>
+                            </div>
+                        </div>
                     </div>
-                    <div class="ui-card" :data-shot="block4.t.rows.some((r) => r.link) ? 'rings' : null" data-shot-click="tr.r-link >> nth=-1"><ModelTable :t="block4.t" @row="(k) => openDlg('rings', k.slice(6))" /></div>
-                </section>
-
-                <!-- ═══ Appels rejetés ═══ -->
-                <!-- Captures : fenêtres marquées seulement quand il y a une ligne à ouvrir -->
-                <section v-if="blockRj" class="ui-block" :class="RJ.loading && RJ.data && 'ui-dim'" :data-shot="blockRj.t ? 'rjall' : null" data-shot-click="tr.r-total">
-                    <div class="ui-sec">
-                        <h2 class="ui-h2">Appels rejetés</h2>
-                        <span class="ui-sec-sub">{{ blockRj.sub }}</span>
-                        <div v-if="blockRj.more && !RJ.error" class="ui-sec-tools"><button type="button" class="ui-more" data-shot="rjnums" @click="openRj('nums')">Les {{ nf(blockRj.more) }} numéros<ChevronRight :size="14" :stroke-width="2" /></button></div>
-                    </div>
-                    <Notice v-if="RJ.error" tone="error" text="Impossible de charger les appels rejetés." action="Réessayer" :busy="RJ.loading" :closable="false" @act="loadRejected(true)" />
-                    <div v-else-if="!RJ.data" class="ui-card"><table class="ui-table sk"><thead><tr style="height: 82px"><th /></tr></thead><tbody><tr v-for="n in 4" :key="n" style="height: 54px"><td><div class="ui-sk" /></td></tr></tbody></table></div>
-                    <p v-else-if="!blockRj.t" class="ui-note">{{ blockRj.none }}</p>
-                    <div v-else class="ui-card" data-shot="rjnum" data-shot-click="tr.r-link >> nth=1"><ModelTable :t="blockRj.t" @row="(k) => openRj(k.slice(3))" /></div>
+                    <template v-if="blockTmDays">
+                        <Notice v-if="blockTmDays.error" tone="error" text="Impossible de charger les agents de cette équipe." action="Réessayer" :busy="AG.loading" :closable="false" @act="loadAgents(true)" />
+                        <div v-else-if="!blockTmDays.t" class="ui-card"><table class="ui-table sk"><thead><tr style="height: 48px"><th /></tr></thead><tbody><tr v-for="n in 7" :key="n" style="height: 54px"><td><div class="ui-sk" /></td></tr></tbody></table></div>
+                        <div v-else class="ui-card"><ModelTable :t="blockTmDays.t" @row="goRow" /></div>
+                    </template>
+                    <div v-else class="ui-card" :data-shot="block4.t.rows.some((r) => r.link) ? 'rings' : null" data-shot-click="tr.r-link >> nth=-1"><ModelTable :t="block4.t" @row="(k) => openDlg('rings', k.slice(6))" /></div>
                 </section>
             </template>
+
+            <!-- ═══ Appels rejetés ═══ -->
+            <!-- Captures : fenêtres marquées seulement quand il y a une ligne à ouvrir -->
+            <section v-if="blockRj" class="ui-block" :class="RJ.loading && RJ.data && 'ui-dim'" :data-shot="rjView === 'nums' && blockRj.t ? 'rjall' : null" data-shot-click="tr.r-total">
+                <div class="ui-sec">
+                    <h2 class="ui-h2">Appels rejetés</h2>
+                    <span class="ui-sec-sub">{{ rjView === 'mois' ? blockRjMonths?.sub ?? 'sur un numéro inactif, de 08:00 à 20:00 · 12 mois civils' : rjView === 'jours' && blockRjDays?.t ? blockRjDays.sub : blockRj.sub }}</span>
+                    <div class="ui-sec-tools">
+                        <button v-if="rjView === 'nums' && blockRj.more && !RJ.error" type="button" class="ui-more" data-shot="rjnums" @click="openRj('nums')">Les {{ nf(blockRj.more) }} numéros<ChevronRight :size="14" :stroke-width="2" /></button>
+                        <div class="ui-seg" role="group" aria-label="Vue des rejetés">
+                            <button v-for="[k, l] in RJ_VIEWS" :key="k" type="button" :class="rjView === k && 'on'" @click="f.rj = k">{{ l }}</button>
+                        </div>
+                    </div>
+                </div>
+                <FilterPills class="rj-pills" :filters="f" :fields="RJ_FIELDS" :options="rjOptions" :duration="false" />
+                <!-- Mois par mois : 12 mois civils, chacun mène à ses jours (fenêtre) -->
+                <template v-if="rjView === 'mois'">
+                    <Notice v-if="RM.error" tone="error" text="Impossible de charger les rejetés des 12 derniers mois." action="Réessayer" :busy="RM.loading" :closable="false" @act="loadMonths(true)" />
+                    <div v-else-if="!blockRjMonths" class="ui-card"><table class="ui-table sk"><thead><tr style="height: 82px"><th /></tr></thead><tbody><tr v-for="n in 13" :key="n" style="height: 54px"><td><div class="ui-sk" /></td></tr></tbody></table></div>
+                    <div v-else class="ui-card" :class="RM.loading && 'ui-dim'" data-shot="rjmonth" data-shot-click="tr.r-link >> nth=-3"><ModelTable :t="blockRjMonths.t" @row="(k) => openRjMonth(k.slice(4))" /></div>
+                </template>
+                <Notice v-else-if="RJ.error" tone="error" text="Impossible de charger les appels rejetés." action="Réessayer" :busy="RJ.loading" :closable="false" @act="loadRejected(true)" />
+                <div v-else-if="!RJ.data" class="ui-card"><table class="ui-table sk"><thead><tr style="height: 82px"><th /></tr></thead><tbody><tr v-for="n in 4" :key="n" style="height: 54px"><td><div class="ui-sk" /></td></tr></tbody></table></div>
+                <p v-else-if="!blockRj.t" class="ui-note">{{ blockRj.none }}</p>
+                <div v-else-if="rjView === 'jours' && blockRjDays" class="ui-card"><ModelTable :t="blockRjDays.t" @row="goRow" /></div>
+                <div v-else class="ui-card" data-shot="rjnum" data-shot-click="tr.r-link >> nth=1"><ModelTable :t="blockRj.t" @row="(k) => openRj(k.slice(3))" /></div>
+            </section>
         </div>
 
         <!-- ═══ Fenêtres ═══ -->
-        <DetailDialog v-model:open="dlg.open" :title="dlgTitle" :sub="dlgSub" :fit="dlg.kind !== 'examples'" :wide="dlg.kind === 'rj' && dlg.key === 'nums'">
+        <DetailDialog v-model:open="dlg.open" :title="dlgTitle" :sub="dlgSub" :fit="dlg.kind !== 'examples'" :wide="(dlg.kind === 'rj' && dlg.key === 'nums') || dlg.kind === 'rjm'">
             <template v-if="dlg.kind === 'examples' && ex.list?.length" #actions>
                 <button type="button" class="ui-btn" title="Copie tous les identifiants, un par ligne" @click="copyAllIds">{{ copyAll === 'ok' ? 'Copié' : copyAll === 'ko' ? 'Copie impossible' : `Copier tout (${nf(ex.list.length)})` }}</button>
             </template>
@@ -1701,6 +2036,11 @@ if (import.meta.env.DEV) {
                     <div v-else-if="!rjList" class="ui-sk" />
                     <div v-else class="ui-tbox"><ModelTable :t="rjList" /></div>
                 </div>
+            </div>
+            <div v-else-if="rjmDlg" class="ui-dlg-flat">
+                <p v-if="RJM.error" class="ui-note ui-neg">Impossible de charger les appels rejetés de ce mois.</p>
+                <div v-else-if="!rjmDlg.t" class="ui-sk rjm-sk" />
+                <div v-else class="ui-tbox"><ModelTable :t="rjmDlg.t" @row="rjRow" /></div>
             </div>
             <div v-else-if="ringsDlg" class="ui-dlg-flat"><div><div class="ui-tbox"><ModelTable :t="ringsDlg.t" /></div></div></div>
             <div v-else-if="slotDlg ?? cellDlg" class="ui-dlg-flat">
@@ -1773,6 +2113,10 @@ if (import.meta.env.DEV) {
 .rj-list :deep(.ui-tbox .ui-table) { min-width: 100%; }
 .rj-side { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
 .rj-list .ui-sk { height: 200px; }
+.rjm-sk { height: 420px; margin: 20px; }
+/* Grille des rejetés par raison (17 colonnes au plus) : chaque colonne à la largeur de son en-tête ; elle défile en dessous */
+.ui-block :deep(.ui-table.rjg), .ui-dlg-flat :deep(.ui-tbox .ui-table.rjg) { width: max-content; min-width: 100%; }
+.rj-pills { margin-bottom: 12px; }
 /* Téléphone, fenêtres de chiffres (.roll) : libellé sur une ligne dans la colonne figée (55vw au plus), coupé par « … »,
    le libellé entier en infobulle ; les chiffres défilent en largeur sous le fondu (D1, finition 2) */
 @media (max-width: 600px) {

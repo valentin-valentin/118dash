@@ -30,6 +30,8 @@ const ph = one ? '' : 'Inchangé'
 const BACK = '__keep'
 const keep = one ? [] : [{ value: BACK, label: 'Inchangé' }]
 for (const r of [company, provider, dedicated]) watch(r, (v) => v === BACK && (r.value = KEEP))
+// Company ou provider changé : la source dédiée revient à « Aucune » (elle dépend du couple, comme l'ancienne fiche)
+for (const r of [company, provider]) watch(r, (v, old) => v !== old && v !== KEEP && v !== BACK && (dedicated.value = ''))
 const companies = computed(() => [...keep, ...opt.companies])
 const providers = computed(() => {
     const ids = company.value === KEEP ? null : opt.pairs.filter((p) => p.company_id === Number(company.value)).map((p) => p.provider_id)

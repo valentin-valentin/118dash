@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { Head } from '@inertiajs/vue3'
-import { Check, ChevronLeft, ChevronRight, ExternalLink, Link2, Pause, Play } from 'lucide-vue-next'
+import { Check, ChevronLeft, ChevronRight, ExternalLink, Pause, Play } from 'lucide-vue-next'
 import AppLayout from '@/layouts/AppLayout.vue'
 import AudioBar from '@/components/kit/AudioBar.vue'
 import DayStepper from '@/components/kit/DayStepper.vue'
@@ -15,6 +15,7 @@ import WeekStepper from '@/components/kit/WeekStepper.vue'
 import { isNil } from '@/components/kit/table'
 import { useCallPlayer } from '@/composables/useCallPlayer'
 import { useFilters } from '@/composables/useFilters'
+import { useUrlParam } from '@/composables/useUrlParam'
 import { agentLabel, durationParts, formatDuration, formatPhone, longDateTime, parisDay } from '@/lib/calls'
 
 /**
@@ -96,7 +97,7 @@ const thisWeek = computed(() => isoWeek(today.value))
 const lastDoneWeek = computed(() => isoWeek(addDays(today.value, -((parse(today.value).getDay() + 6) % 7) - 1)))
 const { filters: f } = useFilters({
     period: 'day', date: props.today, week: isoWeek(props.today), end: lastDoneWeek.value,
-    view: 'behaviour', tab: 'calls', case: [], center: [], agent: [], q: '', page: 1, per_page: 50, call: '', sort: '',
+    view: 'behaviour', tab: 'calls', case: [], center: [], agent: [], q: '', page: 1, per_page: 50, sort: '',
 })
 // Pastille du menu : /calls-to-review?case=reported
 const centerName = Object.fromEntries(props.centers.map((c) => [c.value, c.label]))
@@ -186,7 +187,7 @@ const now = ref(Date.now())
 let timer
 onMounted(() => {
     load()
-    if (f.call) openCall(Number(f.call))
+    if (urlCall) openCall(Number(urlCall))
     timer = setInterval(() => {
         now.value = Date.now()
         if (R.data?.range.running && Date.now() - R.at > 60000) refresh()
@@ -518,17 +519,21 @@ function pickAgent(a) {
 }
 
 // ─── Fenêtre d'un appel ──────────────────────────────────────────────────────
-const dlg = reactive({ open: false, id: null, row: null, data: null, error: false })
+const dlg = reactive({ open: false, id: null, row: null, data: null, error: false, missing: false })
 let dseq = 0
 async function openCall(id) {
     if (!id) return
     const n = ++dseq
     // La rangée cliquée donne déjà le titre et le sous-titre : l'en-tête ne change pas au chargement
     const row = rows.value.find((r) => r.id === id) ?? (dlg.id === id ? dlg.row : null)
-    Object.assign(dlg, { open: true, id, row, data: dlg.id === id ? dlg.data : null, error: false })
-    f.call = String(id)
+    Object.assign(dlg, { open: true, id, row, data: dlg.id === id ? dlg.data : null, error: false, missing: false })
     try {
         const r = await fetch(`/data/calls-to-review/${id}`, { headers: { Accept: 'application/json' } })
+        // Identifiant inconnu (lien copié, adresse tapée) : dit tel quel, sans « Réessayer »
+        if (r.status === 404) {
+            if (n === dseq) dlg.missing = true
+            return
+        }
         const j = r.ok ? await r.json().catch(() => null) : null
         if (!j?.call) throw new Error('detail')
         if (n === dseq) dlg.data = j
@@ -536,7 +541,9 @@ async function openCall(id) {
         if (n === dseq) dlg.error = true
     }
 }
-watch(() => dlg.open, (o) => { if (!o) { f.call = ''; dlg.id = null; dlg.row = null; dlg.data = null } })
+watch(() => dlg.open, (o) => { if (!o) { dlg.id = null; dlg.row = null; dlg.data = null } })
+// L'appel ouvert est dans l'adresse (?appel=, ancien nom call) : un lien copié ou un rechargement rouvre la fenêtre
+const urlCall = useUrlParam('appel', () => (dlg.open ? dlg.id : null), { aliases: ['call'] })
 const C = computed(() => dlg.data?.call)
 const head = computed(() => C.value ?? dlg.row)
 // Date et heure de la fiche d'appel d'Appels (longDateTime : « lundi 19 octobre 2026, 20:26:42 ») ; le sujet reste l'agent
@@ -560,12 +567,6 @@ function step(d) {
     if (i >= 0 && i < rows.value.length) return openCall(rows.value[i].id)
     afterLoad = d > 0 ? 'first' : 'last'
     f.page += d
-}
-const copied = ref(false)
-function copyLink() {
-    const u = new URL(window.location.href)
-    u.searchParams.set('call', String(dlg.id))
-    navigator.clipboard?.writeText(u.toString()).then(() => { copied.value = true; setTimeout(() => (copied.value = false), 2000) })
 }
 // Faits de la fenêtre : la journée de l'agent pour chacun des cas de l'appel
 const DAY_TEXT = {
@@ -696,7 +697,7 @@ if (import.meta.env.DEV) {
         lecteur: async () => { const c = firstRec(); if (!c) throw new Error('aucun enregistrement'); listen(c); await later(1500) },
         'fenetre-chargement': async () => fakeDlg({}),
         'fenetre-erreur': async () => fakeDlg({ error: true }),
-        'fenetre-lien-copie': async () => { await openCall(rows.value[0].id); await until(() => dlg.data); copied.value = true },
+        'fenetre-lien-copie': async () => { await openCall(rows.value[0].id); await until(() => dlg.data); const cb = navigator.clipboard; const w = cb?.writeText; if (cb) cb.writeText = () => Promise.resolve(); document.querySelector('[role=dialog] [data-copy-link]')?.click(); await later(100); if (cb) cb.writeText = w },
     }
     const LIST = new Set(['vide', 'en-cours'])
     const names = computed(() => [...Object.keys(SET).filter((k) => f.tab === 'calls' || !LIST.has(k)), ...(rows.value.length && f.tab === 'calls' ? Object.keys(ROW) : [])])
@@ -850,7 +851,7 @@ if (import.meta.env.DEV) {
         </div>
 
         <!-- ═══ Fenêtre d'un appel ═══ -->
-        <DetailDialog v-model:open="dlg.open" :title="dlgTitle" :sub="dlgSub">
+        <DetailDialog v-model:open="dlg.open" :title="dlgTitle" :sub="dlgSub" link>
             <template #actions>
                 <!-- Ordre et forme de la fiche d'Appels : ‹ ›, Copier le lien, Ouvrir la page (icônes) ; Écouter, l'action propre à la page,
                      avant, en largeur fixe (« Écouter » / « Pause ») : ‹ › ne bougent jamais d'un appel à l'autre. L'enregistrement est connu
@@ -860,10 +861,10 @@ if (import.meta.env.DEV) {
                 </button>
                 <button type="button" class="ui-btn icon" :disabled="!canPrev" title="Appel précédent (J)" aria-label="Appel précédent" @click="step(-1)"><ChevronLeft :size="15" :stroke-width="2" /></button>
                 <button type="button" class="ui-btn icon" :disabled="!canNext" title="Appel suivant (K)" aria-label="Appel suivant" @click="step(1)"><ChevronRight :size="15" :stroke-width="2" /></button>
-                <button type="button" class="ui-btn icon" :aria-label="copied ? 'Lien copié' : 'Copier le lien'" :title="copied ? 'Copié' : 'Copier le lien'" @click="copyLink"><Check v-if="copied" :size="14" :stroke-width="2.4" /><Link2 v-else :size="14" :stroke-width="2" /></button>
                 <a v-if="dlg.id" :href="`/calls/${dlg.id}`" class="ui-btn icon" aria-label="Ouvrir la page de l'appel" title="Ouvrir la page de l'appel"><ExternalLink :size="14" :stroke-width="2" /></a>
             </template>
-            <div v-if="dlg.error" class="dlg-err"><Notice tone="error" text="Impossible de charger l'appel." action="Réessayer" :closable="false" @act="openCall(dlg.id)" /></div>
+            <div v-if="dlg.missing" class="dlg-err"><Notice :text="`Aucun appel n° ${dlg.id}.`" :closable="false" /></div>
+            <div v-else-if="dlg.error" class="dlg-err"><Notice tone="error" text="Impossible de charger l'appel." action="Réessayer" :closable="false" @act="openCall(dlg.id)" /></div>
             <!-- Deux colonnes, comme la fiche d'Appels (même largeur de fenêtre) : Cas et Déroulé côte à côte, Appelant dessous sur toute
                  la largeur. Titres et liens de section connus par la rangée cliquée : présents dès l'ouverture ; en chargement, des
                  lignes de faits à la forme du contenu -->

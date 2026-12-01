@@ -17,6 +17,7 @@ import WeekStepper from '@/components/kit/WeekStepper.vue'
 import ColumnsMenu from '@/components/centres/ColumnsMenu.vue'
 import SkeletonTable from '@/components/centres/SkeletonTable.vue'
 import { useFilters } from '@/composables/useFilters'
+import { useUrlParam } from '@/composables/useUrlParam'
 import {
     AD, AG, B1, B2, B3, TM, WD, ZERO, addDays, addSums, averageAgent, cellOf, groupsOf, isoWeek, longDate, metrics,
     mondayOf, mondayOfDate, monthName, nf, parse, periodOf, prevMonth, monthEnd, spanLabel,
@@ -521,11 +522,11 @@ function urlWith(o) {
 // Une seule base de comparaison dans la fenêtre : la période comparée de la page (vue Jour : J-7 pour la journée et chaque
 // heure) ; la comparaison à l'agent moyen reste dans le tableau Agents, d'où l'on vient (D5, tour 3). Titre et sous-titre tirés
 // de la période de la page : mêmes mots en chargement, en erreur et une fois chargée (N1, tour 3).
-const AW = reactive({ open: false, agent: '', ck: '', remote: false, data: null, error: '' })
+const AW = reactive({ open: false, agent: '', ck: '', remote: false, data: null, error: '', missing: false })
 let aseq = 0
 async function openAgent(r) {
     const q = Q.value
-    Object.assign(AW, { open: true, agent: r.agent, ck: r.ck, remote: r.remote, data: null, error: '' })
+    Object.assign(AW, { open: true, agent: r.agent, ck: r.ck, remote: r.remote, data: null, error: '', missing: false })
     const n = ++aseq
     try {
         const j = await getJson('/data/callcenters/agent', { agent: r.agent, from: q.from, to: q.to, prev_from: q.pfrom, prev_to: q.pto, grain: isDay.value ? 'hour' : 'day', ...q0() })
@@ -535,6 +536,18 @@ async function openAgent(r) {
     }
 }
 const retryAgent = () => openAgent({ agent: AW.agent, ck: AW.ck, remote: AW.remote })
+// L'agent ouvert est dans l'adresse (?agent=) : un lien copié ou un rechargement rouvre sa fenêtre sur la même période, dès
+// la première lecture des chiffres ; agent absent du tableau : la fenêtre le dit
+const urlAgent = useUrlParam('agent', () => (AW.open ? AW.agent : null))
+if (urlAgent) {
+    const stop = watch(agentRows, (rows) => {
+        if (!rows) return
+        stop()
+        const r = rows.find((x) => x.agent === urlAgent)
+        if (r) openAgent(r)
+        else Object.assign(AW, { open: true, agent: urlAgent, ck: '', remote: false, data: null, error: '', missing: true })
+    })
+}
 // Largeurs fixes : le squelette du chargement a les mêmes colonnes, la fenêtre ne change pas de forme à l'arrivée (N8, tour 3)
 const ADW = { calls: 80, payout: 88, caPerHour: 116, avgAgent: 112, avgTalk: 112, avgPause: 104, avgTransfer: 92, agentShare: 112, talkMin: 120, score: 80, degraded: 92 }
 const ALW = '132px'
@@ -863,8 +876,9 @@ if (import.meta.env.DEV) {
         </div>
 
         <!-- ═══ Fenêtre d'un agent ═══ -->
-        <DetailDialog v-model:open="AW.open" :title="agentWin.title" :sub="agentWin.sub" fit wide>
-            <Notice v-if="AW.error" class="dlg-msg" tone="error" :closable="false" action="Réessayer" :title="`Erreur : ${AW.error}`" @act="retryAgent">Impossible de charger les chiffres de {{ AW.agent }}.</Notice>
+        <DetailDialog v-model:open="AW.open" :title="agentWin.title" :sub="agentWin.sub" fit wide link>
+            <Notice v-if="AW.missing" class="dlg-msg" :closable="false">Aucun chiffre de {{ AW.agent }} sur cette période.</Notice>
+            <Notice v-else-if="AW.error" class="dlg-msg" tone="error" :closable="false" action="Réessayer" :title="`Erreur : ${AW.error}`" @act="retryAgent">Impossible de charger les chiffres de {{ AW.agent }}.</Notice>
             <SkeletonTable v-else-if="!agentWin.t" :t="agentSk" />
             <ModelTable v-else :t="agentWin.t" />
             <template #foot>

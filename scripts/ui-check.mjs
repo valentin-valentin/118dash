@@ -148,7 +148,8 @@ try {
         const st = await page.evaluate(styleAudit)
         const styles = st.problems
         await page.evaluate(() => { localStorage.setItem('theme', 'dark') })
-        await page.reload(); await page.waitForLoadState('networkidle').catch(() => {}); await page.waitForTimeout(800)
+        // Le sombre se contrôle sur l'adresse de départ (une fenêtre ou un état peut avoir changé l'URL : ?appel=…, vue…)
+        await page.goto(BASE + path); await page.waitForLoadState('networkidle').catch(() => {}); await page.waitForTimeout(800)
         const tablesDark = (await page.evaluate(tableAudit)).filter((m) => !tablesLight.includes(m)).map((m) => `sombre : ${m}`)
         await page.evaluate(() => { localStorage.removeItem('theme') })
         // Téléphone : débordements, textes coupés, contrôles écrasés, tableaux

@@ -9,6 +9,7 @@ import ScrollBox from '@/components/kit/ScrollBox.vue'
 import Notice from '@/components/kit/Notice.vue'
 import SearchField from '@/components/kit/SearchField.vue'
 import { isNil } from '@/components/kit/table'
+import { useUrlParam, writeParam } from '@/composables/useUrlParam'
 // Zéro ou « — » : case grise (--tx-4), comme partout
 const z = (v) => isNil(v) && 'zero'
 import { hoursHeadline, openingHoursProblem } from '@/lib/openingHours'
@@ -583,15 +584,23 @@ const AGENT_COLS = [
     { k: 'audioQuality', label: 'Qualité', f: (v) => (v ? nf(v, 1) : '—'), tip: 'Score audio moyen (sur 4,4) de ses appels' },
     { k: 'netSipMs', label: 'Réseau', f: (v) => (v == null ? '—' : `${nf(v)} ms`), tip: 'Temps de réponse du serveur à son téléphone' },
 ]
+// Secours (comme l'ancien Serveur SIP) : chiffres du jour indisponibles (/data/live en échec) → les agents en ligne lus sur
+// la téléphonie, ou à défaut sur notre serveur (/data/sip/status) : leur état et leur plateforme, sans chiffres
+const agentsFallback = computed(() => !sup.value?.agents && !!liveStale.value && onlineAgents.value.length > 0)
+const fallbackList = () => onlineAgents.value.map((a) => ({
+    id: a.username, online: true, inCall: !!a.in_call, breakType: a.on_break ? a.break_type ?? 'pause' : null,
+    presenceState: a.in_call ? 'in_call' : a.on_break ? 'break' : 'available', sipRegistered: isRegistered(a), platform: a.current_platform ?? null,
+    fallback: true,
+}))
 const agents = computed(() => {
-    const list = sup.value?.agents ?? []
+    const list = sup.value?.agents ?? (agentsFallback.value ? fallbackList() : [])
     return list.map((a) => {
         const t = telByName.value[a.id]
         return {
             ...a,
             state: agentState(a),
-            breakSec: (a.pauseSec ?? 0) + (a.lunchSec ?? 0) + (a.managerSec ?? 0),
-            alerts: (a.alertsBehaviour ?? 0) + (a.alertsTechnical ?? 0),
+            breakSec: a.fallback ? null : (a.pauseSec ?? 0) + (a.lunchSec ?? 0) + (a.managerSec ?? 0),
+            alerts: a.fallback ? null : (a.alertsBehaviour ?? 0) + (a.alertsTechnical ?? 0),
             centerName: centerName(a.center),
             platformLabel: a.platform ? PLATFORMS[a.platform] : 'Aucune',
             forced: a.platformMode && a.platformMode !== 'auto' ? PLATFORMS[a.platformMode] : null,
@@ -646,6 +655,17 @@ async function openAgent(a) {
     if (agentDialog.agent?.id !== a.id) return
     if (res?.ok && Array.isArray(json.calls)) agentDialog.calls = json.calls
     else agentDialog.error = json.error ?? (res ? `Erreur HTTP ${res.status}` : 'Serveur injoignable')
+}
+// L'agent ouvert est dans l'adresse (?agent=) : un lien copié ou un rechargement rouvre sa journée, dès la première lecture
+// des agents (agent inconnu aujourd'hui : la fenêtre s'ouvre à son nom, sans période ni appel)
+const urlAgent = useUrlParam('agent', () => (agentDialog.open ? agentDialog.agent?.id : null))
+if (urlAgent) {
+    const stop = watch([() => sup.value?.agents, agentsFallback], ([list, fb]) => {
+        if (!list && !fb) return
+        stop()
+        if (fb) return writeParam('agent', null)
+        openAgent(agents.value.find((a) => a.id === urlAgent) ?? { id: urlAgent })
+    })
 }
 const dialogAgent = computed(() => {
     const id = agentDialog.agent?.id
@@ -1150,7 +1170,7 @@ if (import.meta.env.DEV) {
                 <section class="ui-block">
                     <div class="ui-sec sec-wrap">
                         <h2 class="ui-h2">Agents</h2>
-                        <span class="ui-sec-sub nw">clic : sa journée et ses appels</span>
+                        <span class="ui-sec-sub nw">{{ agentsFallback ? `chiffres du jour indisponibles : état lu sur ${telAgents ? 'la téléphonie' : 'notre serveur'}` : 'clic : sa journée et ses appels' }}</span>
                         <div class="ui-sec-tools">
                             <div class="ui-seg" role="group" aria-label="État des agents">
                                 <button v-for="x in AGENT_FILTERS" :key="x.key" type="button" :class="agentFilter === x.key && 'on'" @click="agentFilter = x.key">{{ x.label }}<span class="n">{{ agentCounts[x.key] }}</span></button>
@@ -1168,18 +1188,18 @@ if (import.meta.env.DEV) {
                                     <th v-for="c in AGENT_COLS" :key="c.k" class="sortable" :class="[c.gs && 'gs', agentSort.key === c.k && 'sorted']" :title="c.tip" @click="sortBy(c.k)">{{ c.label }}<ChevronDown v-if="agentSort.key === c.k" :size="12" :stroke-width="2.4" class="sort-i" :class="sortUp(c.k) && 'up'" /></th>
                                 </tr>
                             </thead>
-                            <tbody v-if="!sup && !liveStale"><tr v-for="n in 8" :key="n"><td :colspan="AGENT_COLS.length + 3"><div class="ui-sk" /></td></tr></tbody>
-                            <tbody v-else-if="!agentRows.length"><tr><td :colspan="AGENT_COLS.length + 3" class="l empty">{{ !sup ? 'Chiffres des agents indisponibles.' : 'Aucun agent.' }}</td></tr></tbody>
+                            <tbody v-if="!sup && !liveStale && !agentsFallback"><tr v-for="n in 8" :key="n"><td :colspan="AGENT_COLS.length + 3"><div class="ui-sk" /></td></tr></tbody>
+                            <tbody v-else-if="!agentRows.length"><tr><td :colspan="AGENT_COLS.length + 3" class="l empty">{{ !sup && !agentsFallback ? 'Chiffres des agents indisponibles.' : 'Aucun agent.' }}</td></tr></tbody>
                             <tbody v-else>
                                 <!-- « Total » pour une somme (conventions) ; le nombre d'agents est dans la bascule et l'infobulle -->
-                                <tr class="r-total" :title="`Somme des ${plural(agentRows.length, 'agent')} de la liste (hors ligne exclus en dehors de « Hors ligne »)`">
+                                <tr v-if="!agentsFallback" class="r-total" :title="`Somme des ${plural(agentRows.length, 'agent')} de la liste (hors ligne exclus en dehors de « Hors ligne »)`">
                                     <td class="l"><span class="lbl">Total</span></td>
                                     <td class="l" />
                                     <td class="l" />
                                     <!-- Réseau : pas de moyenne de temps de réponse sur la liste, « — » (NIL) comme toute case sans valeur (D16) -->
                                     <td v-for="c in AGENT_COLS" :key="c.k" :class="[c.gs && 'gs', c.strong && 'strong', z(c.f(agentTotals[c.k]))]"><span class="v">{{ c.f(agentTotals[c.k]) }}</span></td>
                                 </tr>
-                                <tr v-for="a in agentRows" :key="a.id" class="r-link" @click="openAgent(a)">
+                                <tr v-for="a in agentRows" :key="a.id" :class="agentsFallback ? 'r-plain' : 'r-link'" @click="!agentsFallback && openAgent(a)">
                                     <td class="l" :title="[otherName(a.id, a.name), a.centerName].filter(Boolean).join(' · ')"><span class="lbl">{{ a.id }}</span></td>
                                     <td class="l"><span class="st" :class="`t-${a.state.tone}`">{{ a.state.label }}</span><span v-if="a.state.since != null" class="since">{{ a.state.key === 'break' ? span(a.state.since) : clock(a.state.since) }}</span><span v-if="a.breakRequested" class="tag-s">pause demandée</span></td>
                                     <td class="l">
@@ -1369,7 +1389,7 @@ if (import.meta.env.DEV) {
         </div>
 
         <!-- ═══ Journée d'un agent ═══ -->
-        <DetailDialog v-model:open="agentDialog.open" :title="dialogAgent ? [dialogAgent.id, otherName(dialogAgent.id, dialogAgent.name)].filter(Boolean).join(' · ') : ''" :sub="dialogAgent ? `${dialogAgent.centerName ?? ''} · ${dialogAgent.state?.label ?? ''} · journée d'aujourd'hui` : ''">
+        <DetailDialog v-model:open="agentDialog.open" :title="dialogAgent ? [dialogAgent.id, otherName(dialogAgent.id, dialogAgent.name)].filter(Boolean).join(' · ') : ''" :sub="dialogAgent ? [dialogAgent.centerName, dialogAgent.state?.label, 'journée d\'aujourd\'hui'].filter(Boolean).join(' · ') : ''" link>
             <div v-if="dialogAgent" class="dlg">
                 <!-- Chaque morceau nul en gris (.nil), une ligne toute nulle en un mot -->
                 <dl class="ui-facts" style="--facts-lw: 150px">
@@ -1422,7 +1442,7 @@ if (import.meta.env.DEV) {
                     <thead><tr><th class="l">Heure</th><th class="l">Numéro appelé</th><th class="l">Source</th><th class="l">Issue</th><th class="l">Marque</th><th class="gs">Avec l'agent</th><th>Total</th><th>Qualité</th><th class="gs">CA</th></tr></thead>
                     <tbody>
                         <tr v-if="!agentDialog.calls.length"><td colspan="9" class="l empty">Aucun appel.</td></tr>
-                        <tr v-for="c in [...agentDialog.calls].reverse()" :key="c.id" class="r-link" @click="router.visit(`/calls?call_id=${c.id}`)">
+                        <tr v-for="c in [...agentDialog.calls].reverse()" :key="c.id" class="r-link" @click="router.visit(`/calls?appel=${c.id}`)">
                             <td class="l ui-muted">{{ c.time?.slice(0, 5) }}</td>
                             <td class="l" :class="!c.number && 'zero'">{{ phone(c.number) }}</td>
                             <td class="l ui-muted" :class="!c.source && 'zero'">{{ c.source || '—' }}</td>

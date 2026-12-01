@@ -95,7 +95,7 @@ const msgTip = (l) => (l.ok ? null : [l.cause, l.message !== l.cause ? l.message
 </script>
 
 <template>
-    <DetailDialog v-model:open="open" :title="title" :sub="sub" fit>
+    <DetailDialog v-model:open="open" :title="title" :sub="sub" fit link>
         <template v-if="d && !s.error && !s.missing" #actions>
             <template v-if="!d.deleted_at">
                 <button v-if="act.softphone.value" type="button" class="ui-btn" @click="act.call(d.number)">Appeler</button>

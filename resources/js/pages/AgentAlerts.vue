@@ -869,7 +869,7 @@ if (import.meta.env.DEV) {
                             <template #c-agent="{ r: a }"><div class="v" :title="agentLine(a) || undefined"><span class="lbl">{{ a.agent }}</span><span v-if="agentLine(a)" class="ag-n">{{ agentLine(a) }}</span></div></template>
                             <template #c-kind="{ r: a }"><div class="v" :title="narrow ? KIND[a.kind]?.label : undefined">{{ KIND[a.kind] ? kindName(KIND[a.kind]) : a.kind }}</div></template>
                             <template #c-det="{ r: a }"><div class="v">{{ detailOf(a) || '—' }}</div></template>
-                            <template #c-call="{ r: a }"><div class="v"><a v-if="a.callId" class="ui-more" :href="`/calls/${a.callId}`" @click.stop>Voir l'appel<ChevronRight :size="14" :stroke-width="2" /></a><template v-else>—</template></div></template>
+                            <template #c-call="{ r: a }"><div class="v"><a v-if="a.callId" class="ui-more" :href="`/calls/${a.callId}`" target="_blank" rel="noopener" @click.stop>Voir l'appel<ChevronRight :size="14" :stroke-width="2" /></a><template v-else>—</template></div></template>
                         </ListTable>
                     </div>
                 </section>
@@ -878,7 +878,7 @@ if (import.meta.env.DEV) {
 
         <!-- ═══ Fenêtre d'un agent ═══ -->
         <!-- Largeur du contenu (fit, comme Service) ; Semaine et 4 semaines : option wide du kit (C8) pour les 14 colonnes du jour par jour, sauf en erreur -->
-        <DetailDialog v-model:open="agentOpen" fit :wide="multiDay && !A.error" :title="agentTitle" :sub="agentSubT">
+        <DetailDialog v-model:open="agentOpen" fit link :wide="multiDay && !A.error" :title="agentTitle" :sub="agentSubT">
             <!-- Erreur et chargement : la largeur de la fenêtre chargée, bandeau sur toute la largeur (revues D1, D5, finition 3) -->
             <div v-if="A.error" class="ui-dlg-flat agent-dlg dlg-err" :class="multiDay && 'multi'"><Notice tone="error" text="Impossible de charger les alertes de l'agent." action="Réessayer" :busy="A.loading" :closable="false" @act="loadAgent" /></div>
             <!-- Chargement : les mêmes blocs que la fenêtre chargée (faits, liens, jour par jour ou déroulé avec ses en-têtes) -->
@@ -943,7 +943,7 @@ if (import.meta.env.DEV) {
                                     <td class="l ev">{{ feedLabel(x) }}</td>
                                     <!-- Pas de détail : « — » gris, rangées d'information comprises (« Début de journée » ; revue D3, finition 3) -->
                                     <td class="l det" :class="!feedDetail(x) && !(narrow && x.family !== 'info') && 'zero'"><span v-if="narrow && x.family !== 'info'" class="fam-m">{{ FAMILY[x.family] }}{{ feedDetail(x) ? ' · ' : '' }}</span>{{ feedDetail(x) || (narrow && x.family !== 'info' ? '' : '—') }}</td>
-                                    <td v-if="feedHasCall" :class="!x.callId && 'zero'"><a v-if="x.callId" class="ui-more" :href="`/calls/${x.callId}`">Voir l'appel<ChevronRight :size="14" :stroke-width="2" /></a><template v-else>—</template></td>
+                                    <td v-if="feedHasCall" :class="!x.callId && 'zero'"><a v-if="x.callId" class="ui-more" :href="`/calls/${x.callId}`" target="_blank" rel="noopener">Voir l'appel<ChevronRight :size="14" :stroke-width="2" /></a><template v-else>—</template></td>
                                 </tr>
                             </tbody>
                         </table>

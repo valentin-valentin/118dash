@@ -3,7 +3,7 @@ import { Link, router, usePage } from '@inertiajs/vue3';
 import {
     Activity, ArrowRightLeft, AudioLines, Ban, CalendarRange, Check, Menu, Briefcase, FileText, FlaskConical, Hash, Headphones, House, LogOut, Monitor,
     Moon, Phone, PhoneCall, PhoneOff, Radio, Sun, Tag, TriangleAlert, Truck, Wallet,
-    Building2, Server, Sparkles,
+    Building2, Gauge, Server, Sparkles,
 } from 'lucide-vue-next';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useMediaQuery } from '@vueuse/core';
@@ -13,6 +13,7 @@ import { MENU_WORDS, palette, VIEWS } from '@/lib/search';
 import { useBrandRequests } from '@/composables/useBrandRequests';
 import { useReportedCalls } from '@/composables/useReportedCalls';
 import { hangup, isInCall, softphone } from '@/composables/useSoftphone';
+import { formatPhone } from '@/lib/calls';
 import { applyTheme, isDark, setTheme, themePref } from '@/composables/useTheme';
 import { logout } from '@/routes';
 import type { BreadcrumbItem } from '@/types';
@@ -76,6 +77,7 @@ const NAV: { label?: string; items: NavItem[] }[] = [
         { label: 'Service', href: '/service', icon: CalendarRange },
         { label: 'Qualité', href: '/quality', icon: AudioLines },
         { label: 'Centres', href: '/callcenters', icon: Building2 },
+        { label: 'Performance CC', href: '/callcenter-performance', icon: Gauge },
     ] },
     { label: 'Appels', items: [
         { label: 'Appels', href: '/calls', icon: Phone },
@@ -128,6 +130,14 @@ const callTime = computed(() => {
     const s = Math.max(0, Math.floor((now.value - softphone.answeredAt) / 1000));
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 });
+// Appel en cours dans le bouton : le numéro, puis l'étape (« Ça sonne… ») ou la durée une fois en communication
+const STEPS: Record<string, string> = { connecting: 'Connexion…', calling: 'Numérotation…', early: 'Message ou sonnerie', ringing: 'Ça sonne…', established: 'En ligne' };
+const callNumber = computed(() => {
+    const n = softphone.number;
+    if (!n) return '';
+    return n.startsWith('+') ? formatPhone(n) : /^0\d{9}$/.test(n) ? n.replace(/(\d{2})(?=\d)/g, '$1 ') : n;
+});
+const callStep = computed(() => (softphone.status === 'established' && callTime.value ? callTime.value : STEPS[softphone.status] ?? 'En appel'));
 
 const onLogout = () => router.flushAll();
 
@@ -171,7 +181,7 @@ onUnmounted(() => document.removeEventListener('mousedown', closeTheme));
                 <div class="top-r">
                     <button v-if="softphoneEnabled" type="button" class="tb" :class="inCall && 'live'" @click="softphone.open = !softphone.open">
                         <Phone :size="15" :stroke-width="2" />
-                        <template v-if="inCall"><span class="tb-l">En appel</span><span v-if="callTime" class="tnum">{{ callTime }}</span></template>
+                        <template v-if="inCall"><span v-if="callNumber" class="tb-l tnum">{{ callNumber }}</span><span class="tnum">{{ callStep }}</span></template>
                         <span v-else class="tb-l">Softphone</span>
                         <i class="dot" :class="inCall ? 'red' : softphone.connected ? 'on' : 'off'" :title="softphone.connected ? 'Connecté à notre serveur' : 'Non connecté'" />
                     </button>

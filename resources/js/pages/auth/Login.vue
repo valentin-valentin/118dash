@@ -1,101 +1,92 @@
 <script setup lang="ts">
-import { Form, Head } from '@inertiajs/vue3';
-import InputError from '@/components/InputError.vue';
-import TextLink from '@/components/TextLink.vue';
-import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Spinner } from '@/components/ui/spinner';
-import AuthBase from '@/layouts/AuthLayout.vue';
+import { Form, Head, router } from '@inertiajs/vue3';
+import { onMounted, onUnmounted, ref } from 'vue';
+import { fr } from '@/layouts/auth/messages';
+import AuthLayout from '@/layouts/AuthLayout.vue';
 import { store } from '@/routes/login';
-import { request } from '@/routes/password';
 
 defineProps<{
     status?: string;
-    canResetPassword: boolean;
+    canResetPassword?: boolean;
+    canRegister?: boolean;
 }>();
+
+// Trop d'essais (5 par minute pour une adresse) : Laravel répond 429 hors Inertia, qui ouvrirait sa fenêtre d'erreur ; on
+// l'écrit sous l'adresse, comme les autres erreurs, avec le délai donné par le serveur
+const throttled = ref('');
+let off: (() => void) | undefined;
+onMounted(() => {
+    off = router.on('invalid', (e) => {
+        if (e.detail.response.status !== 429) return;
+        e.preventDefault();
+        const s = Number(e.detail.response.headers?.['retry-after']);
+        throttled.value = s > 0 ? `Trop de tentatives. Réessayez dans ${s} s.` : 'Trop de tentatives. Réessayez dans une minute.';
+    });
+});
+onUnmounted(() => off?.());
 </script>
 
 <template>
-    <AuthBase
-        title="Log in to your account"
-        description="Enter your email and password below to log in"
-    >
-        <Head title="Log in" />
+    <AuthLayout title="Connexion">
+        <Head title="Connexion" />
 
-        <div
-            v-if="status"
-            class="mb-4 text-center text-sm font-medium text-green-600"
-        >
-            {{ status }}
-        </div>
+        <p v-if="status" class="ui-alert" role="status">{{ fr(status) }}</p>
 
         <Form
             v-bind="store.form()"
             :reset-on-success="['password']"
             v-slot="{ errors, processing }"
-            class="flex flex-col gap-6"
+            class="auth-form"
+            @start="throttled = ''"
         >
-            <div class="grid gap-6">
-                <div class="grid gap-2">
-                    <Label for="email">Email address</Label>
-                    <Input
-                        id="email"
-                        type="email"
-                        name="email"
-                        required
-                        autofocus
-                        :tabindex="1"
-                        autocomplete="email"
-                        placeholder="email@example.com"
-                    />
-                    <InputError :message="errors.email" />
-                </div>
-
-                <div class="grid gap-2">
-                    <div class="flex items-center justify-between">
-                        <Label for="password">Password</Label>
-                        <TextLink
-                            v-if="canResetPassword"
-                            :href="request()"
-                            class="text-sm"
-                            :tabindex="5"
-                        >
-                            Forgot password?
-                        </TextLink>
-                    </div>
-                    <Input
-                        id="password"
-                        type="password"
-                        name="password"
-                        required
-                        :tabindex="2"
-                        autocomplete="current-password"
-                        placeholder="Password"
-                    />
-                    <InputError :message="errors.password" />
-                </div>
-
-                <div class="flex items-center justify-between">
-                    <Label for="remember" class="flex items-center space-x-3">
-                        <Checkbox id="remember" name="remember" :tabindex="3" />
-                        <span>Remember me</span>
-                    </Label>
-                </div>
-
-                <Button
-                    type="submit"
-                    class="mt-4 w-full"
-                    :tabindex="4"
-                    :disabled="processing"
-                    data-test="login-button"
-                >
-                    <Spinner v-if="processing" />
-                    Log in
-                </Button>
+            <div class="auth-field">
+                <label for="email" class="auth-lab">Adresse e-mail</label>
+                <input
+                    id="email"
+                    class="ui-input"
+                    :class="(throttled || errors.email) && 'bad'"
+                    type="email"
+                    name="email"
+                    required
+                    autofocus
+                    autocomplete="username"
+                    spellcheck="false"
+                    :aria-invalid="throttled || errors.email ? true : undefined"
+                    :aria-describedby="throttled || errors.email ? 'email-err' : undefined"
+                />
+                <p v-if="throttled || errors.email" id="email-err" class="auth-err" role="alert">{{ throttled || fr(errors.email) }}</p>
             </div>
 
+            <div class="auth-field">
+                <label for="password" class="auth-lab">Mot de passe</label>
+                <input
+                    id="password"
+                    class="ui-input"
+                    :class="errors.password && 'bad'"
+                    type="password"
+                    name="password"
+                    required
+                    autocomplete="current-password"
+                    :aria-invalid="errors.password ? true : undefined"
+                    :aria-describedby="errors.password ? 'password-err' : undefined"
+                />
+                <p v-if="errors.password" id="password-err" class="auth-err" role="alert">{{ fr(errors.password) }}</p>
+            </div>
+
+            <label class="auth-check">
+                <input type="checkbox" class="ui-check" name="remember" />
+                Se souvenir de moi
+            </label>
+
+            <button
+                type="submit"
+                class="ui-btn primary auth-submit"
+                :disabled="processing"
+                :aria-busy="processing"
+                data-test="login-button"
+            >
+                {{ processing ? 'Connexion…' : 'Se connecter' }}
+            </button>
         </Form>
-    </AuthBase>
+    </AuthLayout>
 </template>

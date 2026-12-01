@@ -1,5 +1,6 @@
 import { useDebounceFn } from '@vueuse/core';
 import { reactive, watch } from 'vue';
+import { heldParams } from './useUrlParam';
 
 /**
  * Check if value is different from default
@@ -75,6 +76,14 @@ function updateUrl<T extends Record<string, unknown>>(filters: T, defaults: T) {
         }
     }
 
+    // Paramètres d'une fenêtre ouverte (useUrlParam : ?appel=, ?agent=…) : gardés
+    const current = new URLSearchParams(window.location.search);
+    for (const key of heldParams) {
+        if (!(key in defaults) && current.has(key)) params.set(key, current.get(key) as string);
+    }
+
+    // Ordre alphabétique : celui que Laravel renvoie à Inertia ; sinon, ouvrir l'adresse copiée empile une entrée d'historique
+    params.sort();
     const queryString = params.toString();
     const newUrl = queryString ? `${window.location.pathname}?${queryString}` : window.location.pathname;
 

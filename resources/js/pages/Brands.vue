@@ -7,6 +7,7 @@ import FilterPills from '@/components/kit/FilterPills.vue'
 import ListTable from '@/components/kit/ListTable.vue'
 import Notice from '@/components/kit/Notice.vue'
 import SearchField from '@/components/kit/SearchField.vue'
+import Toggle from '@/components/kit/Toggle.vue'
 import { useBrandRequests } from '@/composables/useBrandRequests'
 import { useFilters } from '@/composables/useFilters'
 import { call as callNumber, normalizeNumber } from '@/composables/useSoftphone'
@@ -16,8 +17,8 @@ import { api, errText, ms, nf, plural, typeLabel, until } from '@/lib/marques'
 
 /**
  * Marques : les fiches vers lesquelles les agents transfèrent (table brands, lue par le poste des agents).
- * Liste en lecture seule (ListTable) : Transfert et Message se règlent dans la fiche, comme tout réglage (règle « réglages dans
- * les fiches », N4 de la finition) ; un clic sur la ligne ouvre la fiche. Filtres de vérification : Transfert sans numéro,
+ * Liste (ListTable) : un clic sur la ligne ouvre la fiche. Transfert et Message avant transfert se règlent aussi dans le
+ * tableau, par interrupteur (demande du propriétaire, 2/12, qui prime sur N4) : enregistrés tout de suite. Filtres de vérification : Transfert sans numéro,
  * numéro non comparable, même nom ou même numéro qu'une autre fiche, autres noms ajoutés depuis une demande.
  * Plan : docs/refonte/marques/plan.md § 10.
  */
@@ -83,8 +84,8 @@ const COLS = computed(() => [
     { k: 'type', label: 'Type', l: true, sort: 'type', dir0: 'asc', w: mid.value ? '110px' : '120px' },
     { k: 'country', label: 'Pays', l: true, sort: 'country', dir0: 'asc', w: '58px' },
     { k: 'phonenumber', label: 'Numéro de\ntransfert', l: true, w: mid.value ? '164px' : '168px' },
-    { k: 'can_transfer', label: 'Transfert', l: true, sort: 'can_transfer', dir0: 'desc', w: mid.value ? '76px' : '76px', tip: "L'agent peut transférer l'appel à la marque" },
-    { k: 'transfer_announcement', label: 'Message', l: true, sort: 'transfer_announcement', dir0: 'desc', w: mid.value ? '76px' : '76px', tip: 'Message lu au client avant le transfert (seulement si Transfert)' },
+    { k: 'can_transfer', label: 'Transfert', l: true, sort: 'can_transfer', dir0: 'desc', w: '76px', tip: "L'agent peut transférer l'appel à la marque" },
+    { k: 'transfer_announcement', label: 'Message avant\ntransfert', l: true, sort: 'transfer_announcement', dir0: 'desc', w: '112px', tip: 'Message lu au client avant le transfert (seulement si Transfert)' },
     { k: 'transfers_30d', label: 'Transferts 30 j', w: mid.value ? '110px' : '116px', tip: 'Transferts des 30 derniers jours arrivés à la marque (sans ceux renvoyés au service interne), tests exclus. Fiches au même nom : comptés par numéro (communs si le numéro est aussi le même)' },
     { k: 'duration', label: 'Durée\nmoy. · méd.', w: mid.value ? '100px' : '104px', tip: 'Durée des transferts des 30 derniers jours arrivés à la marque (sans ceux renvoyés au service interne) : moyenne · médiane' },
     // 901 à 1 399 px : pas de colonne ID (l'identifiant est dans l'infobulle de la ligne et dans l'adresse de la fiche)
@@ -117,6 +118,30 @@ const aliasesShown = (b) => b.aliases.slice(0, 2)
 const isFromRequest = (b, a) => f.check[0] === 'from_request' && b.from_request.includes(a)
 // Transfert à oui sur une fiche sans numéro valide : impossible en pratique ; « oui » grisé, la raison en infobulle
 const deadTransfer = (b) => b.can_transfer && !b.transferable
+
+// Interrupteurs : PATCH /data/brands/{id}/flags (BrandController::flags). Mise à jour optimiste ; en cas de refus, la valeur
+// revient et le message du serveur s'affiche au-dessus du tableau. Transfert ne passe à oui qu'avec un numéro valide
+// (BrandPhone::transferable, même règle que le serveur) ; il peut toujours repasser à non. Message avant transfert est accepté
+// par le serveur quelle que soit la valeur de Transfert : il reste cliquable, piste neutre (.idle) quand Transfert est à non.
+const pending = reactive({})
+const flagErr = reactive({ text: '' })
+const transferLocked = (b) => !b.can_transfer && !b.transferable
+async function setFlag(b, k, v) {
+    if (pending[b.id]) return
+    const old = b[k]
+    b[k] = v
+    pending[b.id] = true
+    flagErr.text = ''
+    try {
+        const j = await api(`/data/brands/${b.id}/flags`, 'PATCH', { [k]: v })
+        Object.assign(b, { can_transfer: j.brand.can_transfer, transfer_announcement: j.brand.transfer_announcement, updated_at: j.brand.updated_at })
+    } catch (e) {
+        b[k] = old
+        flagErr.text = `${b.name} : ${k === 'can_transfer' ? 'Transfert' : 'Message avant transfert'} non modifié. ${errText(e.message)}`
+    } finally {
+        delete pending[b.id]
+    }
+}
 
 onMounted(() => {
     loadStats()
@@ -154,6 +179,15 @@ if (import.meta.env.DEV) {
             L.error = 'HTTP 500'
         },
         // Tri décroissant sur une autre colonne que le nom : flèche de tri vers le bas
+        // Interrupteur en cours d'enregistrement sur la première ligne (bloqué), puis refus du serveur (message au-dessus)
+        'interrupteur-en-cours': async () => {
+            await until(() => L.data)
+            pending[L.data.items[0].id] = true
+        },
+        'interrupteur-erreur': async () => {
+            await until(() => L.data)
+            flagErr.text = `${L.data.items[0].name} : Transfert non modifié. Sans numéro de transfert.`
+        },
         tri: async () => {
             await until(() => L.data)
             Object.assign(f, { sort: 'type', dir: 'desc' })
@@ -197,6 +231,7 @@ load()
                 </div>
                 <!-- Erreur : le message du kit (Notice) ; au chargement, à la place du tableau ; au rechargement, au-dessus de la liste gardée (D4) -->
                 <Notice v-if="L.error" tone="error" :text="L.data ? 'Impossible de recharger la liste ; celle affichée est la dernière reçue.' : 'Impossible de charger les marques.'" action="Réessayer" :busy="L.loading" :closable="false" :title="`Réponse du serveur : ${errText(L.error)}`" @act="load" />
+                <Notice v-if="flagErr.text" tone="error" :text="flagErr.text" @close="flagErr.text = ''" />
                 <div v-if="!L.error || L.data" class="ui-card br-card">
                     <ListTable
                         v-model:sort="sort"
@@ -234,8 +269,17 @@ load()
                                 <button v-if="callable(b.phonenumber)" type="button" class="ui-btn icon sm" :title="`Appeler ${b.name} avec le softphone`" :aria-label="`Appeler ${b.name}`" @click.stop="callNumber(b.phonenumber)"><Phone :size="13" :stroke-width="2" /></button>
                             </div>
                         </template>
-                        <template #c-can_transfer="{ r: b }"><div class="v" :class="deadTransfer(b) ? 'soft' : 'set'" :title="deadTransfer(b) ? 'Réglé à oui, mais la fiche n\'a pas de numéro de transfert valide : l\'appel ne peut pas être transféré' : ''">{{ b.can_transfer ? 'oui' : 'non' }}</div></template>
-                        <template #c-transfer_announcement="{ r: b }"><div class="v" :class="b.can_transfer && !deadTransfer(b) ? 'set' : 'mute'" :title="b.can_transfer && !deadTransfer(b) ? '' : 'Lu seulement si Transfert'">{{ b.transfer_announcement ? 'oui' : 'non' }}</div></template>
+                        <!-- Interrupteurs : le clic n'ouvre pas la fiche (@click.stop) ; bloqué pendant l'enregistrement -->
+                        <template #c-can_transfer="{ r: b }">
+                            <div class="v sw" :title="transferLocked(b) ? 'Pas de numéro de transfert valide : Transfert ne peut pas passer à oui' : deadTransfer(b) ? 'Réglé à oui, mais la fiche n\'a pas de numéro de transfert valide : l\'appel ne peut pas être transféré' : ''" @click.stop>
+                                <Toggle :model-value="b.can_transfer" :disabled="transferLocked(b) || !!pending[b.id]" :idle="deadTransfer(b)" :aria-label="`Transfert pour ${b.name}`" @update:model-value="(v) => setFlag(b, 'can_transfer', v)" />
+                            </div>
+                        </template>
+                        <template #c-transfer_announcement="{ r: b }">
+                            <div class="v sw" :title="b.can_transfer && !deadTransfer(b) ? '' : 'Lu seulement si Transfert'" @click.stop>
+                                <Toggle :model-value="b.transfer_announcement" :disabled="!!pending[b.id]" :idle="!b.can_transfer || deadTransfer(b)" :aria-label="`Message avant transfert pour ${b.name}`" @update:model-value="(v) => setFlag(b, 'transfer_announcement', v)" />
+                            </div>
+                        </template>
                         <template #c-transfers_30d="{ r: b }"><div class="v" :title="b.transfers_shared > 1 ? `Transferts communs à ${b.transfers_shared} fiches (même nom, même numéro)` : ''">{{ nf(b.transfers_30d) }}<span v-if="b.transfers_shared > 1 && b.transfers_30d" class="ui-muted"> · {{ b.transfers_shared }} fiches</span></div></template>
                         <template #c-duration="{ r: b }"><div class="v">{{ b.transfer_avg_30d != null ? `${ms(b.transfer_avg_30d)} · ${ms(b.transfer_median_30d)}` : '—' }}</div></template>
                         <template #c-id="{ r: b }"><div class="v ui-muted">{{ b.id }}</div></template>
@@ -261,10 +305,11 @@ load()
 .al-more { flex: none; }
 .ui-tag.sm { flex: none; height: 17px; padding: 0 6px; margin-left: 4px; font-size: 11px; vertical-align: 1px; }
 .nm .ui-tag.sm { margin-left: 0; align-self: center; }
-/* Colonnes de texte à droite du nom en --tx-2 ; réglages : « non » et « oui » en --tx-2, Message sans Transfert en --tx-4 */
+/* Colonnes de texte à droite du nom en --tx-2 */
 .br-card :deep(td.l:not(:first-child):not(.zero) .v:not(.nil)) { color: var(--tx-2); }
-.br-card :deep(td.l:not(:first-child):not(.zero) .v.soft) { color: var(--tx-3); }
-.br-card :deep(td.l:not(:first-child):not(.zero) .v.mute) { color: var(--tx-4); }
+/* Interrupteur (zone de clic de 30 px) dans une rangée de 19 px : marges négatives, case non coupée, comme le bouton Appeler */
+.br-card :deep(.lt td .v.sw) { overflow: visible; display: flex; align-items: center; height: 19px; }
+.sw :deep(.kit-tg) { margin: -6px 0 -5px; }
 /* Numéro puis bouton d'icône de 26 px dans une rangée de 19 px (marges négatives, comme Numéros). La case n'est pas coupée
    (la coupe des colonnes fixes de ListTable rognait le bouton en haut et en bas, D1 / N1 de la finition 3) : seul le numéro
    se coupe « … » s'il manque de place */

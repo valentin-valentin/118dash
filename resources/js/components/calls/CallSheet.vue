@@ -191,7 +191,8 @@ const links = computed(() => {
     return {
         blacklist: `/blacklists?q=${enc(x.caller)}`,
         enroll: `/blacklists?inscrire=${enc(x.caller)}`,
-        number: `/phonenumbers?numero=${enc(x.called)}`,
+        // La fiche du numéro s'ouvre par son identifiant ; un numéro inconnu de 118dash : cherché dans le parc
+        number: x.phonenumber?.id ? `/phonenumbers?numero=${x.phonenumber.id}` : `/phonenumbers?q=${enc(x.called)}`,
         agentDay: `/calls?agent_name=${enc(x.agent_name)}&period=day&date=${d}`,
         agentQuality: `/quality?agent_name=${enc(x.agent_name)}&month=${d.slice(0, 7)}`,
         brandDay: `/calls?brand_name=${enc(x.brand_name)}&period=day&date=${d}`,

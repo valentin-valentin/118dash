@@ -9,7 +9,8 @@ return [
     'redesigned' => [
         'Dashboard', 'Quality', 'Live', 'Service', 'BrandRequests', 'Brands',
         'Calls', 'CallDetails', 'CallReview', 'AgentAlerts', 'Blacklist', 'Phonenumbers', 'Sources', 'SourceDetail', 'SourceForm', 'Suppliers',
-        'SuperviseurSettings', 'SipServer', 'Testers', 'Assistant', 'Centres', 'CentresReport',
+        'SuperviseurSettings', 'SipServer', 'Testers', 'Assistant', 'Centres', 'CentresReport', 'CallcenterPerformance',
         'TransferCheck', 'BrandSheet', 'SoftphoneHistory',
+        'auth/Login', 'auth/ConfirmPassword',
     ],
 ];

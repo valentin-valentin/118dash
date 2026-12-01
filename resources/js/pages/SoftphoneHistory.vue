@@ -12,6 +12,7 @@ import Notice from '@/components/kit/Notice.vue'
 import SearchField from '@/components/kit/SearchField.vue'
 import { close as closePlayer, isOn, play } from '@/composables/useAudioPlayer'
 import { useFilters } from '@/composables/useFilters'
+import { useUrlParam, writeParam } from '@/composables/useUrlParam'
 import { formatDuration } from '@/lib/calls'
 import { hourMinute, phone, plural } from '@/lib/format'
 
@@ -181,6 +182,19 @@ function openCall(c) {
     fetchLog(c, dlg.kind)
 }
 watch(() => dlg.kind, (k) => cur.value && fetchLog(cur.value, k))
+// L'appel ouvert est dans l'adresse (?appel=) : un lien copié ou un rechargement rouvre sa fenêtre dès la liste reçue ;
+// absent de la période : cherché dans la liste, qui le dit (et propose 90 jours)
+const urlCall = useUrlParam('appel', () => (dlg.open ? dlg.id : null))
+if (urlCall) {
+    const stop = watch(() => L.calls, (list) => {
+        if (!list) return
+        stop()
+        const c = list.find((x) => String(x.id) === urlCall)
+        if (c) return openCall(c)
+        writeParam('appel', null)
+        f.q = urlCall
+    })
+}
 // Arrivée d'un journal pendant que la fenêtre est ouverte : il s'affiche sans autre clic
 watch(() => cur.value?.[`${dlg.kind}_url`], (u) => u && dlg.open && fetchLog(cur.value, dlg.kind))
 
@@ -332,7 +346,7 @@ if (import.meta.env.DEV) {
             </section>
         </div>
 
-        <DetailDialog v-if="cur" v-model:open="dlg.open" :title="`Appel du ${when(cur.started_at)}`" :sub="numberOf(cur).text">
+        <DetailDialog v-if="cur" v-model:open="dlg.open" :title="`Appel du ${when(cur.started_at)}`" :sub="numberOf(cur).text" link>
             <template #actions>
                 <span v-if="!cur.recording_url && waiting(cur, 'recording')" class="soft rec-wait">Enregistrement en cours d'envoi</span>
                 <button v-if="cur.recording_url" type="button" class="ui-btn" @click="listen(cur)"><Pause v-if="isOn(`sp:${cur.id}`)" :size="14" :stroke-width="2" /><Play v-else :size="14" :stroke-width="2" />{{ isOn(`sp:${cur.id}`) ? 'Pause' : 'Écouter' }}</button>

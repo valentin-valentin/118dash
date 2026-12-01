@@ -51,11 +51,13 @@ const TOKEN = (() => {
 })()
 
 // ─── Onglet (dans l'adresse) ──────────────────────────────────────────────────
-const tab = ref(new URLSearchParams(window.location.search).get('tab') === 'traitees' ? 'handled' : 'pending')
+// « traitees » ; « handled » : ancienne adresse (favoris)
+const tab = ref(['traitees', 'handled'].includes(new URLSearchParams(window.location.search).get('tab')) ? 'handled' : 'pending')
 watch(tab, (t) => {
     const u = new URL(window.location.href)
     t === 'handled' ? u.searchParams.set('tab', 'traitees') : u.searchParams.delete('tab')
     u.searchParams.delete('key')
+    u.searchParams.delete('demande')
     window.history.replaceState(window.history.state, '', u)
 })
 
@@ -1287,7 +1289,7 @@ watch(narrow, (n) => !n && (mobileDz.value = false))
                                     <span v-else-if="D.data.heard.state === 'never'">marque jamais nommée dans l'appel</span>
                                     <span v-else>{{ stale ? 'non transcrite' : 'pas encore transcrite' }}</span>
                                     · {{ plural(D.data.calls.length, 'appel', 'appels') }}
-                                    · {{ D.data.support ? (D.data.support === D.data.calls.length ? 'Support' : '118 500 et Support') : '118 500' }}
+                                    · {{ D.data.support ? (D.data.support === D.data.calls.length ? 'Support' : `118 500 : ${nf(D.data.calls.length - D.data.support)} · Support : ${nf(D.data.support)}`) : '118 500' }}
                                     · {{ day(D.data.first_at) === day(D.data.last_at) ? day(D.data.first_at) : `${day(D.data.first_at)}\u00a0–\u00a0${day(D.data.last_at)}` }}
                                     <template v-if="D.data.names.length > 1"> · tapé aussi {{ D.data.names.slice(1).map((n) => `« ${n.name} »`).join(', ') }}</template>
                                 </p>
@@ -1457,7 +1459,7 @@ watch(narrow, (n) => !n && (mobileDz.value = false))
                                             <tbody>
                                                 <tr v-for="(s, i) in D.data.search.suggestions" :key="s.number" class="r-plain">
                                                     <td class="l">
-                                                        <div class="lbl cn"><span class="ui-kbd kn" title="n puis ce chiffre : créer la marque avec ce numéro">n</span><span class="ui-kbd" title="n puis ce chiffre : créer la marque avec ce numéro">{{ i + 1 }}</span><span class="num" :title="callable(s.number) ? '' : FOREIGN">{{ s.display }}</span><button v-if="callable(s.number)" type="button" class="ui-btn icon sm call" :title="`Appeler ${s.display} avec le softphone`" :aria-label="`Appeler ${s.display}`" @click="callNumber(s.number)"><Phone :size="13" :stroke-width="2" /></button><span v-if="s.premium" class="ui-tag">surtaxé</span></div>
+                                                        <div class="lbl cn"><span class="ui-kbd kn" title="n puis ce chiffre : créer la marque avec ce numéro">n</span><span class="ui-kbd" title="n puis ce chiffre : créer la marque avec ce numéro">{{ i + 1 }}</span><span v-if="readOnly || (D.mode === 'F' && fNorm === s.number)" class="num" :title="readOnly ? (callable(s.number) ? '' : FOREIGN) : 'Dans le champ Numéro'">{{ s.display }}</span><button v-else type="button" class="ui-lnk num" :title="`Mettre dans le champ Numéro (n puis ${i + 1})${callable(s.number) ? '' : ` · ${FOREIGN}`}`" @click="D.mode === 'F' ? setNumber(s.number) : openForm({ number: s.number })">{{ s.display }}</button><button v-if="callable(s.number)" type="button" class="ui-btn icon sm call" :title="`Appeler ${s.display} avec le softphone`" :aria-label="`Appeler ${s.display}`" @click="callNumber(s.number)"><Phone :size="13" :stroke-width="2" /></button><span v-if="s.premium" class="ui-tag">surtaxé</span></div>
                                                         <div class="sub">{{ s.service || '—' }}</div>
                                                     </td>
                                                     <td class="l" :title="s.justification || ''"><div class="v" data-ui-ok><a v-if="s.source_url" :href="s.source_url" target="_blank" rel="noopener" class="ui-lnk" :title="s.source_url">{{ s.domain || 'source' }}</a><template v-else>—</template><Info v-if="s.justification" :size="12" :stroke-width="2" class="inf" /></div><div class="d" :title="otherSite(s) ? `Site donné comme officiel par la recherche, mais son adresse ne contient pas « ${D.data.search.searched_name} »` : ''">{{ s.official_source ? (otherSite(s) ? "site d'une autre marque" : 'site officiel') : 'autre source' }}</div></td>
