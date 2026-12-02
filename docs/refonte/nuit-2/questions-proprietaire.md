@@ -48,3 +48,7 @@ Ce qui changerait la façon de travailler : rien n'est fait sans ta décision. M
 - Un même ordre partout pour le couple : « Provider · Company » (Numéros affichait l'inverse).
 - L'avertissement « notre serveur seulement » garde le conseil « Ajoutez un fournisseur qui passe par Voxnode » : tu as demandé un avertissement très clair. Le relecteur proposait de le retirer, j'ai refusé.
 - La règle « notre serveur utilisable » (3 réglages) reste. Tu l'as validée hier soir sur le conseil de voxnode118. En local, le réglage est absent, d'où « serveur désactivé » en rouge ; en prod, il est présent.
+
+## Passage transversal
+18. **Deux motifs n'ont pas de libellé court sur le poste agent** : `individual_not_found` et `package_carrier_not_found`. J'ai repris le début de leur message : « Je ne trouve pas de résultats pour cette recherche », « Je ne trouve pas ce numéro de colis ». À raccourcir si tu préfères.
+19. **Séparateur de milliers.** Selon la page, c'est une espace fine ou une espace insécable. À l'écran, on ne voit pas la différence. Pour l'unifier, il faudrait un format commun dans le kit, sur une dizaine de pages : je ne l'ai pas fait cette nuit.
