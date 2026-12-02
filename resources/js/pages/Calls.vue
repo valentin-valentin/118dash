@@ -20,6 +20,7 @@ import { useFilters } from '@/composables/useFilters'
 import { useUrlParam, writeParam } from '@/composables/useUrlParam'
 import { isOn, play, player, skip, toggle } from '@/composables/useAudioPlayer'
 import { colorOf } from '@/lib/entityColor'
+import { hm } from '@/lib/format'
 import { OUTCOMES, agentFull, carrierName, centerOf, formatDuration, formatPhone, hourMinute, isMasked, longDateTime, parisDay, shortDateTime, sheetHead } from '@/lib/calls'
 
 /**
@@ -33,6 +34,8 @@ const props = defineProps({
     today: { type: String, required: true },
     // Prénom de chaque agent (table agents) : « dedi031 Léontine », comme Alertes agents et À vérifier
     agentNames: { type: Object, default: () => ({}) },
+    // Tarif facturé à l'appelant, € la minute (config/calls.php) : écrit dans les infobulles de Facturé
+    clientRate: { type: Number, required: true },
 })
 const TODAY = props.today
 const YEAR = TODAY.slice(0, 4)
@@ -71,6 +74,7 @@ const eurT = (n) => (n != null && Math.abs(n) < 100 ? eur2(n) : eur0(n))
 const pc = (n, of) => (of ? `${nf((n / of) * 100, 1)}\u00a0%` : '—')
 const clock = formatDuration
 const plural = (n, one, many) => `${nf(n)} ${n > 1 ? many : one}`
+const RATE = `${nf(props.clientRate, 2)} € la minute`
 
 // ─── Anciennes adresses : traduites avant la lecture des filtres (favoris, autres pages) ─────────────────────────
 // period=today|yesterday|7d|30d|custom (+ from, to), date_from/date_to (Service), caller/called, blacklist_id, phone_* = yes,
@@ -377,10 +381,11 @@ const COLS = [
     { k: 'brand', label: 'Marque', g: 0, l: true, sort: 'brand_name', tip: "Marque demandée par le client, choisie par l'agent" },
     { k: 'agent', label: 'Agent', g: 0, l: true, sort: 'agent_name', tip: "Agent qui a décroché ; dessous, son centre (d'après son nom)" },
     { k: 'platform', label: 'Plateforme', g: 0, l: true, opt: true },
-    { k: 'wait', label: 'Attente', g: 1, sort: 'wait', tip: "Avant le décroché, accueil et attente imposée compris ; tout l'appel s'il n'est pas décroché. Total : moyenne des décrochés (des non décrochés si la sélection n'a qu'eux)" },
+    { k: 'wait', label: 'Attente', g: 1, sort: 'wait', opt: true, tip: "Avant le décroché, accueil et attente imposée compris ; tout l'appel s'il n'est pas décroché. Total : moyenne des décrochés (des non décrochés si la sélection n'a qu'eux)" },
     { k: 'agentd', label: "Avec l'agent", g: 1, sort: 'duration_agent', tip: "Temps avec l'agent, mises en attente comprises ; ▶ : écouter (l'enregistrement ne contient pas les mises en attente). Total : moyenne des décrochés" },
-    { k: 'transfer', label: 'Transfert', g: 1, sort: 'duration_transfer', tip: "Temps après le transfert. Notre serveur : depuis le décroché de la marque, ou depuis la demande pour le Backup ; Voxnode : environ 75 s d'attente de mise en relation comprises. Total : moyenne des transférés" },
-    { k: 'total', label: 'Durée totale', g: 1, sort: 'total_duration', opt: true, tip: "Durée de tout l'appel. Total : moyenne des appels" },
+    { k: 'transfer', label: 'Transfert', g: 1, sort: 'duration_transfer', opt: true, tip: "Temps après le transfert. Notre serveur : depuis le décroché de la marque, ou depuis la demande pour le Backup ; Voxnode : environ 75 s d'attente de mise en relation comprises. Total : moyenne des transférés" },
+    { k: 'total', label: 'Durée totale', g: 1, sort: 'total_duration', tip: "Durée de tout l'appel, de l'arrivée au raccroché ; « — » : appel en cours, ou durée totale non reçue. Total : somme des durées, et dessous leur moyenne" },
+    { k: 'billed', label: 'Facturé', g: 2, sort: 'billed', tip: `Montant facturé à l'appelant : ${RATE}, à la seconde, sur la durée totale de l'appel ; « — » : appel en cours, ou durée totale non reçue (hors du total). Total : somme facturée` },
     { k: 'ca', label: 'CA', g: 2, sort: 'payout', opt: true, tip: 'Ce que rapporte l’appel (un appel non décroché rapporte aussi)' },
     { k: 'reverse', label: 'Reverse', g: 2, sort: 'payout_source', opt: true, tip: 'Part reversée à la source ; « — » : aucun reverse enregistré (pas encore calculé, ou source sans reverse)' },
     { k: 'benefit', label: 'Bénéfice', g: 2, sort: 'benefit', tip: 'CA moins le reverse (un reverse pas encore enregistré compte pour 0, comme au Dashboard)' },
@@ -392,7 +397,9 @@ const OPT = COLS.filter((c) => c.opt)
 const OPT_GROUPS = [
     { label: "L'appel", ks: ['id', 'platform'] },
     { label: 'Numéros', ks: ['carrier', 'provider', 'company'] },
-    { label: 'Durées', ks: ['total'] },
+    // Attente et Transfert : facultatives depuis l'ajout de Durée totale et Facturé (02/12), faute de place à 1 440 px ; Durée
+    // totale = attente + avec l'agent + transfert, et le Résultat dit si l'appel a été transféré
+    { label: 'Durées', ks: ['wait', 'transfer'] },
     { label: 'Argent', ks: ['ca', 'reverse'] },
     { label: 'Enregistrements et qualité', ks: ['quality'] },
 ].map((g) => ({ ...g, cols: g.ks.map((k) => OPT.find((c) => c.k === k)) }))
@@ -422,7 +429,8 @@ const shown = computed(() => {
     return on.map((c, i) => ({ ...c, gs: i > 0 && c.g !== on[i - 1].g, label: c.k === 'time' && multiDay.value ? 'Date' : c.label }))
 })
 // Colonnes facultatives qui élargissent le tableau au-delà de la largeur prévue (1 280 px)
-const extraWide = computed(() => f.cols.some((k) => k !== 'quality' && !(lostOnly.value && (k === 'ca' || k === 'reverse'))))
+// (seulement les facultatives : une ancienne adresse avec cols=total, colonne affichée d'office depuis le 02/12, n'élargit rien)
+const extraWide = computed(() => f.cols.some((k) => OPT.some((c) => c.k === k) && k !== 'quality' && !(lostOnly.value && (k === 'ca' || k === 'reverse'))))
 
 // Largeurs fixes (table-layout: fixed) : les colonnes ne bougent ni à l'arrivée des données, ni d'une page, d'un filtre ou
 // d'une période à l'autre. Largeur du texte le plus long de chaque colonne, plus les retraits de la case, lus sur l'en-tête
@@ -431,9 +439,10 @@ const extraWide = computed(() => f.cols.some((k) => k !== 'quality' && !(lostOnl
 // « moy. décrochés » de la ligne Total prend aussi la case d'Agent, toujours vide (totalCols) ; non décrochés seuls (ni
 // Agent ni Marque) : la largeur de « moy. non décrochés ». Avec l'agent et Transfert : en-tête et « ▶ 29:58 » (bouton de 26 px, 6 px, 5 ch : 75 px, mesuré).
 // Bénéfice : « CA 1 328 649 € », sous-ligne du Total (les appels sans reverse sont dans son infobulle depuis la finition :
-// « 99 999 sans reverse » n'y est plus écrit), et « −1 234,56 € » en gras. Marque n'a pas de largeur : elle prend le reste (revues.md,
+// « 99 999 sans reverse » n'y est plus écrit), et « −1 234,56 € » en gras. Durée totale : en-tête, somme d'un mois
+// (« 11 960 h 05 », octobre 2026) et « moy. 12:19 » dessous. Facturé : « 574 085 € » (octobre 2026) et « 23,97 € ». Marque n'a pas de largeur : elle prend le reste (revues.md,
 // tour 3 de la page réelle ; mesures t4/widths.mjs).
-const TEXT_W = { time: [52, 96, 80], caller: 108, called: 104, outcome: 140, agent: 136, wait: [46, 117], agentd: 76, transfer: 76, benefit: 96, quality: 104, ca: 64, reverse: 68 }
+const TEXT_W = { time: [52, 96, 80], caller: 108, called: 104, outcome: 140, agent: 136, wait: [46, 117], agentd: 76, transfer: 76, benefit: 96, quality: 104, ca: 64, reverse: 68, total: 84, billed: 72 }
 const BRAND_MIN = 64
 const cardW = ref(0)
 const pads = ref({})
@@ -549,6 +558,8 @@ function rowOf(c) {
             agentd: { v: agent ? clock(agent) : '—', rec: agent && c.record_agent ? 'agent' : null, tip: agent && !c.record_agent ? "Pas d'enregistrement" : '' },
             transfer: { v: transfer ? clock(transfer) : '—', rec: transfer && c.record_transfer ? 'transfer' : null, tip: transfer && !c.record_transfer ? "Pas d'enregistrement" : '' },
             total: { v: pending || noTotal ? '—' : clock(total), tip: noTotal ? NO_TOTAL_TIP : '' },
+            // Calculé par le serveur (CallController::billedOf) ; sans durée totale (en cours, non reçue) : « — »
+            billed: { v: c.billed == null ? '—' : eur2(c.billed), tip: noTotal ? NO_TOTAL_TIP : '' },
             // En cours, ou décroché sans durée totale reçue et sans CA : l'argent n'est pas compté (comme les durées)
             ca: { v: pending || noMoney ? '—' : eur2(c.payout), tip: noMoney ? NO_MONEY_TIP : '' },
             reverse: { v: pending || noMoney || c.payout_source == null ? '—' : eur2(c.payout_source), tip: noMoney ? NO_MONEY_TIP : !pending && c.payout_source == null ? 'Aucun reverse enregistré (pas encore calculé, ou source sans reverse)' : '' },
@@ -665,7 +676,9 @@ const totals = computed(() => {
         transfer: s.transferred
             ? { v: clock(s.avg_transfer), d: 'moy.', tip: `Moyenne des ${nf(s.transferred)} transférés, ${pc(s.transferred, s.answered)} des ${nf(s.answered)} décrochés : ${nf(s.backup)} au Backup, ${nf(s.transferred - s.backup)} à la marque` }
             : { v: '—', d: '' },
-        total: s.calls > (s.pending || 0) ? { v: clock(s.avg_total), d: 'moy.', tip: `${s.pending ? 'Moyenne des appels finis' : 'Moyenne des appels'}${noTot}` } : { v: '—', d: '' },
+        // Somme des durées (« 216 h 40 », format des durées cumulées du kit), la moyenne dessous
+        total: s.calls > (s.pending || 0) ? { v: hm(s.sum_total), d: `moy. ${clock(s.avg_total)}`, tip: `Somme des durées totales ; dessous, ${s.pending ? 'moyenne des appels finis' : 'moyenne des appels'}${noTot}` } : { v: '—', d: '' },
+        billed: { v: eurT(s.billed), tip: `${hm(s.sum_total)} facturées à ${RATE}, à la seconde${Math.abs(s.billed) >= 100 ? ", montant arrondi à l'euro" : ''}${s.no_total || s.pending ? ` ; ${[s.no_total ? plural(s.no_total, 'décroché', 'décrochés') + ' sans durée totale reçue' : '', s.pending ? plural(s.pending, 'appel en cours', 'appels en cours') : ''].filter(Boolean).join(' et ')} : pas comptés` : ''}` },
         ca: { v: eurT(s.payout), tip: noMoney },
         reverse: { v: eurT(s.payout_source), tip: noRev },
         // Le Bénéfice dit d'où il vient, même quand CA et Reverse ne sont pas affichés ; infobulle : le calcul, puis les appels
@@ -676,7 +689,7 @@ const totals = computed(() => {
 })
 
 // Cases qui portent un chiffre dans la ligne Total : seules à avoir une barre dans son squelette (les autres restent vides)
-const TOTAL_KEYS = new Set(['time', 'outcome', 'wait', 'agentd', 'transfer', 'total', 'ca', 'reverse', 'benefit', 'quality'])
+const TOTAL_KEYS = new Set(['time', 'outcome', 'wait', 'agentd', 'transfer', 'total', 'billed', 'ca', 'reverse', 'benefit', 'quality'])
 // Filtre Résultat actif (sauf Décrochés et Transférés, qui y comptent les transferts) : la case Résultat du Total reste vide
 const inTotal = (k) => TOTAL_KEYS.has(k) && !(k === 'outcome' && f.outcome.length && !['answered', 'transferred'].includes(f.outcome[0]))
 
@@ -770,7 +783,7 @@ const EXPORT_GROUPS = [
     { label: 'Numéros', cols: [['caller', 'Appelant'], ['carrier', 'Opérateur'], ['blacklist', 'Liste noire'], ['called', 'Numéro appelé'], ['source', 'Source'], ['provider', 'Provider'], ['company', 'Company']] },
     { label: 'Agent et marque', cols: [['agent_name', 'Agent'], ['center', 'Centre'], ['brand_name', 'Marque'], ['brand_phonenumber', 'Numéro de transfert']] },
     { label: 'Durées', cols: [['wait', 'Attente'], ['duration_agent', "Avec l'agent"], ['duration_transfer', 'Transfert'], ['total_duration', 'Durée totale']] },
-    { label: 'Argent', cols: [['payout', 'CA'], ['payout_source', 'Reverse'], ['benefit', 'Bénéfice']] },
+    { label: 'Argent', cols: [['billed', 'Facturé'], ['payout', 'CA'], ['payout_source', 'Reverse'], ['benefit', 'Bénéfice']] },
     { label: 'Enregistrements et qualité', cols: [['record_agent', 'Enregistrement agent'], ['record_transfer', 'Enregistrement transfert'], ['audio_quality', 'Qualité audio']] },
 ]
 const EXPORT_COLS = EXPORT_GROUPS.flatMap((g) => g.cols)
@@ -997,7 +1010,7 @@ onBeforeUnmount(() => {
                 <Notice v-if="searchErr" tone="error" text="Impossible de chercher." action="Réessayer" :closable="false" :title="`Réponse du serveur : ${searchErr}`" @act="submit" />
                 <!-- Erreur : le message et Réessayer seuls, sans carte ni pied (aucun chiffre à montrer ; comme Live et Service) -->
                 <Notice v-if="list.error" tone="error" text="Impossible de charger les appels." action="Réessayer" :busy="list.loading" :closable="false" :title="`Réponse du serveur : ${list.error}`" @act="refresh" />
-                <div v-else class="ui-card" :class="list.loading && list.items && 'ui-dim'" :data-shot="rows.length ? 'fiche' : undefined" data-shot-click="tbody.rows tr.r-link >> nth=0 >> td.c-wait">
+                <div v-else class="ui-card" :class="list.loading && list.items && 'ui-dim'" :data-shot="rows.length ? 'fiche' : undefined" data-shot-click="tbody.rows tr.r-link >> nth=0 >> td.c-total">
                 <!-- Colonnes facultatives ajoutées : le tableau peut dépasser la largeur et défile dans son cadre (voulu, data-ui-ok) ;
                      fondu au bord droit tant qu'il peut défiler (.ui-twrap.more), ombre de la colonne figée ; le pied reste fixe -->
                 <div class="ui-twrap" :class="scroll.more && 'more'">

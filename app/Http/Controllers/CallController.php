@@ -65,6 +65,22 @@ class CallController extends Controller
     // il est compté dans son résultat mais pas dans les moyennes d'attente et de durée totale
     private const SQL_NO_TOTAL = '(COALESCE(calls.total_duration, 0) = 0 AND calls.phone_answered_at IS NOT NULL)';
 
+    /**
+     * Facturé à l'appelant : durée totale × tarif à la minute (config/calls.php), à la seconde, non arrondi (arrondi au centime à
+     * l'affichage seulement). Une seule règle pour la rangée (billedOf), la ligne Total (appliquée à la somme des durées : le
+     * tarif est proportionnel) et l'export. Durée inconnue : null.
+     */
+    public static function billed(?int $seconds): ?float
+    {
+        return $seconds === null ? null : $seconds * (float) config('calls.client_rate_per_minute') / 60;
+    }
+
+    /** Facturé d'un appel ; sans durée totale (en cours, durée non reçue) : null (« — », vide dans l'export, hors du total). */
+    public static function billedOf(Call $c): ?float
+    {
+        return self::isPending($c) || self::noTotal($c) ? null : self::billed((int) $c->total_duration);
+    }
+
     public function index(): Response
     {
         return Inertia::render('Calls', [
@@ -72,6 +88,7 @@ class CallController extends Controller
             'today' => Carbon::now(self::TZ)->toDateString(),
             // Prénom de chaque agent (« dedi031 Léontine », même source qu'Alertes agents)
             'agentNames' => Agents::names(),
+            'clientRate' => (float) config('calls.client_rate_per_minute'),
         ]);
     }
 
@@ -247,6 +264,7 @@ class CallController extends Controller
             SUM(NOT {$P} AND {$T}) AS transferred,
             SUM(NOT {$P} AND {$T} AND RIGHT(calls.brand_phonenumber, 9) = '".self::BACKUP_NUMBER."') AS backup,
             AVG(CASE WHEN NOT {$P} AND NOT {$N} THEN calls.total_duration END) AS avg_total,
+            COALESCE(SUM(CASE WHEN calls.total_duration > 0 THEN calls.total_duration END), 0) AS sum_total,
             AVG(CASE WHEN NOT {$P} AND calls.duration_agent > 0 THEN calls.duration_agent END) AS avg_agent,
             SUM(NOT {$P} AND calls.duration_agent > 0) AS with_agent,
             AVG(CASE WHEN NOT {$P} AND NOT {$N} AND {$A} THEN GREATEST(0, calls.total_duration - COALESCE(calls.duration_agent, 0) - COALESCE(calls.duration_transfer, 0)) END) AS avg_wait_answered,
@@ -271,6 +289,9 @@ class CallController extends Controller
             'transferred' => (int) $row->transferred,
             'backup' => (int) $row->backup,
             'avg_total' => $int($row->avg_total),
+            // Somme des durées totales (appels en cours et durées non reçues : 0, hors de la somme) et facturé à l'appelant sur cette somme
+            'sum_total' => (int) $row->sum_total,
+            'billed' => self::billed((int) $row->sum_total),
             'avg_agent' => $int($row->avg_agent),
             'with_agent' => (int) $row->with_agent,
             'avg_wait_answered' => $int($row->avg_wait_answered),
@@ -551,7 +572,7 @@ class CallController extends Controller
         // Tri : colonnes, ou expressions (attente, bénéfice)
         $sorts = [
             'called_at' => 'called_at', 'caller' => 'caller', 'brand_name' => 'brand_name', 'agent_name' => 'agent_name',
-            'total_duration' => 'total_duration', 'duration_agent' => 'duration_agent', 'duration_transfer' => 'duration_transfer',
+            'total_duration' => 'total_duration', 'billed' => 'total_duration', 'duration_agent' => 'duration_agent', 'duration_transfer' => 'duration_transfer',
             'payout' => 'payout', 'payout_source' => 'payout_source', 'audio_quality' => 'audio_quality', 'id' => 'id',
             'wait' => DB::raw('GREATEST(0, COALESCE(total_duration,0) - COALESCE(duration_agent,0) - COALESCE(duration_transfer,0))'),
             'benefit' => DB::raw('(COALESCE(payout,0) - COALESCE(payout_source,0))'),
@@ -608,6 +629,7 @@ class CallController extends Controller
             // Transfert sans nom de marque : le numéro composé, montré à la place
             'brand_phonenumber' => $c->brand_phonenumber,
             'no_total' => self::noTotal($c),
+            'billed' => self::billedOf($c),
             'payout' => $c->payout,
             'payout_source' => $c->payout_source,
             'audio_quality' => $c->audio_quality,
@@ -701,6 +723,7 @@ class CallController extends Controller
         'duration_agent' => "Avec l'agent (s)",
         'duration_transfer' => 'Transfert (s)',
         'total_duration' => 'Durée totale (s)',
+        'billed' => 'Facturé (€)',
         'payout' => 'CA (€)',
         'payout_source' => 'Reverse (€)',
         'benefit' => 'Bénéfice (€)',
@@ -791,6 +814,7 @@ class CallController extends Controller
                         'platform' => $call->platform === 'selfhosted' ? 'notre serveur' : 'voxnode',
                         // Décroché sans durée totale reçue et sans CA : CA pas compté (vide, comme l'attente et la durée totale)
                         'payout', 'payout_source' => self::moneyUncounted($call) ? null : $money($call->{$c}),
+                        'billed' => $money(self::billedOf($call)),
                         'benefit' => self::moneyUncounted($call) ? null : $money(($call->payout ?? 0) - ($call->payout_source ?? 0)),
                         'wait' => self::outcome($call) === 'pending' || self::noTotal($call) ? null : max(0, (int) $call->total_duration - (int) $call->duration_agent - (int) $call->duration_transfer),
                         'total_duration' => self::outcome($call) === 'pending' || self::noTotal($call) ? null : $call->total_duration,
