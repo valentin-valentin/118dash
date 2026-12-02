@@ -52,7 +52,7 @@ function variation(cur, prev, kind = 'pct') {
     return { diff, text: `${flat ? '' : diff > 0 ? '+' : '−'}${nf(Math.abs(diff), 1)}${kind === 'pt' ? ' pt' : ' %'}` }
 }
 // Une valeur et sa comparaison, écrite dessous. Couleur de l'écart : règle commune du kit (gapTone, décidée le 03/12) ; sense : sens
-// déclaré par la colonne ('bad-up' : non décrochés, attente ; le reste, volumes et argent, 'neutral', toujours gris). Le Dashboard
+// déclaré par la colonne ('bad-up' : attente d'un agent ; le reste, volumes, argent et non décrochés, 'neutral', toujours gris). Le Dashboard
 // garde le vert d'une amélioration (good), seule page qui l'avait
 const cmpMode = ref('delta')
 function cell(fmt, v, p, kind, sense = 'neutral') {
@@ -166,10 +166,12 @@ const DISP_KEYS = ['displays', 'per100', 'visitors', 'robots', 'closed', 'noNumb
 const COLS = computed(() => [
     { k: 'calls', label: 'Appels', f: (v) => nf(v), cmp: 'pct' },
     ...(f.with_rejected ? [{ k: 'rejected', label: 'Rejetés', f: (v) => nf(v) }] : []),
-    // Non décrochés et attente : une hausse est une dégradation (sense 'bad-up' : rouge quand ça monte)
+    // Attente d'un agent : une hausse est une dégradation (sense 'bad-up'). Non décrochés : gris, ils mêlent les perdus en attendant
+    // un agent (notre capacité) et les raccrochés avant la file ou à un moment inconnu (comportement de l'appelant) : quatre faits
+    // distincts, jamais mélangés dans une couleur (décision du propriétaire, 03/12) ; le détail est dans Service
     ...(f.with_loss ? [
-        { k: 'lost', label: 'Non décrochés', f: (v) => nf(v), cmp: 'pct', sense: 'bad-up', tip: 'Appels raccrochés avant qu’un agent décroche' },
-        { k: 'lostPct', label: 'Part non décr.', f: (v) => pc(v), cmp: 'pt', sense: 'bad-up', tip: 'Part des appels raccrochés avant qu’un agent décroche' },
+        { k: 'lost', label: 'Non décrochés', f: (v) => nf(v), cmp: 'pct', tip: 'Appels sans agent : raccrochés avant la file (accueil, attente imposée), en attendant un agent ou à un moment inconnu, et appels refusés avant la sonnerie. Les perdus en attendant un agent sont dans Service' },
+        { k: 'lostPct', label: 'Part non décr.', f: (v) => pc(v), cmp: 'pt', tip: 'Part des appels sans agent (non décrochés / appels)' },
         { k: 'wait', label: "Attente d'un agent", f: ms, cmp: 'pct', sense: 'bad-up', tip: "Attente moyenne d'un agent, sonnerie comprise, sans l'accueil ni l'attente imposée (même mesure que Service), sur les appels décrochés où elle est mesurée" },
     ] : []),
     { k: 'displays', label: 'Affichages', f: (v) => nf(v), cmp: 'pct', tip: 'Numéros affichés, robots exclus en mode Navigateur, service fermé inclus' },
@@ -550,7 +552,7 @@ if (import.meta.env.DEV) {
                     <span class="ui-sec-sub">jour vs J-7, semaine vs S-1</span>
                     <div class="ui-sec-tools">
                         <div class="ui-seg" role="group" aria-label="Sous chaque valeur">
-                            <button type="button" :class="cmpMode === 'delta' && 'on'" title="Écart en rouge quand les non décrochés ou l'attente se dégradent de 10 % ou plus (2 pt pour une part), en vert quand ils s'améliorent d'autant ; volumes et montants en gris ; pas de couleur le dimanche" @click="cmpMode = 'delta'">Écart</button>
+                            <button type="button" :class="cmpMode === 'delta' && 'on'" title="Écart en rouge quand l'attente d'un agent se dégrade de 10 % ou plus, en vert quand elle s'améliore d'autant ; volumes, montants et non décrochés en gris ; pas de couleur le dimanche" @click="cmpMode = 'delta'">Écart</button>
                             <button type="button" :class="cmpMode === 'prev' && 'on'" @click="cmpMode = 'prev'">Valeur comparée</button>
                         </div>
                         <div class="cols">

@@ -15,8 +15,8 @@ Avant : « vert/rouge » = hausse verte, baisse rouge dès ±10 % / ±2 pt (Dash
 | Page | Bloc | Colonne (mesure) | Sens déclaré | Avant | Après |
 |---|---|---|---|---|---|
 | Dashboard | Jour par jour (mois, semaines, jours) | Appels | neutral | vert/rouge | gris |
-| Dashboard | Jour par jour | Non décrochés (colonne facultative) | bad-up | inversé | rouge en hausse ≥ 10 %, vert en baisse ≥ 10 % |
-| Dashboard | Jour par jour | Part non décr. (facultative, pt) | bad-up | inversé | rouge ≥ +2 pt, vert ≤ −2 pt |
+| Dashboard | Jour par jour | Non décrochés (colonne facultative) | neutral (03/12, quatre faits) | inversé | gris : total qui mêle perdus en attendant un agent et comportement de l'appelant |
+| Dashboard | Jour par jour | Part non décr. (facultative, pt) | neutral (03/12, quatre faits) | inversé | gris (même raison) |
 | Dashboard | Jour par jour | Attente d'un agent (facultative) | bad-up | inversé | rouge ≥ +10 %, vert ≤ −10 % |
 | Dashboard | Jour par jour | Affichages, Durée totale, Durée moy., ≥ 30 min (pt), Affichée tot., Affichée moy., CA, CA / appel, Reverse, Bénéfice | neutral | vert/rouge | gris |
 | Dashboard | Jour par jour | Rejetés, App. / 100 aff., Qualité | — | pas d'écart | pas d'écart |
@@ -26,19 +26,21 @@ Avant : « vert/rouge » = hausse verte, baisse rouge dès ±10 % / ±2 pt (Dash
 | Dashboard | Fenêtre d'un jour (heure par heure) | Appels, Durée totale, Durée moy., CA, Reverse, Bénéfice | neutral | vert/rouge | gris |
 | Service | Le service, Jour par jour, Semaine par semaine | Appels, Décrochés (nombre) | neutral | gris | gris |
 | Service | idem | % des mis en file (perdus, pt) | bad-up | gris | rouge ≥ +2 pt |
-| Service | idem | Perdus en attendant un agent, Jamais servis, Avant la file, Moment inconnu | bad-up | gris | rouge ≥ +10 % |
+| Service | idem | Perdus en attendant un agent, Jamais servis | bad-up | gris | rouge ≥ +10 % |
+| Service | idem | Avant la file, Moment inconnu (groupe « Autres non décrochés », comportement de l'appelant) | neutral (03/12, quatre faits) | gris | gris |
 | Service | idem | Attente 9 sur 10, Médiane | bad-up | gris | rouge ≥ +10 % |
 | Service | idem | Hors horaires | neutral | gris | gris |
 | Service | Mis en file, par première cause | Part (répartition, pt) | neutral | gris | gris |
 | Service | Par équipe | Heures d'agents, Décrochés, Décrochés par heure, En appel / En pause / En déjeuner (pt) | neutral | gris | gris |
-| Service | Par équipe | Sonneries / 100 décrochés : Complètes, Refusées | bad-up | gris | rouge ≥ +10 % |
+| Service | Par équipe | Sonneries non décrochées (pour 100 décrochés) : Complètes, Refusées | bad-up | gris | rouge ≥ +10 % |
 | Service | Par jour (agents jour par jour) | Heures d'agents, Décrochés, Décrochés par heure, Occupation (pt), Pauses et déjeuners | neutral | gris | gris |
-| Service | Par jour | Sonnés sans réponse | bad-up | gris | rouge ≥ +10 % |
-| Service | Appels rejetés (bloc, grille par raison) | Rejetés, Appelant connu / nouveau, tranches depuis la fin de l'assignation, raisons | bad-up | gris | rouge ≥ +10 % |
-| Service | Fenêtre des rejets | Rejetés, Appelants (nombres) | bad-up | gris | rouge ≥ +10 % |
+| Service | Par jour | Sonnés sans réponse (groupe « Sonneries non décrochées ») | bad-up | gris | rouge ≥ +10 % |
+| Service | Appels rejetés (bloc, grille par raison), Rejets de la nuit | Rejetés, Appelant connu / nouveau, tranches depuis la fin de l'assignation, raisons | neutral (03/12, quatre faits) | gris | gris |
+| Service | Fenêtre des rejets | Rejetés, Appelants (nombres) | neutral (03/12, quatre faits) | gris | gris |
 | Service | Fenêtre des rejets | Part des rejetés (répartition, pt) | neutral | gris | gris |
 | Service | Fenêtre d'une demi-heure | Appels, Mis en file, Décrochés mesurés | neutral | gris | gris |
-| Service | Fenêtre d'une demi-heure | Perdus (en attendant, avant la file, accueil, attente imposée, moment inconnu), Attente médiane, 9 sur 10, la plus longue | bad-up | gris | rouge ≥ +10 % |
+| Service | Fenêtre d'une demi-heure | Perdus en attendant un agent, Attente médiane, 9 sur 10, la plus longue | bad-up | gris | rouge ≥ +10 % |
+| Service | Fenêtre d'une demi-heure | Avant la file (et ses deux « dont »), Moment inconnu | neutral (03/12, quatre faits) | gris | gris |
 | Qualité | Par plateforme | Score | bad-down | gris | rouge si baisse ≥ 10 % |
 | Qualité | Par plateforme | Dégradé : écart de la part (pt, après la part) | bad-up | gris | rouge ≥ +2 pt (l'écart seul, pas la part) |
 | Qualité | Par plateforme | Mesurés, autres niveaux | — | part grise, pas d'écart | inchangé |
@@ -80,9 +82,12 @@ Avant : « vert/rouge » = hausse verte, baisse rouge dès ±10 % / ±2 pt (Dash
 - `scripts/ui-styles.js` : contrôle de la couleur des écarts.
 - `docs/refonte/conventions.md`, `docs/refonte/regles-pixel.md` (T18).
 
-## Points laissés au propriétaire
-- Sonneries sans réponse (Complètes, Refusées, Sonnés sans réponse) classées `bad-up` : lues comme les « rejets » de la liste (le téléphone de l'agent rejette l'appel) ; leur bon sens ne dépend pas du trafic (rapportées à 100 décrochés, ou du même ordre que les décrochés).
-- « Avant la file » (raccrochés pendant l'accueil ou l'attente imposée) classé `bad-up` : ce sont des perdus, même si ce n'est pas faute d'agents.
+## Quatre faits distincts (décision du propriétaire, 03/12)
+Réponse aux deux premiers points ci-dessous, d'après l'avis métier de voxnode118 : (1) notre capacité (perdus en attendant un agent, attente d'un agent) : `bad-up` ; (2) sonneries non décrochées (Complètes, Refusées, Sonnés sans réponse) : groupe à part « Sonneries non décrochées », jamais additionné aux perdus, `bad-up` (signal sur les agents) ; (3) comportement de l'appelant (Avant la file, Moment inconnu) : hors des perdus, `neutral` ; (4) rejets : `neutral`. Le Dashboard « Non décrochés » et « Part non décr. », total qui mêle (1) et (3), passe en `neutral`. Trace : `service-quatre-faits.md`.
+
+## Points laissés au propriétaire (avant le 03/12)
+- ~~Sonneries sans réponse classées `bad-up`~~ : confirmé, voir ci-dessus.
+- ~~« Avant la file » classé `bad-up`~~ : remplacé, `neutral` (comportement de l'appelant).
 - Avec la nouvelle règle, la vue par défaut du Dashboard n'a plus aucune couleur : ses colonnes colorables (Non décrochés, Part, Attente) sont facultatives (menu Colonnes).
 - Le seuil relatif (±10 %) s'applique aussi aux attentes courtes : au Service, semaine en cours, la médiane de notre serveur passe de 9 à 10 s et s'écrit « +1 s » en rouge (+11 %). Juste selon la règle ; à revoir seulement si le propriétaire veut un seuil en secondes (non inventé ici).
 

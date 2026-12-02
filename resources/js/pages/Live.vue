@@ -570,7 +570,7 @@ const agentSearch = ref('')
 const agentSort = reactive({ key: 'id', dir: 1 })
 const AGENT_COLS = [
     { k: 'calls', label: 'Appels', f: (v) => nf(v), tip: 'Appels décrochés aujourd’hui' },
-    { k: 'missed', label: 'Manqués', f: (v) => nf(v), tip: 'Appels présentés à l’agent et non décrochés' },
+    { k: 'missed', label: 'Manqués', f: (v) => nf(v), tip: 'Sonneries non décrochées : appels qui ont sonné chez l’agent sans qu’il décroche. Pas un perdu : l’appel reste en file et sonne chez un autre agent' },
     // Moyenne sur 0 appel : « — » (D15), comme Aujourd'hui
     // « Durée agent » : la durée avec l'agent, jamais « Durée moy. », qui veut dire la durée totale de l'appel au Dashboard (O13)
     { k: 'ahtSec', label: 'Durée agent', f: clock, avg: true, tip: 'Durée moyenne de conversation avec l’agent' },
@@ -765,7 +765,7 @@ const DAY_COLS = [
     { k: 'calls', label: 'Appels', f: (v) => nf(v) },
     { k: 'answered', label: 'Décrochés', f: (v) => nf(v) },
     // Une part dit de quoi elle est la part (« des appels », « du CA »), comme Qualité : elle ne se lit pas comme un écart
-    { k: 'notAnswered', label: 'Non décrochés', f: (v) => nf(v), sub: (r) => (r.calls && r.notAnswered ? `${pc((r.notAnswered / r.calls) * 100)} des appels` : '') },
+    { k: 'notAnswered', label: 'Non décrochés', f: (v) => nf(v), tip: 'Appels sans agent : raccrochés avant la file (accueil, attente imposée), en attendant un agent ou à un moment inconnu. Les perdus en attendant un agent sont dans Service', sub: (r) => (r.calls && r.notAnswered ? `${pc((r.notAnswered / r.calls) * 100)} des appels` : '') },
     // Le reste des transferts (service interne) en infobulle, comme la fenêtre d'un agent le dit en faits (O10)
     { k: 'transfers', label: 'Transferts', f: (v) => nf(v), gs: true, sub: (r) => (r.transfers ? `${nf(r.brandTransfers)} à la marque` : ''), cellTip: (r) => (r.transfers ? `${nf(r.brandTransfers)} à la marque · ${nf(r.transfers - (r.brandTransfers ?? 0))} au service interne` : undefined) },
     // Moyennes : « — » sans appel décroché (rien à moyenner), comme les centres sans appel
