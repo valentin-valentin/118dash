@@ -4,7 +4,7 @@ import { Head } from '@inertiajs/vue3'
 import { Check, ChevronLeft, ChevronRight, ExternalLink, Pause, Play } from 'lucide-vue-next'
 import AppLayout from '@/layouts/AppLayout.vue'
 import AudioBar from '@/components/kit/AudioBar.vue'
-import BlacklistEnroll from '@/components/calls/BlacklistEnroll.vue'
+import CallSheet from '@/components/calls/CallSheet.vue'
 import DayStepper from '@/components/kit/DayStepper.vue'
 import DetailDialog from '@/components/kit/DetailDialog.vue'
 import FilterPills from '@/components/kit/FilterPills.vue'
@@ -17,15 +17,16 @@ import { isNil } from '@/components/kit/table'
 import { useCallPlayer } from '@/composables/useCallPlayer'
 import { useFilters } from '@/composables/useFilters'
 import { useUrlParam } from '@/composables/useUrlParam'
-import { agentFull, agentLabel, durationParts, formatDuration, formatPhone, longDateTime, parisDay } from '@/lib/calls'
-import { motifCode, motifLabel } from '@/lib/motifs'
+import { agentFull, formatDuration, formatPhone, sheetHead } from '@/lib/calls'
+import { BEHAVIOUR, CASES, caseNote, level, motif as caseMotif, score1 } from '@/lib/cases'
 
 /**
  * Appels à vérifier (plan docs/refonte/a-verifier/plan.md, §7) : quels appels réécouter, et quels agents reviennent.
  *   Cas : chaque cas sur la période, écart de sa part (des décrochés, des mesurés en Audio) avec la période comparée, en points ;
  *   lecture seule, suit Centre et Agent.
  *   Appels / Par agent : la liste de travail (figée à son chargement) ou le classement, en Comportement ou en Audio.
- *   Fenêtre d'un appel (dans l'adresse : call=) : cas et motifs entiers, journée de l'agent, déroulé, appelant.
+ *   Fenêtre d'un appel (dans l'adresse : appel=) : la fiche commune (components/calls/CallSheet.vue), ses cas en tête ; ‹ ›
+ *   (J / K) dans la liste, Écouter et « Écouté sur ce poste » dans ses actions.
  *   Lecteur commun en bas (kit/AudioBar.vue). Raccourcis : J / K appel précédent / suivant, espace, ← / →.
  */
 
@@ -56,43 +57,16 @@ function paris(iso) {
 const dateTime = (iso, sec = false) => { const p = paris(iso); return `${dn(p.d)} ${MS[p.m]}${p.y !== thisYear.value ? ` ${p.y}` : ''} ${p.hm}${sec ? `:${p.s}` : ''}` }
 const sameDay = (a, b) => { const x = paris(a); const y = paris(b); return x.y === y.y && x.m === y.m && x.d === y.d }
 const plural = (n, one, many) => `${nf(n)} ${n > 1 ? many : one}`
-// Un score d'appel est enregistré à 1 décimale (decimal(2,1)) : affiché tel quel ; les moyennes à 2 décimales (comme Qualité)
-const score1 = (v) => (v == null ? '—' : nf(v, 1))
-const level = (mos) => (mos < 3.1 ? 'Dégradé' : 'Médiocre')
-const ms = (v) => (v == null ? '—' : `${nf(Math.round(v))} ms`)
-const pct = (v) => (v == null ? '—' : `${nf(Number(v), 1)} %`)
-const CALLED = { 118500: '118 500', '+33118500': '118 500', 11876: '11876', RTBE: 'RTBE' }
-const calledLabel = (n) => CALLED[n] ?? 'Support'
 
 // ─── Cas ──────────────────────────────────────────────────────────────────────
-// label : libellé entier (fenêtre, filtre) ; one : libellé court d'une rangée de la liste ; short : en-tête de colonne (« \n » :
-// coupure voulue) ; against / recall : mots du poste agent (voxnode118, R3)
-const NEVER = 'Jamais sur Backup, une marque non transférable ou le 118 500'
-const CASES = {
-    reported: { label: "Signalé par l'agent", one: 'Signalé', short: 'Signalés', tip: "L'agent a signalé l'appel depuis son poste, avec un motif" },
-    hangup: { label: "Raccroché par l'agent", one: 'Raccroché', short: 'Raccrochés', tip: "L'agent a raccroché lui-même, avec un motif" },
-    blacklist: { label: 'Liste noire', one: 'Liste noire', short: 'Liste noire', tip: 'Appelant sur liste noire, appel décroché par un agent' },
-    against: { label: 'Transféré à la marque au 1er appel (Backup conseillé)', one: 'Transféré au 1er appel', short: 'Transférés\nau 1er appel', tip: `Backup était conseillé (premier appel de ce client pour la marque, ou numéro masqué) et l'agent a transféré quand même. ${NEVER}` },
-    recall: { label: 'Rappel sous 48 h transféré à la marque', one: 'Rappel sous 48 h', short: 'Rappels\nsous 48 h', tip: `Le client avait déjà appelé pour cette marque dans les 48 h ; le poste autorise alors le transfert. ${NEVER}` },
-    audio: { label: 'Audio', one: 'Audio', short: 'Audio', tip: 'Score audio inférieur à 3,6 sur 4,4 : médiocre de 3,1 à 3,5, dégradé sous 3,1' },
-}
+// Libellés et motifs des cas : lib/cases.js (communs avec la fiche d'un appel)
+const motif = (c, call) => caseMotif(c, call.brand)
 const caseTip = (k) => `${CASES[k].label} : ${CASES[k].tip.charAt(0).toLowerCase()}${CASES[k].tip.slice(1)}`
 // En-tête coupé là où le libellé le dit (« \n »)
 const hl = (s) => String(s).split('\n')
-const BEHAVIOUR = ['reported', 'hangup', 'blacklist', 'against', 'recall']
-// Motifs du signalement et du raccroché : codes du poste agent traduits avec les libellés du poste (lib/motifs, comme la fiche
-// d'appel et l'export) ; un motif tapé par l'agent reste tel quel, le code brut en infobulle
-function motif(c, call) {
-    if (c.key === 'reported' || c.key === 'hangup') return motifLabel(c.detail) ?? '—'
-    if (c.key === 'blacklist') return c.detail?.trim() || '—'
-    if (c.key === 'against') return `Vers ${call.brand || '—'}${c.toInternal ? ' · renvoyé au service interne' : ''}`
-    if (c.key === 'recall') return `Vers ${call.brand || '—'}`
-    if (c.key === 'audio') return `${level(c.mos)} · ${score1(c.mos)}`
-    return '—'
-}
 
 // ─── Période et filtres (dans l'adresse) ──────────────────────────────────────
-const props = defineProps({ today: { type: String, required: true }, centers: { type: Array, default: () => [] }, agentNames: { type: Object, default: () => ({}) } })
+const props = defineProps({ today: { type: String, required: true }, centers: { type: Array, default: () => [] }, sheetCenters: { type: Array, default: () => [] }, agentNames: { type: Object, default: () => ({}) } })
 // Un agent partout de la même façon : identifiant et prénom (« dedi031 Léontine », table agents, comme Appels et Alertes agents)
 const ag = (a) => agentFull(a, props.agentNames)
 const today = ref(props.today)
@@ -426,11 +400,7 @@ onBeforeUnmount(() => { offListened(); player.close() })
 // Sous-titre du lecteur : la date, puis ce qu'on vérifie (« Raccroché · y a personne », « Dégradé · 2,6 ») : le motif reste sous les
 // yeux pendant l'écoute, quand la liste a défilé ou qu'on enchaîne avec J / K
 function why(c) {
-    const m = c.cases?.length ? mainCase(c).main : null
-    if (!m) return ''
-    if (m.key === 'audio') return motif(m, c)
-    const t = ['hangup', 'blacklist', 'reported'].includes(m.key) ? motif(m, c) : ''
-    return t && t !== '—' ? `${CASES[m.key].one} · ${t}` : CASES[m.key].one
+    return c.cases?.length ? caseNote(mainCase(c).main, c.brand) : ''
 }
 const forPlayer = (c) => ({ id: c.id, record_agent: c.record_agent, record_transfer: c.record_transfer, title: `${formatPhone(c.caller)} · ${ag(c.agent) ?? '—'}`, sub: [dateTime(c.at), why(c)].filter(Boolean).join(' · ') })
 const hasRecord = (c) => !!(c.record_agent || c.record_transfer)
@@ -532,46 +502,27 @@ function pickAgent(a) {
     f.tab = 'calls'
 }
 
-// ─── Fenêtre d'un appel ──────────────────────────────────────────────────────
-const dlg = reactive({ open: false, id: null, row: null, data: null, error: false, missing: false })
-let dseq = 0
-async function openCall(id) {
+// ─── Fenêtre d'un appel : la fiche commune (CallSheet) ───────────────────────
+// Titre et sous-titre de toutes les fiches (lib/calls sheetHead), connus par la rangée cliquée : l'en-tête ne change pas au chargement
+const dlg = reactive({ open: false, id: null, row: null, title: 'Appel', sub: '' })
+const sheetEl = ref(null)
+const headOf = (r) => sheetHead({ id: r.id, caller: r.caller, called_at: r.at, brand_name: r.brand, agent_name: r.agent }, props.agentNames)
+function openCall(id) {
     if (!id) return
-    const n = ++dseq
-    // La rangée cliquée donne déjà le titre et le sous-titre : l'en-tête ne change pas au chargement
     const row = rows.value.find((r) => r.id === id) ?? (dlg.id === id ? dlg.row : null)
-    Object.assign(dlg, { open: true, id, row, data: dlg.id === id ? dlg.data : null, error: false, missing: false })
-    try {
-        const r = await fetch(`/data/calls-to-review/${id}`, { headers: { Accept: 'application/json' } })
-        // Identifiant inconnu (lien copié, adresse tapée) : dit tel quel, sans « Réessayer »
-        if (r.status === 404) {
-            if (n === dseq) dlg.missing = true
-            return
-        }
-        const j = r.ok ? await r.json().catch(() => null) : null
-        if (!j?.call) throw new Error('detail')
-        if (n === dseq) dlg.data = j
-    } catch {
-        if (n === dseq) dlg.error = true
-    }
+    Object.assign(dlg, { open: true, id, row, ...(row ? headOf(row) : { title: 'Appel', sub: '' }) })
 }
-watch(() => dlg.open, (o) => { if (!o) { dlg.id = null; dlg.row = null; dlg.data = null } })
+// Fiche lue : l'en-tête (appel ouvert par un lien, hors de la liste) et ce qu'il faut pour Écouter
+function onLoaded(d) {
+    const c = d.call
+    if (c.id !== dlg.id) return
+    Object.assign(dlg, sheetHead(c, props.agentNames))
+    if (!dlg.row) dlg.row = { id: c.id, caller: c.caller, agent: c.agent_name, at: c.called_at, brand: c.brand_name, record_agent: c.record_agent || null, record_transfer: c.record_transfer || null, cases: d.review?.cases ?? [] }
+}
+watch(() => dlg.open, (o) => { if (!o) Object.assign(dlg, { id: null, row: null, title: 'Appel', sub: '' }) })
 // L'appel ouvert est dans l'adresse (?appel=, ancien nom call) : un lien copié ou un rechargement rouvre la fenêtre
 const urlCall = useUrlParam('appel', () => (dlg.open ? dlg.id : null), { aliases: ['call'] })
-const C = computed(() => dlg.data?.call)
-const head = computed(() => C.value ?? dlg.row)
-// Date et heure de la fiche d'appel d'Appels (longDateTime : « lundi 19 octobre 2026, 20:26:42 ») ; le sujet reste l'agent
-const dlgTitle = computed(() => (head.value ? `${ag(head.value.agent) ?? 'Sans agent'}, ${longDateTime(head.value.at)}` : 'Appel'))
-// Segments insécables, « · » collé au segment qui le précède : une ligne ne commence jamais par « · » (téléphone)
-const NBSP = (t) => t.replace(/ /g, '\u00a0')
-const dlgSub = computed(() => {
-    const c = head.value
-    if (!c) return ''
-    // Marque absente : « sans marque » en toutes lettres (un « — » entre deux « · » se lirait comme une ponctuation) ; la
-    // plateforme arrive avec la fiche
-    const segs = [formatPhone(c.caller), c.brand || 'sans marque', `appelé : ${calledLabel(c.called)}`, C.value ? (C.value.platform === 'server' ? 'Notre serveur' : 'Voxnode') : null]
-    return segs.filter(Boolean).map(NBSP).join('\u00a0· ')
-})
+const head = computed(() => dlg.row)
 const idx = computed(() => rows.value.findIndex((r) => r.id === dlg.id))
 const canPrev = computed(() => idx.value > 0 || (idx.value === 0 && (L.value?.page ?? 1) > 1))
 const canNext = computed(() => idx.value >= 0 && (idx.value < rows.value.length - 1 || (L.value?.page ?? 1) < (L.value?.lastPage ?? 1)))
@@ -582,90 +533,6 @@ function step(d) {
     afterLoad = d > 0 ? 'first' : 'last'
     f.page += d
 }
-// Faits de la fenêtre : la journée de l'agent pour chacun des cas de l'appel
-const DAY_TEXT = {
-    reported: (n) => plural(n, 'signalé', 'signalés'),
-    hangup: (n) => plural(n, 'raccroché', 'raccrochés'),
-    blacklist: (n) => `${plural(n, 'appel', 'appels')} sur liste noire`,
-    against: (n) => `${plural(n, 'transfert', 'transferts')} à la marque au 1er appel`,
-    recall: (n) => `${plural(n, 'rappel', 'rappels')} sous 48 h ${n > 1 ? 'transférés' : 'transféré'} à la marque`,
-}
-const agentDay = computed(() => {
-    const a = dlg.data?.agentDay
-    const c = C.value
-    if (!a || !c) return []
-    return c.cases.map((x) => (x.key === 'audio'
-        ? `${plural(a.audio, 'médiocre ou dégradé', 'médiocres ou dégradés')} sur ${plural(a.measured, 'mesuré', 'mesurés')} · score moyen ${a.mos == null ? '—' : nf(a.mos, 2)}`
-        : `${DAY_TEXT[x.key](a[x.key] ?? 0)} sur ${plural(a.answered, 'décroché', 'décrochés')}`))
-})
-const parts = computed(() => (C.value ? durationParts(C.value) : null))
-const blacklistSince = computed(() => {
-    const b = dlg.data?.blacklist
-    if (!b) return ''
-    return [b.created_at ? `depuis le ${dateTime(b.created_at).replace(/ \d\d:\d\d$/, '')}` : null, b.note, b.source].filter(Boolean).join(' · ')
-})
-const enc = encodeURIComponent
-// Historique de l'appelant : cet appel à sa place (rangée grisée, sans ▶) ; heure à la seconde seulement quand un autre appel de
-// l'historique tombe le même jour, pour voir deux appels simultanés du même numéro (l'appelant déjà en ligne avec un autre agent)
-const hist = computed(() => {
-    const h = dlg.data?.history ?? []
-    const c = C.value
-    if (!c || !h.length) return []
-    const all = h.length < 20 || c.at >= h[h.length - 1].at ? [...h, { ...c, self: true }].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0)) : h
-    const day = (x) => { const p = paris(x.at); return `${p.y}-${p.m}-${p.d}` }
-    const n = all.reduce((m, x) => m.set(day(x), (m.get(day(x)) ?? 0) + 1), new Map())
-    return all.map((x) => ({ ...x, when: dateTime(x.at, n.get(day(x)) > 1), agentL: ag(x.agent) ?? '—' }))
-})
-// Largeurs fixes : Date, Agent, Marque à la mesure de leur contenu (Date : « 11 déc. 2023 15:42 », « 22 sept. 22:06:41 ») ;
-// Cas (les motifs) prend le reste
-const histCols = [
-    { k: 'play', label: '', l: true, w: '60px', cls: 'c-play' },
-    { k: 'when', label: 'Date', l: true, w: '164px' },
-    { k: 'agentL', label: 'Agent', l: true, w: '140px' },
-    { k: 'brand', label: 'Marque', l: true, w: '160px' },
-    { k: 'dur', label: "Avec l'agent", w: '112px', tip: "Durée de la conversation avec l'agent" },
-    { k: 'cases', label: 'Cas', l: true },
-]
-// Réseau pendant l'appel : seulement les mesures enregistrées (une mesure absente n'est pas écrite : un « — » au milieu d'une
-// phrase se lirait comme une ponctuation) ; aucune : « — »
-const network = computed(() => {
-    const q = dlg.data?.quality
-    if (!q) return []
-    const line = (name, parts) => { const p = parts.filter(([, v]) => v != null); return p.length ? `${name} ${p.map(([l, v]) => `${l} ${v}`).join(' · ')}` : null }
-    return [
-        line('Pertes', [['reçues', q.loss_pct == null ? null : pct(q.loss_pct)], ['envoyées', q.sent_loss_pct == null ? null : pct(q.sent_loss_pct)]]),
-        line('Gigue', [['médiane', q.jitter_median_ms == null ? null : ms(q.jitter_median_ms)], ['max', q.jitter_max_ms == null ? null : ms(q.jitter_max_ms)]]),
-        line('Aller-retour', [['moyen', q.rtt_avg_ms == null ? null : ms(q.rtt_avg_ms)], ['max', q.rtt_max_ms == null ? null : ms(q.rtt_max_ms)]]),
-    ].filter(Boolean)
-})
-// Qui a raccroché, dans les mots de l'écran : côté appelé = l'agent, ou la marque après un transfert
-const whoHangup = computed(() => {
-    const c = C.value
-    if (!c) return null
-    return { caller: "L'appelant", callee: c.duration_transfer ? 'La marque' : "L'agent", 'call rejected': 'Appel rejeté' }[c.who_hangup] ?? null
-})
-const isHangup = computed(() => !!C.value?.cases.some((x) => x.key === 'hangup'))
-// Squelette du Déroulé : ses rangées (sans « Raccroché par » pour un raccroché par l'agent), connues par la rangée cliquée
-const flowRows = computed(() => (dlg.row?.cases?.some((x) => x.key === 'hangup') ? 4 : 5))
-// Squelette : barres de valeur à la largeur des valeurs réelles (« y a personne » 80 px, « 1 raccroché sur 65 décrochés » 182 px)
-const SK_W = [160, 120, 140, 90, 120]
-// Inscrire l'appelant sur place (BlacklistEnroll, comme la fiche d'Appels) : la fenêtre et l'écoute restent ; l'inscription est
-// ensuite relue en base (« Liste noire : depuis le … »)
-const enrolling = ref(false)
-async function onEnrolled() {
-    const id = dlg.id
-    try {
-        const r = await fetch(`/data/calls-to-review/${id}`, { headers: { Accept: 'application/json' } })
-        const j = r.ok ? await r.json().catch(() => null) : null
-        if (j?.call && dlg.id === id && dlg.data) dlg.data = { ...dlg.data, blacklist: j.blacklist }
-    } catch {
-        // la fenêtre garde « Inscrire » ; un rechargement montrera l'inscription
-    }
-}
-// Appelant sur liste noire : connu par la rangée cliquée, puis par l'appel chargé (même table, même numéro)
-const callerListed = computed(() => (C.value ? !!dlg.data?.blacklist : !!head.value?.callerBlacklisted))
-// Déroulé sans aucune valeur (durée totale, attente, avec l'agent, transfert, qui a raccroché) : une phrase à la place du cadre
-const noFlow = computed(() => !!C.value && !C.value.total_duration && !parts.value?.total && durAgent(C.value) === '—' && !C.value.duration_transfer && (isHangup.value || !whoHangup.value))
 
 // ─── Raccourcis : J / K (fenêtre), espace, ← / → (lecteur) ───────────────────
 function onKey(e) {
@@ -692,8 +559,9 @@ if (import.meta.env.DEV) {
     const until = async (fn, ms = 60000) => { const t0 = Date.now(); while (!fn()) { if (Date.now() - t0 > ms) throw new Error('état non atteint'); await later(50) } }
     const ready = () => until(() => D.value && !R.loading)
     const firstRec = () => rows.value.find(hasRecord)
-    // Fenêtre ouverte sans requête (chargement, erreur) : le premier appel de la liste
-    const fakeDlg = (s) => { dseq++; Object.assign(dlg, { open: true, id: rows.value[0].id, row: rows.value[0], data: null, error: false, ...s }) }
+    // Fenêtre d'un appel : la fiche lue (CallSheet), puis son état
+    const sheetLoaded = () => until(() => dlg.title !== 'Appel' && document.querySelector('[role=dialog] [data-sheet-cases]'))
+    const openFirst = async () => { openCall(rows.value[0].id); await sheetLoaded() }
     const SET = {
         chargement: async () => { await ready(); seq++; Object.assign(R, { data: null, loading: true, error: false }) },
         erreur: async () => { await ready(); seq++; Object.assign(R, { data: null, loading: false, error: true }) },
@@ -724,11 +592,15 @@ if (import.meta.env.DEV) {
     const ROW = {
         ecoutes: async () => { const s = new Set(heard.value); rows.value.slice(0, 3).forEach((r) => s.add(r.id)); heard.value = s },
         lecteur: async () => { const c = firstRec(); if (!c) throw new Error('aucun enregistrement'); listen(c); await later(1500) },
-        'fenetre-chargement': async () => fakeDlg({}),
-        // Inscrire l'appelant à la liste noire depuis la fenêtre : la petite fenêtre ouverte, rien d'envoyé
-        'fenetre-inscrire': async () => { const r = rows.value.find((x) => !x.callerBlacklisted && x.caller); if (!r) throw new Error('aucun appelant hors liste noire'); await openCall(r.id); await until(() => dlg.data); enrolling.value = true },
-        'fenetre-erreur': async () => fakeDlg({ error: true }),
-        'fenetre-lien-copie': async () => { await openCall(rows.value[0].id); await until(() => dlg.data); const cb = navigator.clipboard; const w = cb?.writeText; if (cb) cb.writeText = () => Promise.resolve(); document.querySelector('[role=dialog] [data-copy-link]')?.click(); await later(100); if (cb) cb.writeText = w },
+        // Fiche d'un appel de la liste : section « Cas » en tête (tout appel de la liste a au moins un cas)
+        fenetre: openFirst,
+        // Fiche écoutée sur ce poste : la coche dans les actions
+        'fenetre-ecoute': async () => { await openFirst(); const s = new Set(heard.value); s.add(dlg.id); heard.value = s },
+        // Fiche en chargement, en erreur, appel supprimé entre la liste et l'ouverture (CallSheet.uiState)
+        ...Object.fromEntries(['chargement', 'erreur', 'introuvable'].map((n) => [`fenetre-${n}`, async () => { await openFirst(); sheetEl.value.uiState(n) }])),
+        // Inscrire l'appelant à la liste noire depuis la fiche : la petite fenêtre ouverte, rien d'envoyé
+        'fenetre-inscrire': async () => { const r = rows.value.find((x) => !x.callerBlacklisted && x.caller); if (!r) throw new Error('aucun appelant hors liste noire'); openCall(r.id); await sheetLoaded(); sheetEl.value.uiState('inscrire') },
+        'fenetre-lien-copie': async () => { await openFirst(); const cb = navigator.clipboard; const w = cb?.writeText; if (cb) cb.writeText = () => Promise.resolve(); document.querySelector('[role=dialog] [data-copy-link]')?.click(); await later(100); if (cb) cb.writeText = w },
     }
     const LIST = new Set(['vide', 'en-cours'])
     const names = computed(() => [...Object.keys(SET).filter((k) => f.tab === 'calls' || !LIST.has(k)), ...(rows.value.length && f.tab === 'calls' ? Object.keys(ROW) : [])])
@@ -893,8 +765,10 @@ if (import.meta.env.DEV) {
         </div>
 
         <!-- ═══ Fenêtre d'un appel ═══ -->
-        <DetailDialog v-model:open="dlg.open" :title="dlgTitle" :sub="dlgSub" link>
+        <DetailDialog v-model:open="dlg.open" :title="dlg.title" :sub="dlg.sub" link>
             <template #actions>
+                <!-- Écouté sur ce poste (la coche de la liste), devant les outils d'écoute -->
+                <span v-if="dlg.id && heard.has(dlg.id)" class="heard-t"><Check :size="13" :stroke-width="2.4" />Écouté sur ce poste</span>
                 <!-- Ordre et forme de la fiche d'Appels : ‹ ›, Copier le lien, Ouvrir la page (icônes) ; Écouter, l'action propre à la page,
                      avant, en largeur fixe (« Écouter » / « Pause ») : ‹ › ne bougent jamais d'un appel à l'autre. L'enregistrement est connu
                      par la rangée cliquée : Écouter marche dès l'ouverture, en chargement et en erreur -->
@@ -905,104 +779,8 @@ if (import.meta.env.DEV) {
                 <button type="button" class="ui-btn icon" :disabled="!canNext" title="Appel suivant (K)" aria-label="Appel suivant" @click="step(1)"><ChevronRight :size="15" :stroke-width="2" /></button>
                 <a v-if="dlg.id" :href="`/calls?appel=${dlg.id}`" class="ui-btn icon" aria-label="Ouvrir la page de l'appel" title="Ouvrir la page de l'appel"><ExternalLink :size="14" :stroke-width="2" /></a>
             </template>
-            <div v-if="dlg.missing" class="dlg-err"><Notice :text="`Aucun appel n° ${dlg.id}.`" :closable="false" /></div>
-            <div v-else-if="dlg.error" class="dlg-err"><Notice tone="error" text="Impossible de charger l'appel." action="Réessayer" :closable="false" @act="openCall(dlg.id)" /></div>
-            <!-- Deux colonnes, comme la fiche d'Appels (même largeur de fenêtre) : Cas et Déroulé côte à côte, Appelant dessous sur toute
-                 la largeur. Titres et liens de section connus par la rangée cliquée : présents dès l'ouverture ; en chargement, des
-                 lignes de faits à la forme du contenu -->
-            <div v-else class="ui-dlg-cols" :aria-busy="!C || undefined">
-                <!-- Cas -->
-                <div class="part">
-                    <h4 class="ui-dlg-h4">Cas
-                        <span v-if="head?.agent" class="links">
-                            <button type="button" class="ui-more" @click="pickAgent(head.agent); dlg.open = false">Appels à vérifier de {{ agentLabel(head.agent) }}<ChevronRight :size="14" :stroke-width="2" /></button>
-                            <a class="ui-more" :href="`/agent-alerts?agent=${enc(head.agent)}&date=${parisDay(head.at)}`">Alertes de {{ agentLabel(head.agent) }}<ChevronRight :size="14" :stroke-width="2" /></a>
-                        </span>
-                    </h4>
-                    <dl v-if="!C" class="ui-facts boxed stack">
-                        <template v-for="n in 2" :key="n"><dt><div class="ui-sk sk-l" /></dt><dd><div class="ui-sk sk-f" :style="{ width: `${SK_W[n - 1]}px` }" /></dd></template>
-                    </dl>
-                    <dl v-else class="ui-facts boxed stack">
-                        <template v-for="x in C.cases" :key="x.key">
-                            <dt :title="CASES[x.key].tip">{{ CASES[x.key].label }}</dt>
-                            <dd :class="motif(x, C) === '—' && 'nil'" :title="x.key === 'reported' || x.key === 'hangup' ? motifCode(x.detail) : undefined">{{ motif(x, C) }}<template v-if="x.key === 'against' && C.duration_transfer != null"> · transfert de {{ formatDuration(C.duration_transfer) }}</template></dd>
-                            <template v-if="x.key === 'recall'">
-                                <dt>Appel précédent</dt>
-                                <dd v-if="dlg.data.previous" class="prev">
-                                    <span>{{ dateTime(dlg.data.previous.at) }} · {{ ag(dlg.data.previous.agent) ?? '—' }}</span>
-                                    <button v-if="hasRecord(dlg.data.previous)" type="button" class="ui-btn icon sm" :class="player.isCurrent(dlg.data.previous.id) && 'on'" title="Écouter" @click="listen(dlg.data.previous)"><Pause v-if="player.isPlaying(dlg.data.previous.id)" :size="13" :stroke-width="2.4" /><Play v-else :size="13" :stroke-width="2.4" /></button>
-                                </dd>
-                                <dd v-else class="ui-muted">Aucun appel de ce numéro pour cette marque dans les 48 h</dd>
-                            </template>
-                            <template v-if="x.key === 'audio' && dlg.data.quality">
-                                <dt>Réseau pendant l'appel</dt>
-                                <dd v-if="network.length"><template v-for="(t, i) in network" :key="i"><br v-if="i" />{{ t }}</template></dd>
-                                <dd v-else class="nil">—</dd>
-                            </template>
-                        </template>
-                        <template v-if="agentDay.length">
-                            <dt>{{ ag(C.agent) }} ce jour‑là</dt>
-                            <dd><template v-for="(t, i) in agentDay" :key="i"><br v-if="i" />{{ t }}</template></dd>
-                        </template>
-                    </dl>
-                </div>
-
-                <!-- Déroulé : ordre et mots de la fiche d'Appels (Attente, Avec l'agent, Transfert, Durée totale, Raccroché par) -->
-                <div class="part">
-                    <h4 class="ui-dlg-h4">Déroulé</h4>
-                    <dl v-if="!C" class="ui-facts boxed stack">
-                        <template v-for="n in flowRows" :key="n"><dt><div class="ui-sk sk-l" /></dt><dd><div class="ui-sk sk-f" :style="{ width: `${SK_W[n - 1]}px` }" /></dd></template>
-                    </dl>
-                    <!-- Aucune durée ni fin enregistrée : une phrase, pas un cadre de « — » (P5) -->
-                    <p v-else-if="noFlow" class="ui-note none" :title="C.unfinished && !isToday(C) ? NO_TOTAL_TIP : undefined">{{ C.unfinished && isToday(C) ? "Durées à la fin de l'appel." : 'Durée totale non reçue.' }}</p>
-                    <dl v-else class="ui-facts boxed stack">
-                        <dt>Attente</dt><dd :class="!parts.total && 'nil'" :title="!parts.total && C.unfinished ? unfinishedTip(C) : undefined">{{ parts.total ? formatDuration(parts.wait) : '—' }}</dd>
-                        <dt>Avec l'agent</dt><dd :class="durAgent(C) === '—' && 'nil'" :title="durTip(C)">{{ durAgent(C) }}</dd>
-                        <dt>Transfert</dt><dd :class="!C.duration_transfer && 'nil'">{{ C.duration_transfer ? formatDuration(C.duration_transfer) : '—' }}</dd>
-                        <dt>Durée totale</dt><dd :class="!C.total_duration && 'nil'" :title="!C.total_duration && C.unfinished ? unfinishedTip(C) : undefined">{{ C.total_duration ? formatDuration(C.total_duration) : '—' }}</dd>
-                        <!-- Raccroché par l'agent : le cas le dit déjà, et phone_agent_hangup fait foi (voxnode118, R4) ; le journal de l'appel
-                             reste dans la page de l'appel -->
-                        <template v-if="!isHangup"><dt>Raccroché par</dt><dd :class="!whoHangup && 'nil'">{{ whoHangup ?? '—' }}</dd></template>
-                    </dl>
-                </div>
-
-                <!-- Appelant : mêmes liens et mêmes mots que la fiche d'Appels -->
-                <div class="part wide">
-                    <h4 class="ui-dlg-h4" :class="(!C || (C.caller && !dlg.data.blacklist && !hist.length)) && 'solo'">Appelant
-                        <span v-if="!C" class="h4-sub"><span class="ui-sk sk-h" /></span>
-                        <span v-else-if="C.caller" class="h4-sub">{{ plural(dlg.data.callerTotal, 'appel', 'appels') }} au total</span>
-                        <span v-if="head?.caller" class="links">
-                            <a class="ui-more" :href="`/calls?caller=${enc(head.caller)}`">Tous ses appels<ChevronRight :size="14" :stroke-width="2" /></a>
-                            <a v-if="callerListed" class="ui-more" :href="`/blacklists?q=${enc(head.caller)}`" target="_blank" rel="noopener">Liste noire<ChevronRight :size="14" :stroke-width="2" /></a>
-                            <button v-else-if="C" type="button" class="ui-more" @click="enrolling = true">Inscrire à la liste noire<ChevronRight :size="14" :stroke-width="2" /></button>
-                        </span>
-                    </h4>
-                    <template v-if="C">
-                        <dl v-if="dlg.data.blacklist" class="ui-facts boxed stack"><dt>Liste noire</dt><dd>{{ blacklistSince || 'oui' }}</dd></dl>
-                        <p v-if="!C.caller" class="ui-note none">Numéro de l'appelant absent.</p>
-                        <div v-else-if="hist.length" class="ui-tbox hist">
-                            <ListTable :cols="histCols" :rows="hist" fixed :row-cls="(h) => h.self && 'self'">
-                                <template #c-play="{ r: h }">
-                                    <div class="rec">
-                                        <button v-if="hasRecord(h)" type="button" class="ui-btn icon sm" :class="player.isCurrent(h.id) && 'on'" :title="player.isPlaying(h.id) ? 'Pause' : 'Écouter'" :aria-label="player.isPlaying(h.id) ? 'Pause' : 'Écouter'" @click="listen(h)"><Pause v-if="player.isPlaying(h.id)" :size="13" :stroke-width="2.4" /><Play v-else :size="13" :stroke-width="2.4" /></button>
-                                        <span v-else class="v" title="Pas d'enregistrement">—</span>
-                                    </div>
-                                </template>
-                                <template #c-when="{ r: h }"><div class="v num cut" data-ui-ok>{{ h.when }}</div></template>
-                                <template #c-agentL="{ r: h }"><div class="v cut" data-ui-ok>{{ h.agentL }}</div></template>
-                                <template #c-brand="{ r: h }"><div class="v cut" data-ui-ok :title="h.brand || undefined">{{ h.brand || '—' }}</div></template>
-                                <template #c-dur="{ r: h }"><div class="v" :title="durTip(h)">{{ durAgent(h) }}</div></template>
-                                <template #c-cases="{ r: h }">
-                                    <div v-if="h.self" class="v">Cet appel</div>
-                                    <div v-else class="v cut" data-ui-ok :title="h.cases.map((x) => `${CASES[x.key].label} : ${motif(x, h)}`).join('\n') || undefined">{{ h.cases.map((x) => CASES[x.key].one).join(', ') || '—' }}</div>
-                                </template>
-                            </ListTable>
-                        </div>
-                    </template>
-                </div>
-            </div>
+            <CallSheet v-if="dlg.id" ref="sheetEl" :id="dlg.id" :centers="sheetCenters" :today="today" :agent-names="agentNames" @loaded="onLoaded" @open="openCall" />
         </DetailDialog>
-        <BlacklistEnroll v-if="C?.caller" v-model:open="enrolling" :number="C.caller" @enrolled="onEnrolled" />
 
         <AudioBar>
             <template #actions>
@@ -1013,7 +791,6 @@ if (import.meta.env.DEV) {
 </template>
 
 <style scoped>
-.dlg-err { margin: 20px; }
 .segs { display: flex; gap: 8px; }
 /* En-tête coupé seulement là où le libellé le dit ; chaque morceau sur une ligne */
 .hp { white-space: nowrap; }
@@ -1048,32 +825,13 @@ if (import.meta.env.DEV) {
 :deep(td .v:has(> .heard)) { white-space: nowrap; }
 .num { font-variant-numeric: tabular-nums; }
 
-/* Fenêtre */
-.ui-dlg-h4 .links { margin-left: auto; display: inline-flex; gap: 16px; }
-.ui-dlg-h4 .links .ui-more { margin-left: 0; white-space: nowrap; }
-.h4-sub { font-weight: 400; color: var(--tx-3); font-size: 13px; }
-/* Deux colonnes de 488 px (comme la fiche d'Appels) : libellés à 170 px, la valeur garde 280 px */
-.ui-facts { --facts-lw: 170px; }
-.ui-facts + .ui-tbox, .ui-facts + .none { margin-top: 10px; }
-/* Squelette de la fenêtre : un libellé et une valeur par ligne de fait (20 px) ; plus précis que le bloc unique de DetailDialog */
-.ui-facts .ui-sk.sk-l { width: 60%; height: 12px; margin: 4px 0; }
-.ui-facts .ui-sk.sk-f { max-width: 100%; height: 12px; margin: 4px 0; }
-.h4-sub .ui-sk.sk-h { display: inline-block; width: 90px; height: 12px; margin: 0; vertical-align: -1px; }
-/* Libellé réservé au plus long des deux (« Écouter » / « Pause », « Copier le lien » / « Lien copié ») : le bouton ne change pas de largeur */
+/* Fenêtre : « Écouté sur ce poste », dans le gris des repères, à la hauteur des boutons */
+.heard-t { display: inline-flex; align-items: center; gap: 4px; height: 30px; font-size: 12.5px; color: var(--tx-3); white-space: nowrap; }
 .swap { display: inline-grid; justify-items: start; }
 .swap > span { grid-area: 1 / 1; }
 .swap > .off { visibility: hidden; }
-/* Appelant sans historique ni liste noire : rien sous le titre, pas de marge réservée */
-.ui-dlg-h4.solo { margin-bottom: 0; }
-/* Historique : cet appel, grisé */
-.hist :deep(tr.self td .v:not(.nil)) { color: var(--tx-3); }
-.hist :deep(.ui-table) { width: 100%; }
-.ui-facts .prev { display: flex; align-items: center; gap: 10px; }
 @media (max-width: 900px) {
     .q { flex: 1 1 100%; }
-    .ui-dlg-h4 { flex-wrap: wrap; }
-    /* Liens de section : chacun sur une ligne entière, quitte à passer à la ligne entre eux */
-    .ui-dlg-h4 .links { margin-left: 0; flex-basis: 100%; flex-wrap: wrap; row-gap: 6px; }
     /* Nom de groupe calé à gauche de sa plage et gardé visible au défilement (la plage dépasse l'écran) */
     /* Colonnes égales assez larges pour « Raccrochés » et « Transférés » (le tableau défile dans sa carte) */
     .cases-t { min-width: 980px; }

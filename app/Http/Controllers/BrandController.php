@@ -79,6 +79,36 @@ class BrandController extends Controller
             'neverBackupAvailable' => $this->hasNeverBackup(),
             'others' => $others,
             'saved' => session('brand_saved'),
+            'facts' => $brand ? $this->facts($brand) : null,
+        ];
+    }
+
+    /**
+     * Ligne de faits sous le titre (décision 7) : transferts 30 j comme la colonne du tableau (BrandTransfers, même fenêtre
+     * que la période « Dates » de la page Appels), ceux des 30 jours d'avant, le dernier, les noms ajoutés depuis les
+     * demandes encore sur la fiche (mêmes que les « demande » du tableau). calls : filtres de la page Appels qui
+     * retrouvent ces transferts (noms de marque des appels comptés, transférés à la marque).
+     */
+    private function facts(Brand $brand): array
+    {
+        $one = [(object) $brand->only(['id', 'name', 'phonenumber'])];
+        $now = BrandTransfers::forBrands($one)[$brand->id] ?? ['n' => 0, 'last' => null, 'shared' => 1, 'names' => []];
+        $prev = BrandTransfers::forBrands($one, BrandTransfers::DAYS)[$brand->id]['n'] ?? 0;
+        $added = array_values(array_unique(array_intersect(BrandName::aliases($brand->aliases), $this->requestAliases($brand->id)[$brand->id] ?? [])));
+
+        return [
+            'n' => $now['n'],
+            'prev' => $prev,
+            'last' => $now['last'],
+            'shared' => $now['shared'],
+            'added' => $added,
+            'calls' => $now['n'] ? http_build_query([
+                'period' => 'range',
+                'from' => BrandTransfers::since()->tz('Europe/Paris')->toDateString(),
+                'to' => now('Europe/Paris')->toDateString(),
+                'outcome' => 'to_brand',
+                'brand_name' => implode(',', $now['names']),
+            ]) : null,
         ];
     }
 
@@ -290,11 +320,11 @@ class BrandController extends Controller
         return $n !== '' && !BrandPhone::normalize($n) && !preg_match('/^\+32\d{8,9}$/', $n) && !preg_match('/^\+33\d{4,6}$/', $n);
     }
 
-    /** Autres noms ajoutés depuis une demande, par fiche : [brand_id => [noms]] (demandes associées ou créées). */
-    private function requestAliases(): array
+    /** Autres noms ajoutés depuis une demande, par fiche : [brand_id => [noms]] (demandes associées ou créées ; une fiche seule avec $brandId). */
+    private function requestAliases(?int $brandId = null): array
     {
         $out = [];
-        foreach (DB::table('brand_requests')->whereIn('status', ['linked', 'created'])->whereNotNull('brand_id')->whereNotNull('added_aliases')->get(['brand_id', 'added_aliases']) as $r) {
+        foreach (DB::table('brand_requests')->whereIn('status', ['linked', 'created'])->when($brandId, fn ($q) => $q->where('brand_id', $brandId))->whereNotNull('brand_id')->whereNotNull('added_aliases')->get(['brand_id', 'added_aliases']) as $r) {
             $out[$r->brand_id] = [...($out[$r->brand_id] ?? []), ...BrandName::aliases($r->added_aliases)];
         }
 

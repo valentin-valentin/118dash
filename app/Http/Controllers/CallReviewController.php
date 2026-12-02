@@ -4,50 +4,33 @@ namespace App\Http\Controllers;
 
 use App\Models\Call;
 use App\Support\Agents;
+use App\Support\CallCases;
 use App\Support\Motifs;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Inertia\Response;
 
 /**
  * Appels à vérifier (plan docs/refonte/a-verifier/plan.md) : les appels à réécouter, un appel par ligne avec tous ses cas.
- * Cas de comportement (ce que l'agent a fait, à juger) :
- *   reported  signalé par l'agent (motif)
- *   hangup    raccroché par l'agent (motif obligatoire)
- *   blacklist appelant sur liste noire
- *   against   transféré à la marque au 1er appel, Backup conseillé (calls.transfer_against_advice, voxnode118 R3) : Backup
- *             était conseillé (premier appel de ce client pour la marque, ou numéro masqué), l'agent a transféré quand même
- *   recall    rappel sous 48 h transféré à la marque (calls.transfer_recall_to_brand, voxnode118 R3) : le client avait déjà
- *             appelé pour cette marque dans les 48 h ; le poste autorise alors le transfert. Les deux cas sont exclusifs et
- *             valent 0 sur Backup, une marque non transférable ou le 118 500
- * Audio (technique, rien n'est reproché à l'agent) : score < 3,6 ; médiocre de 3,1 à 3,5, dégradé sous 3,1 (Qualité ; le
- * score est enregistré à une décimale).
+ * Les cas et leur définition : App\Support\CallCases (la fiche d'un appel les montre aussi, section « Cas »).
  * Période : jour, semaine civile ou 4 semaines, jours de Paris sur called_at ; comparée à J-7, S-1 ou aux 4 semaines
- * d'avant, coupée à la même heure quand la période est en cours.
+ * d'avant, coupée à la même heure quand la période est en cours. Un appel s'ouvre dans la fiche commune
+ * (CallSheet, /data/calls/{id}/detail).
  */
 class CallReviewController extends Controller
 {
-    private const BEHAVIOUR = ['reported', 'hangup', 'blacklist', 'against', 'recall'];
+    private const BEHAVIOUR = CallCases::BEHAVIOUR;
 
-    private const CASES = [...self::BEHAVIOUR, 'audio'];
+    private const CASES = CallCases::CASES;
 
-    // Cas portés par une colonne que voxnode118 ajoute : absents tant que sa migration n'est pas passée
-    private const OPTIONAL_COLUMNS = ['against' => 'transfer_against_advice', 'recall' => 'transfer_recall_to_brand'];
+    private const AUDIO_BAD = CallCases::AUDIO_BAD;
 
-    // Premier jour où chaque cas est enregistré (jour de Paris) : avant, une comparaison mesurerait l'arrivée de la mesure,
-    // pas les appels. Audio : premier appel noté (01/10 01:23) ; against / recall : colonnes de voxnode118 (R3, plan.md)
-    private const RECORDED_SINCE = ['audio' => '2026-10-01', 'against' => '2026-11-09', 'recall' => '2026-11-07'];
-
-    private const AUDIO_BAD = 3.6;
-
-    private const AUDIO_DEGRADED = 3.1;
+    private const AUDIO_DEGRADED = CallCases::AUDIO_DEGRADED;
 
     private const PER_PAGES = [50, 100, 250];
 
@@ -59,6 +42,8 @@ class CallReviewController extends Controller
             'today' => CarbonImmutable::now(self::TZ)->format('Y-m-d'),
             'centers' => collect(config('callcenters'))->reject(fn ($c) => $c['optional'] ?? false)
                 ->map(fn ($c, $k) => ['value' => $k, 'label' => $c['label']])->values(),
+            // Centres pour la fiche d'un appel (CallSheet : centre de l'agent, par noms et préfixes), comme Appels
+            'sheetCenters' => collect(config('callcenters'))->map(fn ($c, $key) => ['key' => $key, 'label' => $c['label'], 'agents' => $c['agents'] ?? [], 'prefixes' => $c['prefixes'] ?? [], 'optional' => (bool) ($c['optional'] ?? false)])->values()->all(),
             // Prénom de chaque agent (« dedi031 Léontine », même source qu'Alertes agents)
             'agentNames' => Agents::names(),
         ]);
@@ -170,7 +155,7 @@ class CallReviewController extends Controller
                 'running' => $running, 'today' => $now->format('Y-m-d'),
             ],
             'summary' => ['cur' => $summary(true), 'prev' => $summary(false)],
-            'since' => self::RECORDED_SINCE,
+            'since' => CallCases::RECORDED_SINCE,
             'ranking' => $ranking,
             'agents' => $options,
             'list' => [
@@ -194,65 +179,6 @@ class CallReviewController extends Controller
         return response()->json(['count' => Call::excludeTests(DB::table('calls'))
             ->where('called_at', '>=', $day->utc())->where('called_at', '<', $day->addDay()->utc())
             ->whereRaw($this->condition('reported'))->count()]);
-    }
-
-    /**
-     * Fenêtre d'un appel : ses cas, son déroulé, le réseau (audio), l'appel précédent pour la même marque (rappel),
-     * la journée de l'agent pour chacun de ses cas, l'appelant (liste noire, ses autres appels).
-     */
-    public function detail(int $id): JsonResponse
-    {
-        $available = $this->availableCases();
-        $select = fn () => Call::excludeTests(DB::table('calls'))->leftJoin('blacklist', 'blacklist.id', '=', 'calls.blacklist_id');
-
-        $call = $select()->where('calls.id', $id)->first([...$this->columns($available), 'calls.who_hangup', 'calls.platform']);
-        abort_unless($call, 404);
-        $row = $this->row($call, $available);
-        $at = CarbonImmutable::parse($call->called_at, 'UTC');
-
-        $history = $call->caller
-            ? $select()->where('calls.caller', $call->caller)->where('calls.id', '!=', $id)->orderByDesc('calls.called_at')->limit(20)->get($this->columns($available))
-                ->map(fn ($r) => $this->row($r, $available))
-            : collect();
-
-        // Rappel : l'appel précédent de cet appelant pour la même marque, dans les 48 h
-        $previous = null;
-        if (collect($row['cases'])->contains('key', 'recall') && $call->caller && $call->brand_name) {
-            $p = $select()->where('calls.caller', $call->caller)->where('calls.brand_name', $call->brand_name)
-                ->where('calls.called_at', '<', $at)->where('calls.called_at', '>=', $at->subHours(48))
-                ->orderByDesc('calls.called_at')->first($this->columns($available));
-            $previous = $p ? $this->row($p, $available) : null;
-        }
-
-        // Journée de l'agent (jour de Paris) : chaque cas, les décrochés, les mesurés et le score moyen
-        $agentDay = null;
-        if ($call->agent_name) {
-            $day = $at->setTimezone(self::TZ)->startOfDay();
-            $s = Call::excludeTests(DB::table('calls'))->where('agent_name', $call->agent_name)
-                ->where('called_at', '>=', $day->utc())->where('called_at', '<', $day->addDay()->utc())
-                ->selectRaw(implode(', ', [
-                    ...array_map(fn ($c) => "SUM(CASE WHEN {$this->condition($c)} THEN 1 ELSE 0 END) AS `{$c}`", $available),
-                    'SUM(CASE WHEN calls.phone_answered_at IS NOT NULL THEN 1 ELSE 0 END) AS answered',
-                    'COUNT(calls.audio_quality) AS measured', 'AVG(calls.audio_quality) AS mos',
-                ]))->first();
-            $agentDay = collect($s)->map(fn ($v, $k) => $k === 'mos' ? ($v === null ? null : round((float) $v, 2)) : (int) $v)->all()
-                + ['date' => $day->format('Y-m-d')];
-        }
-
-        return response()->json([
-            'call' => $row + [
-                'duration_transfer' => $call->duration_transfer === null ? null : (int) $call->duration_transfer,
-                'who_hangup' => $call->who_hangup,
-                'platform' => $call->platform === 'selfhosted' ? 'server' : 'voxnode',
-                'answered' => $call->phone_answered_at !== null,
-            ],
-            'quality' => DB::table('call_quality')->where('call_id', $id)->first(['loss_pct', 'sent_loss_pct', 'jitter_median_ms', 'jitter_max_ms', 'rtt_avg_ms', 'rtt_max_ms']),
-            'agentDay' => $agentDay,
-            'previous' => $previous,
-            'blacklist' => $this->blacklist($call->caller),
-            'callerTotal' => $call->caller ? Call::excludeTests(DB::table('calls'))->where('caller', $call->caller)->count() : 0,
-            'history' => $history,
-        ]);
     }
 
     // ─── Outils ───────────────────────────────────────────────────────────────────
@@ -358,34 +284,18 @@ class CallReviewController extends Controller
         return $best;
     }
 
-    /** Entrée de liste noire de l'appelant (la plus ancienne inscription : « depuis le … », glossaire) ; date en ISO (UTC). */
-    private function blacklist(?string $caller): ?array
-    {
-        $entry = $caller ? DB::table('blacklist')->where('phonenumber', $caller)->orderBy('created_at')->orderBy('id')->first(['note', 'source', 'created_at']) : null;
-
-        return $entry ? [
-            'note' => $entry->note,
-            'source' => $entry->source,
-            'created_at' => $entry->created_at ? Carbon::parse($entry->created_at, 'UTC')->toIso8601String() : null,
-        ] : null;
-    }
-
     private function columns(array $available): array
     {
         return [
-            'calls.id', 'calls.called_at', 'calls.agent_name', 'calls.called', 'calls.caller', 'calls.brand_name', 'calls.brand_phonenumber',
-            'calls.duration_agent', 'calls.duration_transfer', 'calls.total_duration', 'calls.phone_answered_at', 'calls.record_agent', 'calls.record_transfer', 'calls.audio_quality',
-            'calls.phone_reported_by_agent', 'calls.phone_reported_by_agent_reason', 'calls.phone_agent_hangup', 'calls.phone_agent_hangup_reason',
-            'calls.blacklist_id', 'blacklist.note as blacklist_note',
-            ...collect(self::OPTIONAL_COLUMNS)->only($available)->map(fn ($column) => "calls.{$column}")->values()->all(),
+            'calls.id', 'calls.called_at', 'calls.agent_name', 'calls.called', 'calls.caller', 'calls.brand_name',
+            'calls.duration_agent', 'calls.duration_transfer', 'calls.total_duration', 'calls.phone_answered_at', 'calls.record_agent', 'calls.record_transfer',
+            ...CallCases::columns($available),
         ];
     }
 
     /** Un appel et ses cas, dans l'ordre du métier (comportement, puis audio). */
     private function row(object $r, array $available): array
     {
-        $backup = $this->backupNumber();
-
         return [
             'id' => $r->id,
             'at' => Carbon::parse($r->called_at, 'UTC')->toIso8601String(),
@@ -400,54 +310,22 @@ class CallReviewController extends Controller
             'unfinished' => $r->phone_answered_at !== null && !$r->total_duration,
             'record_agent' => $r->record_agent ?: null,
             'record_transfer' => $r->record_transfer ?: null,
-            'cases' => array_values(array_filter([
-                $r->phone_reported_by_agent ? ['key' => 'reported', 'detail' => $r->phone_reported_by_agent_reason] : null,
-                $r->phone_agent_hangup ? ['key' => 'hangup', 'detail' => $r->phone_agent_hangup_reason] : null,
-                $r->blacklist_id ? ['key' => 'blacklist', 'detail' => $r->blacklist_note] : null,
-                // Renvoyé au service interne quand la marque n'était pas joignable par notre serveur (numéro de BACKUP)
-                in_array('against', $available, true) && $r->transfer_against_advice
-                    ? ['key' => 'against', 'toInternal' => $backup !== null && str_ends_with((string) $r->brand_phonenumber, $backup)]
-                    : null,
-                in_array('recall', $available, true) && $r->transfer_recall_to_brand ? ['key' => 'recall'] : null,
-                $r->audio_quality !== null && $r->audio_quality < self::AUDIO_BAD ? ['key' => 'audio', 'mos' => (float) $r->audio_quality] : null,
-            ])),
+            'cases' => CallCases::list($r, $available),
         ];
     }
 
     private function condition(string $case): string
     {
-        return match ($case) {
-            'reported' => 'calls.phone_reported_by_agent = 1',
-            'hangup' => 'calls.phone_agent_hangup = 1',
-            'blacklist' => 'calls.blacklist_id IS NOT NULL',
-            'against' => 'calls.transfer_against_advice = 1',
-            'recall' => 'calls.transfer_recall_to_brand = 1',
-            'audio' => 'calls.audio_quality < '.self::AUDIO_BAD,
-        };
+        return CallCases::condition($case);
     }
 
-    /** Au moins un des cas ; aucun cas = aucun appel. */
     private function any(array $cases): string
     {
-        return $cases ? '('.implode(' OR ', array_map(fn ($c) => $this->condition($c), $cases)).')' : '0 = 1';
+        return CallCases::any($cases);
     }
 
-    /** Cas proposés : tous, sauf ceux dont la colonne (ajoutée par voxnode118) n'existe pas encore ; vérifié une fois par heure. */
     private function availableCases(): array
     {
-        return array_values(array_filter(self::CASES, fn ($c) => !isset(self::OPTIONAL_COLUMNS[$c])
-            || Cache::remember('calls:has-'.self::OPTIONAL_COLUMNS[$c], 3600, fn () => Schema::hasColumn('calls', self::OPTIONAL_COLUMNS[$c]))));
-    }
-
-    /** Numéro de la marque BACKUP, sans indicatif, pour reconnaître un transfert vers elle (fin du numéro). */
-    private function backupNumber(): ?string
-    {
-        static $n = false;
-        if ($n === false) {
-            $number = DB::table('brands')->where('name', 'BACKUP')->value('phonenumber');
-            $n = $number ? substr(preg_replace('/\D/', '', $number), -9) : null;
-        }
-
-        return $n;
+        return CallCases::available();
     }
 }

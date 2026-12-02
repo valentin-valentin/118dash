@@ -9,10 +9,14 @@ import { isNil } from '@/components/kit/table'
 import { isOn, play } from '@/composables/useAudioPlayer'
 import { OUTCOMES, agentFull, carrierName, centerOf, formatDuration, formatPhone, isMasked, longDateTime, parisDay, platformLabel, shortDateTime } from '@/lib/calls'
 import { motifCode, motifLabel } from '@/lib/motifs'
+import { CASES, caseNote, motif } from '@/lib/cases'
 
 /**
- * Fiche d'un appel (fenêtre de la page Appels, ouverte par ?appel= ; /calls/{id} y redirige) : déroulé et écoute, l'appel (appelant, numéro appelé,
- * agent, marque), argent, qualité audio, remarques de l'agent, évaluation, SMS, autres appels du même numéro.
+ * Fiche d'un appel, la seule de l'application (Appels, À vérifier, Liste noire, Qualité ; ouverte par ?appel= ; /calls/{id}
+ * y redirige) : en tête, ses cas à vérifier s'il en a (même source que la liste d'À vérifier, app/Support/CallCases.php),
+ * puis déroulé et écoute, l'appel (appelant, numéro appelé, agent, marque), argent, qualité audio, remarques de l'agent,
+ * évaluation, SMS, autres appels du même numéro. Les outils propres à une page (navigation ‹ ›, Écouter) sont dans
+ * les actions de sa fenêtre.
  * Deux colonnes à partir de 900 px, puis « Appels de ce numéro » sur toute la largeur. Émet « loaded » (la fiche lue : titre de la fenêtre) et « open » (un autre appel du numéro).
  */
 const props = defineProps({
@@ -143,8 +147,10 @@ const title = computed(() => (c.value ? `${masked.value ? 'Numéro masqué' : fo
 function item(part) {
     const x = c.value
     // L'enregistrement de la partie agent ne contient pas la mise en attente (n° 1788317 : 2:22 avec l'agent, fichier de 1:05)
-    const sub = `${shortDateTime(x.called_at, year.value)} · ${part === 'agent' ? (Number(x.phone_duration_pause) > 0 ? 'sans mise en attente' : "avec l'agent") : 'transfert'}`
-    const it = { key: `${x.id}-${part}`, url: part === 'agent' ? x.record_agent : x.record_transfer, title: title.value, sub, callId: x.id }
+    // Le cas mis en avant reste sous les yeux pendant l'écoute (« Raccroché · y a personne »)
+    const sub = `${join(shortDateTime(x.called_at, year.value), caseNote(cases.value[0], x.brand_name))} · ${part === 'agent' ? (Number(x.phone_duration_pause) > 0 ? 'sans mise en attente' : "avec l'agent") : 'transfert'}`
+    // listen : une vraie écoute de la partie agent est signalée (« Écouté sur ce poste » d'À vérifier, useAudioPlayer.onListened)
+    const it = { key: `${x.id}-${part}`, url: part === 'agent' ? x.record_agent : x.record_transfer, title: title.value, sub, callId: x.id, part, listen: part === 'agent' ? x.id : undefined }
     return it
 }
 function listen(part) {
@@ -167,16 +173,40 @@ const measures = (...a) => a.filter(([v]) => v != null).map(([v, u, d, l]) => nb
 const remarks = computed(() => {
     const x = c.value
     if (!x) return []
-    const backup = D.value.outcome === 'backup'
+    // Raccroché, signalé et transferts sont des cas : section « Cas », en tête
     return [
-        x.phone_agent_hangup && { label: "Raccroché par l'agent", detail: motifLabel(x.phone_agent_hangup_reason), code: motifCode(x.phone_agent_hangup_reason) },
-        x.phone_reported_by_agent && { label: "Signalé par l'agent", detail: motifLabel(x.phone_reported_by_agent_reason), code: motifCode(x.phone_reported_by_agent_reason) },
         x.phone_cant_provide_service && { label: 'Service impossible à rendre', detail: motifLabel(x.phone_cant_provide_service_reason), code: motifCode(x.phone_cant_provide_service_reason) },
         x.callback_for_offer && { label: 'Rappel pour une offre', detail: null },
-        x.transfer_against_advice && { label: 'Transféré contre la suggestion', detail: backup ? "l'agent a choisi la marque ; l'appel a fini au Backup" : "Backup suggéré, l'agent a choisi la marque" },
-        x.transfer_recall_to_brand && { label: 'Rappel transféré à la marque', detail: backup ? "l'appel a fini au Backup" : 'le client avait appelé cette marque dans les 48 h' },
     ].filter(Boolean)
 })
+
+// ─── Cas (section en tête) : même source que la liste d'À vérifier (CallController::detail → review) ───
+const review = computed(() => D.value?.review ?? null)
+const cases = computed(() => review.value?.cases ?? [])
+const hasAudioCase = computed(() => cases.value.some((x) => x.key === 'audio'))
+const plural = (n, one, many) => `${Number(n).toLocaleString('fr-FR')} ${n > 1 ? many : one}`
+// Journée de l'agent pour chacun des cas de l'appel (« 6 raccrochés sur 70 décrochés »)
+const DAY_TEXT = {
+    reported: (n) => plural(n, 'signalé', 'signalés'),
+    hangup: (n) => plural(n, 'raccroché', 'raccrochés'),
+    blacklist: (n) => `${plural(n, 'appel', 'appels')} sur liste noire`,
+    against: (n) => `${plural(n, 'transfert', 'transferts')} à la marque au 1er appel`,
+    recall: (n) => `${plural(n, 'rappel', 'rappels')} sous 48 h ${n > 1 ? 'transférés' : 'transféré'} à la marque`,
+}
+const agentDay = computed(() => {
+    const a = review.value?.agentDay
+    if (!a) return []
+    return cases.value.map((x) => (x.key === 'audio'
+        ? `${plural(a.audio, 'médiocre ou dégradé', 'médiocres ou dégradés')} sur ${plural(a.measured, 'mesuré', 'mesurés')} · score moyen ${a.mos == null ? '—' : dec(a.mos, 2)}`
+        : `${DAY_TEXT[x.key](a[x.key] ?? 0)} sur ${plural(a.answered, 'décroché', 'décrochés')}`))
+})
+const previous = computed(() => review.value?.previous ?? null)
+function listenPrevious() {
+    const p = previous.value
+    play({ key: `${p.id}-agent`, url: p.record_agent, title: `${formatPhone(c.value.caller)} · ${agentFull(p.agent, props.agentNames) ?? ''}`, sub: `${shortDateTime(p.at, year.value)} · appel précédent`, callId: p.id, part: 'agent', listen: p.id })
+}
+// « Appels de ce numéro » : colonne Cas seulement si l'un d'eux en a (sinon une colonne de « — »)
+const othersHaveCases = computed(() => others.value.some((o) => o.cases?.length))
 
 const RATING_ISSUES = { ratings_issue_microphone_quality: 'qualité du micro', ratings_issue_bad_lang: 'langage', ratings_issue_bad_understanding: 'compréhension', ratings_issue_bad_answers: 'réponses', ratings_issue_not_happy: 'client mécontent', ratings_issue_swearing: 'insultes', ratings_issue_duration: 'durée' }
 const ratingIssues = computed(() => Object.entries(RATING_ISSUES).filter(([k]) => c.value?.[k]).map(([, l]) => l))
@@ -204,9 +234,10 @@ const links = computed(() => {
         agentDay: `/calls?agent_name=${enc(x.agent_name)}&period=day&date=${d}`,
         agentQuality: `/quality?agent_name=${enc(x.agent_name)}&month=${d.slice(0, 7)}`,
         brandDay: `/calls?brand_name=${enc(x.brand_name)}&period=day&date=${d}`,
-        review: `/calls-to-review?period=day&date=${d}&q=${enc(x.caller)}`,
         request: D.value.brand_request ? `/brands/requests/${D.value.brand_request.name_key}` : null,
         allCalls: `/calls?q=${enc(x.caller)}&period=all`,
+        agentReview: `/calls-to-review?period=day&date=${d}&agent=${enc(x.agent_name)}`,
+        agentAlerts: `/agent-alerts?agent=${enc(x.agent_name)}&date=${d}`,
     }
 })
 // Résultat donné par le serveur (CallController::outcome), mêmes mots que la liste et la fiche
@@ -252,12 +283,44 @@ function listenOther(o) {
     <div v-else-if="error" class="msg" :title="`Réponse du serveur : ${error}`"><Notice tone="error" text="Impossible de charger l'appel." action="Réessayer" :closable="false" @act="load(id)" /></div>
     <div v-else-if="!c" class="ui-sk" />
     <div v-else class="ui-dlg-cols sheet">
+        <!-- ─── En tête : les cas à vérifier de l'appel (signalé, raccroché, liste noire, transferts, audio), et leurs faits ─── -->
+        <section v-if="cases.length" class="wide cases" data-sheet-cases>
+            <h4 class="ui-dlg-h4">Cas
+                <span v-if="c.agent_name" class="links">
+                    <a :href="links.agentReview" class="ui-more">Ses appels à vérifier ce jour<ChevronRight :size="13" :stroke-width="2" /></a>
+                    <a :href="links.agentAlerts" class="ui-more">Ses alertes ce jour<ChevronRight :size="13" :stroke-width="2" /></a>
+                </span>
+            </h4>
+            <dl class="ui-facts">
+                <template v-for="x in cases" :key="x.key">
+                    <div>
+                        <dt :title="`${CASES[x.key].label} : ${CASES[x.key].tip.charAt(0).toLowerCase()}${CASES[x.key].tip.slice(1)}`">{{ CASES[x.key].one }}</dt>
+                        <dd :class="motif(x, c.brand_name) === '—' && 'nil'" :title="x.key === 'reported' || x.key === 'hangup' ? motifCode(x.detail) : undefined">{{ motif(x, c.brand_name) }}<span v-if="x.key === 'against' && parts.transfer" class="ui-muted"> · transfert de {{ clock(parts.transfer) }}</span></dd>
+                    </div>
+                    <div v-if="x.key === 'recall'">
+                        <dt>Appel précédent</dt>
+                        <dd v-if="previous">
+                            <span class="rec">
+                                <button v-if="previous.record_agent" type="button" class="ui-btn icon sm" :class="isOn(`${previous.id}-agent`) && 'on'" :aria-label="isOn(`${previous.id}-agent`) ? 'Pause' : 'Écouter l\'appel précédent'" @click="listenPrevious"><Pause v-if="isOn(`${previous.id}-agent`)" :size="13" :stroke-width="2.4" /><Play v-else :size="13" :stroke-width="2.4" /></button>
+                                <button type="button" class="ui-more sm" @click="emit('open', previous.id)">{{ shortDateTime(previous.at, year) }}<ChevronRight :size="12" :stroke-width="2" /></button>
+                            </span>
+                            <div class="sub">{{ agentFull(previous.agent, agentNames) ?? '—' }}</div>
+                        </dd>
+                        <dd v-else class="nil">Aucun appel de ce numéro pour cette marque dans les 48 h</dd>
+                    </div>
+                </template>
+                <div v-if="agentDay.length">
+                    <dt>L'agent ce jour‑là</dt>
+                    <dd><template v-for="(t, i) in agentDay" :key="i"><br v-if="i" />{{ t }}</template></dd>
+                </div>
+            </dl>
+        </section>
         <!-- ─── Colonne gauche : ce qui s'est passé ─── -->
         <div class="col">
             <section>
                 <h4 class="ui-dlg-h4">Déroulé</h4>
                 <dl class="ui-facts">
-                    <div><dt>Résultat</dt><dd>{{ outcome }}<span v-if="c.phone_agent_hangup" class="ui-muted"> · raccroché par l'agent</span><div v-if="pending" class="sub">durées à la fin de l'appel</div><div v-else-if="noTotal" class="sub" :title="NO_TOTAL_TIP">durée totale non reçue</div></dd></div>
+                    <div><dt>Résultat</dt><dd>{{ outcome }}<div v-if="pending" class="sub">durées à la fin de l'appel</div><div v-else-if="noTotal" class="sub" :title="NO_TOTAL_TIP">durée totale non reçue</div></dd></div>
                     <!-- En cours : seulement ce qui est déjà connu (la durée avec l'agent, si elle est écrite) -->
                     <div v-if="!pending"><dt>Attente</dt><dd v-if="noTotal" class="nil" :title="NO_TOTAL_TIP">—</dd><dd v-else><span :class="!parts.wait && 'nil'">{{ clock(parts.wait) }}</span><div v-if="waitParts.text" class="sub" :title="waitParts.rest ? REST_TIP.wait : undefined">{{ waitParts.text }}</div></dd></div>
                     <div v-if="!pending || parts.agent">
@@ -291,16 +354,17 @@ function listenOther(o) {
             </section>
 
             <section v-if="remarks.length">
-                <h4 class="ui-dlg-h4">Remarques de l'agent<a :href="links.review" class="ui-more">À vérifier<ChevronRight :size="13" :stroke-width="2" /></a></h4>
+                <h4 class="ui-dlg-h4">Remarques de l'agent</h4>
                 <dl class="ui-facts">
                     <div v-for="r in remarks" :key="r.label"><dt>{{ r.label }}</dt><dd :class="!r.detail && 'nil'" :title="r.code">{{ r.detail || '—' }}</dd></div>
                 </dl>
             </section>
 
-            <section v-if="mos != null || quality">
+            <!-- Score : dans « Cas » quand l'audio est un cas ; ici, les mesures du réseau -->
+            <section v-if="(mos != null && !hasAudioCase) || quality">
                 <h4 class="ui-dlg-h4">Qualité audio</h4>
                 <dl class="ui-facts">
-                    <div><dt>Score</dt><dd :class="mos == null ? 'nil' : mos < 3.1 && 'ui-neg'" title="Score audio du poste de l'agent, de 1 à 5 ; dégradé sous 3,1 (règle de la page Qualité)">{{ dec(mos) }}<span v-if="mos != null && mos < 3.1"> · dégradé</span></dd></div>
+                    <div v-if="!hasAudioCase"><dt>Score</dt><dd :class="mos == null ? 'nil' : mos < 3.1 && 'ui-neg'" title="Score audio du poste de l'agent, de 1 à 5 ; dégradé sous 3,1 (règle de la page Qualité)">{{ dec(mos) }}<span v-if="mos != null && mos < 3.1"> · dégradé</span></dd></div>
                     <template v-if="quality">
                         <div v-for="[l, a, b] in [['Paquets perdus', [quality.loss_pct, '%', 1, 'à la réception'], [quality.sent_loss_pct, '%', 1, 'à l\'envoi']], ['Gigue', [quality.jitter_median_ms, 'ms', 0, 'médiane'], [quality.jitter_max_ms, 'ms', 0, 'au plus']], ['Aller-retour', [quality.rtt_avg_ms, 'ms', 0, 'en moyenne'], [quality.rtt_max_ms, 'ms', 0, 'au plus']]]" :key="l"><dt>{{ l }}</dt><dd :class="measures(a, b) === '—' && 'nil'">{{ measures(a, b) }}</dd></div>
                     </template>
@@ -420,7 +484,7 @@ function listenOther(o) {
             <div v-else>
                 <div class="ui-tscroll">
                     <table class="ui-table oth roll">
-                        <thead><tr><th class="l">Date</th><th class="l">Résultat</th><th class="l">Marque</th><th class="l">Agent</th><th>Avec l'agent</th><th>Durée totale</th></tr></thead>
+                        <thead><tr><th class="l">Date</th><th class="l">Résultat</th><th class="l">Marque</th><th class="l">Agent</th><th>Avec l'agent</th><th>Durée totale</th><th v-if="othersHaveCases" class="l" title="Cas à vérifier de l'appel (motif en survolant)">Cas</th></tr></thead>
                         <tbody>
                             <tr v-for="o in others" :key="o.id" class="r-link" @click="emit('open', o.id)">
                                 <td class="l nw">{{ o.when }}</td>
@@ -430,6 +494,7 @@ function listenOther(o) {
                                 <td :class="!(Number(o.duration_agent) > 0) && 'zero'"><span class="rec r">
                                     <button v-if="o.record_agent && Number(o.duration_agent) > 0" type="button" class="ui-btn icon sm" :class="isOn(`${o.id}-agent`) && 'on'" :aria-label="isOn(`${o.id}-agent`) ? 'Pause' : 'Écouter la partie agent'" @click.stop="listenOther(o)"><Pause v-if="isOn(`${o.id}-agent`)" :size="13" :stroke-width="2.4" /><Play v-else :size="13" :stroke-width="2.4" /></button><span class="n">{{ Number(o.duration_agent) > 0 ? clock(o.duration_agent) : '—' }}</span></span></td>
                                 <td :class="isNil(o.total == null ? '—' : clock(o.total)) && 'zero'" :title="o.no_total ? NO_TOTAL_TIP : undefined">{{ o.total == null ? '—' : clock(o.total) }}</td>
+                                <td v-if="othersHaveCases" class="l" :class="!o.cases.length && 'zero'"><span class="cut" data-ui-ok :title="o.cases.map((x) => `${CASES[x.key].label} : ${motif(x, o.brand_name)}`).join('\n') || undefined">{{ o.cases.map((x) => CASES[x.key].one).join(', ') || '—' }}</span></td>
                             </tr>
                         </tbody>
                     </table>
@@ -450,8 +515,9 @@ function listenOther(o) {
 .sheet { grid-template-columns: repeat(2, minmax(0, 480px)) minmax(0, 1fr); justify-content: start; }
 .ui-tag.bl { height: 20px; margin-left: 4px; }
 .col { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
-/* Faits (.ui-facts du thème) : libellés de 124 px (104 px sur téléphone, toujours à côté de la valeur) */
-.sheet .ui-facts { --facts-lw: 124px; }
+/* Faits (.ui-facts du thème) : libellés de 150 px, la place du plus long (« Transféré au 1er appel », section Cas) ; 104 px sur
+   téléphone, toujours à côté de la valeur */
+.sheet .ui-facts { --facts-lw: 150px; }
 .sheet .ui-facts > div { gap: 12px; }
 .sheet .ui-facts dd { min-height: 20px; }
 .sub { font-size: 12px; line-height: 17px; color: var(--tx-3); }
@@ -474,6 +540,11 @@ function listenOther(o) {
 .vxl .cpb { margin: -4px 0 -3px 4px; vertical-align: top; }
 .ui-more.sm { font-size: 12.5px; gap: 3px; vertical-align: 0; }
 .lnk { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 1px; }
+.cases .links { margin-left: auto; display: inline-flex; gap: 16px; }
+.cases .links .ui-more { margin-left: 0; white-space: nowrap; }
+/* Cas : sur la largeur des deux colonnes (liens au bout de la droite), valeurs au même x que les faits dessous ; une phrase
+   longue (« 1 médiocre ou dégradé sur 13 mesurés · score moyen 4,18 ») tient sur une ligne */
+.cases { max-width: 984px; }
 .h4s { font-weight: 400; font-size: 12.5px; color: var(--tx-3); }
 /* Sans cadre propre : filets d'en-tête et de rangées seulement, texte au x du titre de la section */
 .oth { --edge-x: 0px; }
@@ -487,6 +558,8 @@ function listenOther(o) {
 @media (max-width: 900px) {
     .sheet { grid-template-columns: minmax(0, 1fr); }
     .sheet .ui-facts { --facts-lw: 104px; }
+    .cases .ui-dlg-h4 { flex-wrap: wrap; }
+    .cases .links { margin-left: 0; flex-basis: 100%; flex-wrap: wrap; row-gap: 6px; }
 }
 @media (max-width: 600px) {
     .sheet .ui-facts > div { grid-template-columns: var(--facts-lw) minmax(0, 1fr); gap: 12px; }

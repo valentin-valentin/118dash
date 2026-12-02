@@ -349,12 +349,12 @@ Il n'y a pas d'état « traitée » : la page est déjà sur la demande suivante
 | Touche | L (piles 1-3) | L (piles 4-6) | D | F (hors champ) | P | R |
 |---|---|---|---|---|---|---|
 | `↓` / `j` · `↑` / `k` | demande suivante / précédente | idem | idem (la désignation se perd) | — | `↓` / `↑` seulement : résultat suivant / précédent (`j`/`k` s'écrivent dans la recherche) | ligne suivante / précédente |
-| `Entrée` | — (la barre dit « Choisir une marque ») | **ouvre** le formulaire | **associe** la demande ouverte, puis suivante | — | désigne le résultat ; « Créer « X » » ouvre le formulaire | — |
+| `Entrée` | — (la barre dit « Choisir une marque ») | piles 4-5 : **ouvre** le formulaire ; pile 6 « Sans numéro » : **cherche le numéro sur Google**, comme `g` (réponse 9 du propriétaire) | **associe** la demande ouverte, puis suivante | — | désigne le résultat ; « Créer « X » » ouvre le formulaire | — |
 | `⌘/Ctrl+Entrée` | lignes cochées : ouvre le récapitulatif | idem | lignes cochées : ouvre le récapitulatif ; sinon — | **crée**, puis suivante | — | **applique le lot** |
 | `1`–`5` (code) | désigne la candidate n | désigne la candidate n | change de candidate | — | — | — |
 | `n` puis `1`–`5` | — | ouvre le formulaire avec le numéro n | — | met le numéro n dans le champ | — | — |
 | `/` | palette | idem | idem | idem | — | — |
-| `c` | ouvre le formulaire | idem | idem (la désignation est retirée) | — | — | — |
+| `c` | ouvre le formulaire | idem ; en « Sans numéro », c'est le geste volontaire pour créer sans numéro (bouton secondaire « Créer ») | idem (la désignation est retirée) | — | — | — |
 | `⌫` / `Suppr` | **sans marque**, puis suivante (annulable) | idem | idem | idem | — | — |
 | `s` | passe (en bas de la pile, et gardée dans « passées ») | idem | idem | ferme le formulaire et passe | — | — |
 | `u` | annule la dernière action de la séance (un lot entier si c'était un lot) ; répétée, remonte la séance | idem | idem | idem | — | — |

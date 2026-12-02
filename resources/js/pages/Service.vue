@@ -1320,6 +1320,37 @@ const blockRjDays = computed(() => {
     return { sub: `${rjSub(RV.value, !!d.prev).replace(/ · vs .*$/, '')}${d.prev ? ' · vs le même jour de la semaine précédente' : ''}`, t: rjGrid({ x: d.cur.total, y: T.y, why: T.why, ltip: d.prev ? `Comparé : ${prevName(RV.value)}` : undefined }, rjDayRows(d), 'Jour') }
 })
 
+// ─── Rejets de la nuit (réponse 11 du propriétaire) ─────────────────────────
+// De 20:00 la veille à 08:00, même analyse que le bloc Appels rejetés (plage « night » de RejectedCallAnalyzer) : aucun rejet
+// compté deux fois. Vue Jour : la nuit qui précède le jour ; Semaine, 4 semaines : les nuits de la période, une rangée par nuit
+// (rangée au jour où elle finit), comparée à la même nuit de la semaine précédente. Aujourd'hui avant 08:00 : la nuit en cours
+// (night.cur.end, coupure du serveur). Même réponse que le bloc (/data/service/rejected) : son erreur est dite au-dessus.
+const nightOf = (date) => {
+    const p = addDays(date, -1)
+    return NB(parse(p).getMonth() === parse(date).getMonth() ? `nuit du ${WDL[parse(p).getDay()]} ${parse(p).getDate() === 1 ? '1er' : parse(p).getDate()} au ${longDate(date)}` : `nuit du ${longDate(p)} au ${longDate(date)}`)
+}
+// « Jeu 15 → 16 » : la nuit du jeudi 15 au vendredi 16
+const nightLabel = (date) => { const p = parse(addDays(date, -1)); return `${WD[p.getDay()]} ${p.getDate()} → ${parse(date).getDate()}` }
+const blockNight = computed(() => {
+    const v = RV.value
+    if (RJ.error) return null
+    const d = RJ.data?.night
+    const cut = d && d.cur.end.slice(11) < '08:00' ? d.cur.end.slice(11) : null
+    const range = v.kind === 'day'
+        ? `sur un numéro inactif, de 20:00 la veille à\u00a0${cut ?? '08:00'}${cut ? ', en cours' : ''}`
+        : `sur un numéro inactif, de 20:00 à 08:00${cut ? `, la dernière jusqu'à\u00a0${cut}` : ''}`
+    if (!d) return { sub: range, t: null }
+    const vs = !d.prev ? '' : v.kind === 'day' ? `vs ${nightOf(v.prev.to)}` : 'vs la même nuit de la semaine précédente'
+    const sub = [range, d.cur.total.total || d.prev?.total.total ? vs : ''].filter(Boolean).join(' · ')
+    if (!d.cur.total.total) return { sub: range, t: null, none: `Aucun appel rejeté la nuit${d.prev?.total.total ? ` (${vs.replace(/^vs /, '')} : ${nf(d.prev.total.total)})` : ''}.` }
+    const total = { x: d.cur.total, y: d.prev?.total ?? null, why: 'Pas de période comparée', label: v.kind === 'day' ? nightLabel(v.cur.to) : 'Total', ltip: v.kind === 'day' ? cap(nightOf(v.cur.to)) : `${nf(d.cur.days.length)} nuits` }
+    const byDate = Object.fromEntries([...d.cur.days, ...(d.prev?.days ?? [])].map((x) => [x.date, x]))
+    const rows = v.kind === 'day' ? [] : d.cur.days.map((x, i) => {
+        return { key: `n${x.date}`, label: nightLabel(x.date), ltip: cap(nightOf(x.date)), x, y: byDate[addDays(x.date, -7)] ?? null, why: 'Pas de valeur à comparer', now: cut && i === d.cur.days.length - 1 ? 'en cours' : null, link: { period: 'day', date: x.date } }
+    })
+    return { sub, t: rjGrid(total, rows, 'Nuit', v.kind === 'day' ? '86px' : '104px') }
+})
+
 // Mois par mois : les 12 derniers mois civils, chacun comparé au mois précédent à jour égal (/data/service/rejected/months)
 const RM = reactive({ key: '', data: null, loading: false, error: false })
 const rmQ = computed(() => ({ ...(RV.value.until && RV.value.cur.to === today.value ? { until: RV.value.until } : {}), ...rjFilterQ.value }))
@@ -1840,6 +1871,9 @@ if (import.meta.env.DEV) {
         'rejetes-mois-fenetre': async () => { f.rj = 'mois'; await settle(); const m = RM.data?.months.filter((x) => x.cur.total).pop()?.month ?? RM.data?.months.at(-1)?.month; await openRjMonth(m) },
         'rejetes-filtre': async () => { const s0 = rjOptions.sources[0]?.value; if (s0 != null) f.source_id = [s0]; await settle() },
         'rejetes-erreur': () => { Object.assign(RJ, { error: true, data: null, loading: false }) },
+        // Rejets de la nuit : aucune ; nuit en cours (aujourd'hui avant 08:00, coupée à 06:30 comme par le serveur)
+        'nuit-vide': async () => { await settle(); const n = RJ.data.night; const z = (t) => Object.fromEntries(Object.keys(t).map((k) => [k, 0])); RJ.data = { ...RJ.data, night: { ...n, cur: { ...n.cur, total: z(n.cur.total), days: n.cur.days.map((x) => ({ ...z(x), date: x.date })) } } } },
+        'nuit-en-cours': async () => { await settle(); const n = RJ.data.night; RJ.data = { ...RJ.data, night: { ...n, cur: { ...n.cur, end: `${n.cur.to} 06:30` } } } },
         ...Object.fromEntries(Object.keys(M_BY).map((k) => [`mesure-${k}`, () => { gridM.value = k }])),
         // Fenêtres ouvertes dont la liste n'a pas pu être lue, ou est vide
         'fenetre-numero-erreur': async () => { await settle(); await openRj(String(RJ.data.cur.numbers[0].key)); Object.assign(rjCalls, { list: null, error: true }) },
@@ -1853,6 +1887,7 @@ if (import.meta.env.DEV) {
         if (!v.closed && !v.notYet) out.push('actualisation', 'erreur-actualisation', 'valeur-comparee')
         if (blockRj.value) out.push('rejetes-chargement', 'rejetes-erreur', 'rejetes-mois', 'rejetes-mois-chargement', 'rejetes-mois-erreur', 'rejetes-mois-fenetre', 'rejetes-filtre')
         if (blockRj.value && v.kind !== 'day') out.push('rejetes-jours')
+        if (blockNight.value?.t) out.push('nuit-vide', 'nuit-en-cours')
         if (block4.value && v.kind !== 'day') out.push('equipes-par-jour', ...(teams.value.length ? ['equipes-par-jour-lamia', 'equipes-par-jour-chargement'] : []))
         if (block2.value || blockDays.value || block3grid.value) out.push('voxnode')
         if (teams.value.length && (block2.value?.t || block3grid.value)) out.push('equipe-lamia')
@@ -2059,6 +2094,17 @@ if (import.meta.env.DEV) {
                 <p v-else-if="!blockRj.t" class="ui-note">{{ blockRj.none }}</p>
                 <div v-else-if="rjView === 'jours' && blockRjDays" class="ui-card"><ModelTable :t="blockRjDays.t" @row="goRow" /></div>
                 <div v-else class="ui-card" data-shot="rjnum" data-shot-click="tr.r-link >> nth=1"><ModelTable :t="blockRj.t" @row="(k) => openRj(k.slice(3))" /></div>
+            </section>
+
+            <!-- ═══ Rejets de la nuit (20:00 → 08:00) ═══ -->
+            <section v-if="blockNight" class="ui-block" :class="RJ.loading && RJ.data && 'ui-dim'">
+                <div class="ui-sec">
+                    <h2 class="ui-h2">Rejets de la nuit</h2>
+                    <span class="ui-sec-sub">{{ blockNight.sub }}</span>
+                </div>
+                <div v-if="!RJ.data" class="ui-card"><table class="ui-table sk"><thead><tr style="height: 82px"><th /></tr></thead><tbody><tr v-for="n in (RV.kind === 'day' ? 1 : 7)" :key="n" style="height: 54px"><td><div class="ui-sk" /></td></tr></tbody></table></div>
+                <p v-else-if="!blockNight.t" class="ui-note">{{ blockNight.none }}</p>
+                <div v-else class="ui-card"><ModelTable :t="blockNight.t" @row="goRow" /></div>
             </section>
         </div>
 

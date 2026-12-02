@@ -13,7 +13,10 @@ use Illuminate\Support\Facades\DB;
  *
  * Règles communes avec le dashboard :
  * - retries opérateurs dédupliqués sur le couple from/to (fenêtre glissante de 5 mn)
- * - seuls les appels entre 8h et 20h (Europe/Paris) hors dimanche sont comptés
+ * - seuls les appels entre 8h et 20h (Europe/Paris) hors dimanche sont comptés ;
+ * - « Rejets de la nuit » (page Service) : même analyse, plage 'night' = de 20:00 à 08:00, tous les jours. Les deux plages ne
+ *   se recouvrent pas ; le dimanche de 08:00 à 20:00 n'est dans aucune. La réunion des répétitions et les raisons ne dépendent
+ *   pas de la plage : 'day' (par défaut) rend exactement ce qu'elle rendait.
  */
 class RejectedCallAnalyzer
 {
@@ -43,7 +46,7 @@ class RejectedCallAnalyzer
      * Chaque entrée : id, from, to, phonenumber_id, called_at (Carbon UTC),
      * paris_at (Carbon Europe/Paris), retries (nb d'occurrences supprimées).
      */
-    public function dedupedCalls(Request $request, Carbon $start, Carbon $end): array
+    public function dedupedCalls(Request $request, Carbon $start, Carbon $end, string $hours = 'day'): array
     {
         $startUtc = $start->copy()->utc();
 
@@ -93,7 +96,9 @@ class RejectedCallAnalyzer
 
             $calledAt = Carbon::createFromTimestamp($ts, 'UTC');
             $parisAt = $calledAt->copy()->setTimezone('Europe/Paris');
-            if ($parisAt->hour < 8 || $parisAt->hour >= 20 || $parisAt->isSunday()) {
+            // Plage : 'day' = 08:00-20:00 hors dimanche (règle de l'analyse) ; 'night' = 20:00-08:00 ; 'all' = tout (vérification)
+            $inDay = $parisAt->hour >= 8 && $parisAt->hour < 20;
+            if ($hours === 'day' ? (!$inDay || $parisAt->isSunday()) : ($hours === 'night' && $inDay)) {
                 continue;
             }
 

@@ -32,9 +32,9 @@ const narrow = useMediaQuery('(max-width: 900px)')
 // ─── Réglages ──────────────────────────────────────────────────────────────────────────────────────────────────────
 const DAYS = [7, 30, 90]
 const dur = (s) => (s == null ? '—' : `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`)
-const secLabel = (s) => (s < 120 ? `${s} s` : s % 60 ? dur(s) : `${s / 60} min`)
-// Un seuil venu de l'adresse et absent de la liste y est ajouté (ancienne saisie libre)
-const THRESHOLDS = computed(() => [...new Set([30, 45, 60, 90, 120, 180, f.threshold])].sort((a, b) => a - b).map((s) => ({ value: s, label: `Médiane sous ${secLabel(s)}` })))
+// Seuil réglable (réponse 10 du propriétaire) : 30, 60, 90 ou 120 s, 60 s par défaut, gardé dans l'adresse ; un seuil venu de
+// l'adresse et absent de la liste y est ajouté (ancienne saisie libre). Le serveur s'en sert aussi pour le retour « À vérifier »
+const THRESHOLDS = computed(() => [...new Set([30, 60, 90, 120, f.threshold])].sort((a, b) => a - b).map((s) => ({ value: s, label: `Médiane sous ${s} s` })))
 const MINIMUMS = computed(() => [...new Set([1, 3, 5, 10, f.min])].sort((a, b) => a - b).map((n) => ({ value: n, label: `Au moins ${plural(n, 'mesuré', 'mesurés')}` })))
 const HANGUPS = [
     { value: '', label: 'Tous les raccrochés' },
@@ -117,7 +117,7 @@ const COLS = computed(() => [
     { k: 'max', label: 'Plus long', sort: 'max', w: narrow.value ? '76px' : '90px', tip: 'Transfert mesuré le plus long de la période : le numéro répond-il parfois ?' },
     { k: 'measured', label: 'Mesurés', sort: 'measured', w: narrow.value ? '76px' : '90px', tip: `Transferts de la période dont la durée réelle est connue. Notre serveur : depuis le décroché de la marque (refus, occupé, sans réponse : renvoyé au Backup, pas compté) ; Voxnode : durée de l'enregistrement. ${NO_REC}. Renvois au Backup et tests exclus` },
     { k: 'last_at', label: 'Dernier transfert', l: true, sort: 'last_at', w: '136px', tip: 'Date du transfert le plus récent de la période, heure de Paris' },
-    { k: 'checked_at', label: 'Vérifiée le', l: true, sort: 'checked_at', w: '132px', tip: `Date où la marque a été marquée vérifiée. Elle revient « À vérifier » si, depuis, au moins ${plural(f.min, 'transfert mesuré', 'transferts mesurés')} ont encore une médiane sous le seuil. Bouton : marquer vérifiée ou remettre à vérifier` },
+    { k: 'checked_at', label: 'Vérifiée le', l: true, sort: 'checked_at', w: '132px', tip: `Date où la marque a été marquée vérifiée. Elle revient « À vérifier » si, depuis, au moins ${plural(f.min, 'transfert mesuré', 'transferts mesurés')} ont encore une médiane sous ${f.threshold} s (seuil choisi en haut du tableau). Bouton : marquer vérifiée ou remettre à vérifier` },
 ])
 // Téléphone : la marque, sa médiane et ses mesurés, dans le même ordre ; le reste est dans la fenêtre de la marque
 const PHONE = ['name', 'median', 'measured']
@@ -304,6 +304,13 @@ if (import.meta.env.DEV) {
             Object.assign(player, { item: playItemOf(b ?? { name: 'Marque' }, t ?? fake), playing: true, current: Math.round((t?.seconds ?? 84) / 3), duration: t?.seconds ?? 84, loading: false, error: null })
             if (b) openBrand(b)
         },
+        // Seuil réglé à 120 s (réponse 10) : la liste se recalcule côté serveur avec ce seuil
+        'seuil-120': async () => {
+            await ready()
+            f.threshold = 120
+            await new Promise((r) => setTimeout(r, 50))
+            await ready()
+        },
         tri: async () => {
             await ready()
             sort.value = { k: 'max', dir: 'desc' }
@@ -345,7 +352,7 @@ load()
                     <h2 class="ui-h2">{{ f.view === 'done' ? 'Marques vérifiées' : 'Marques à vérifier' }}</h2>
                     <span class="ui-sec-sub">{{ subtitle }}</span>
                     <div class="ui-sec-tools">
-                        <SelectField v-model="f.threshold" :options="THRESHOLDS" label="Médiane des transferts sous" />
+                        <SelectField v-model="f.threshold" :options="THRESHOLDS" label="Médiane des transferts sous" :title="`Marques dont la médiane des transferts mesurés est sous ${f.threshold} s ; une marque vérifiée revient « À vérifier » si, depuis, sa médiane est encore sous ce seuil`" />
                         <SelectField v-model="f.min" :options="MINIMUMS" label="Nombre minimal de transferts mesurés" />
                         <SelectField v-model="f.hangup" :options="HANGUPS" label="Qui a raccroché" />
                     </div>

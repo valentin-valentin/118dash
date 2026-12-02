@@ -105,7 +105,7 @@ const KINDS = {
         { k: 'closed', label: 'Page fermée ou deuxième page', short: 'Page\nfermée', tip: "Onglet fermé en travail ou sur l'écran PIN, déconnexion sur l'écran PIN, ou deuxième page ouverte" },
         { k: 'phone', label: 'Téléphone laissé éteint', short: 'Téléphone\néteint', tip: "Page ouverte et téléphone éteint 2 min ou plus aux heures d'ouverture, hors pause" },
         { k: 'pin', label: 'PIN pas retapé', short: 'PIN pas\nretapé', tip: "Resté 2 min ou plus sur l'écran PIN aux heures d'ouverture, sans recevoir d'appel" },
-        { k: 'hangup', label: "Raccroché par l'agent", short: 'Raccrochés', tip: "L'agent a raccroché lui-même, avec la raison qu'il a donnée ; les raccrochés de chaque appel sont dans À vérifier" },
+        { k: 'hangup', label: "Raccroché par l'agent", short: 'Raccrochés', tip: "L'agent a raccroché lui-même, avec la raison qu'il a donnée" },
         { k: 'transfer', label: 'Transfert dans les 10 s', short: 'Transferts\n< 10 s', tip: 'Appel transféré moins de 10 s après le décroché' },
         { k: 'hold', label: 'Attente de 20 min', short: 'Attentes\n20 min', tip: 'Client laissé 20 min en attente, raccroché par la page' },
         { k: 'other', label: 'Autre', short: 'Autre', tip: "Autre fait de comportement ; nom de l'événement dans le détail" },
@@ -146,7 +146,8 @@ function detailOf(a) {
         case 'page_taken_over': return `Deuxième page ouverte${STATE[d.state] ? ` (il était ${STATE[d.state]})` : ''}`
         case 'old_page_still_open': return 'Ancienne page restée ouverte à côté de la nouvelle'
         case 'phone_left_off': case 'pin_not_typed': return range()
-        case 'agent_hangup': return `Après ${d.after_s ?? '?'} s d'appel${motifLabel(d.reason) ? ` · raison : « ${motifLabel(d.reason)} »` : ''}`
+        // Raccroché : lu sur l'appel (calls.phone_agent_hangup, comme À vérifier) ; durée écoulée du journal de présence, sinon durée avec l'agent
+        case 'agent_hangup': { const m = motifLabel(d.reason); return d.after_s != null ? `Après ${span(d.after_s)} d'appel${m ? ` · raison : « ${m} »` : ''}` : m ? `Raison : « ${m} »` : '' }
         case 'transfer_within_10s': return `Après ${d.after_s ?? '?'} s${d.brand ? `, vers ${d.brand}` : ''}${d.number ? ` (${d.number})` : ''}`
         case 'hold_too_long': return `${d.hold_s != null ? span(d.hold_s) : '20 min'} en attente, raccroché par la page`
         case 'ring_not_received': return "La page n'a pas reçu la sonnerie"

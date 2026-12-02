@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Helpers\CarrierHelper;
 use App\Models\Call;
+use App\Support\CallCases;
 use App\Support\Agents;
 use App\Support\Motifs;
 use App\Support\PhoneNumber;
@@ -199,6 +200,12 @@ class CallController extends Controller
                 'agent_name' => $o->agent_name, 'brand_name' => $o->brand_name, 'record_agent' => $o->record_agent ?: null,
                 'outcome' => self::outcome($o), 'live' => self::live($o), 'no_total' => self::noTotal($o),
             ]);
+        // Cas de chaque autre appel (même définition qu'À vérifier, App\Support\CallCases)
+        $available = CallCases::available();
+        $otherCases = $callerCalls->isEmpty() ? collect() : DB::table('calls')->leftJoin('blacklist', 'blacklist.id', '=', 'calls.blacklist_id')
+            ->whereIn('calls.id', $callerCalls->pluck('id'))->get(['calls.id', ...CallCases::columns($available)])
+            ->mapWithKeys(fn ($r) => [$r->id => CallCases::list($r, $available)]);
+        $callerCalls = $callerCalls->map(fn ($o) => $o + ['cases' => $otherCases[$o['id']] ?? []]);
         $callerTotal = $masked ? 0 : Call::where('caller', $call->caller)->count();
         $blacklist = $masked ? null : DB::table('blacklist')->where('phonenumber', $call->caller)->first(['id', 'phonenumber', 'source', 'note', 'created_at']);
         $brandRequest = Schema::hasTable('brand_requests')
@@ -210,6 +217,8 @@ class CallController extends Controller
             'quality' => $quality,
             'blacklist' => $blacklist,
             'brand_request' => $brandRequest,
+            // Section « Cas » de la fiche (null : aucun cas), même source que la liste d'À vérifier
+            'review' => CallCases::forCall($call->id),
             'outcome' => self::outcome($call),
             'live' => self::live($call),
             'no_total' => self::noTotal($call),

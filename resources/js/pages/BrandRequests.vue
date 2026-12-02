@@ -833,6 +833,9 @@ const primary = computed(() => {
     // Aucun nom coché alors qu'il y en a à proposer : le bouton le dit (O1) ; la touche a coche le premier
     const none = c && c.aliasOptions.length && !Object.values(D.aliases).some(Boolean)
     if (D.mode === 'D' && c) return { label: `Associer à ${c.name}${!c.enabled && !D.enable ? ' (désactivée, reste invisible des agents)' : none ? ', aucun nom ajouté' : ''}`, kbd: '↵', act: associate }
+    // « Sans numéro » : le geste par défaut cherche le numéro (Google, comme g) ; créer une fiche sans numéro reste un geste
+    // volontaire, le bouton secondaire Créer et sa touche c (réponse 9 du propriétaire)
+    if (D.data.pile === 6) return { label: 'Chercher le numéro sur Google', kbd: '↵', act: google }
     if ((D.data.pile ?? 6) >= 4) return { label: 'Créer la marque', kbd: '↵', act: () => openForm() }
     return null
 })
@@ -915,6 +918,7 @@ function onKey(e) {
         case 'Enter':
             if (locked() || readOnly.value) return true
             if (D.mode === 'D') associate()
+            else if (D.mode === 'L' && D.data?.pile === 6) google()
             else if (D.mode === 'L' && (D.data?.pile ?? 0) >= 4) openForm()
             else if (!D.key && !qKey.value && nextPile.value) setPile(nextPile.value.n)
             else if (D.gone) goNext()
@@ -984,7 +988,7 @@ function stepPile(d) {
 const keysOpen = ref(false)
 const KEYS = [
     { title: 'Demandes', rows: [['↓ · j', 'demande suivante'], ['↑ · k', 'demande précédente'], ['Maj J · Maj K', 'pile suivante, précédente'], ['s', 'passer (en bas de la pile)'], ['x', 'cocher pour le lot'], ['Maj ↑ · Maj ↓', 'étendre la sélection'], ['⌘↵', 'récapitulatif du lot (lignes cochées, sinon toute la pile)'], ['u', 'annuler la dernière action'], ['Échap', 'décocher, retirer la marque, fermer']] },
-    { title: 'Décider', rows: [['1 – 5', 'désigner la candidate'], ['↵', 'associer, ou ouvrir le formulaire'], ['a', 'cocher le nom tapé'], ['/', 'chercher une marque'], ['c', 'créer la marque'], ['n puis 1 – 5', 'créer avec ce numéro'], ['⌫ · Suppr', 'classer sans marque'], ['o', 'fiche de la marque désignée'], ['g', 'chercher sur Google']] },
+    { title: 'Décider', rows: [['1 – 5', 'désigner la candidate'], ['↵', 'associer, ouvrir le formulaire ; en Sans numéro, chercher sur Google'], ['a', 'cocher le nom tapé'], ['/', 'chercher une marque'], ['c', 'créer la marque'], ['n puis 1 – 5', 'créer avec ce numéro'], ['⌫ · Suppr', 'classer sans marque'], ['o', 'fiche de la marque désignée'], ['g', 'chercher sur Google']] },
     { title: 'Écouter', rows: [['espace', 'écouter, pause'], ['← · →', '5 s avant, après'], ['0', 'revenir au nom'], ['Maj ← · Maj →', 'appel précédent, suivant']] },
     { title: 'Formulaire', rows: [['⌘↵', 'créer la marque'], ['Échap', 'sortir du champ, puis fermer']] },
 ]
@@ -1111,6 +1115,8 @@ if (import.meta.env.DEV) {
             await nextTick()
         },
         'nom-proche': () => openWhere((x) => x.pile === 3),
+        // « Sans numéro » : bouton principal « Chercher le numéro sur Google » (↵), Créer en secondaire (c)
+        'sans-numero': () => openWhere((x) => x.pile === 6),
         'lignes-cochees': async () => {
             await openWhere((x) => x.pile === 1 && x.lot, (x) => !!x.lot)
             checked.value = pileLot.value.slice(0, 3).map((x) => x.key)
@@ -1347,7 +1353,7 @@ watch(narrow, (n) => !n && (mobileDz.value = false))
                                      reste dans l'infobulle), le bouton principal garde le sien (N1, D1) -->
                                 <span class="rq-acts">
                                     <button type="button" class="ui-btn" title="Chercher une marque (/)" data-shot="palette" @click="openPalette"><span class="bl">Chercher</span><span class="ui-kbd">/</span></button>
-                                    <button v-if="D.mode !== 'F'" type="button" class="ui-btn" title="Créer la marque (c)" @click="openForm()"><span class="bl">Créer</span><span class="ui-kbd">c</span></button>
+                                    <button v-if="D.mode !== 'F'" type="button" class="ui-btn" :title="D.data.pile === 6 ? 'Créer la marque sans numéro (c)' : 'Créer la marque (c)'" @click="openForm()"><span class="bl">Créer</span><span class="ui-kbd">c</span></button>
                                     <button v-if="D.mode === 'F' && fGuard" type="button" class="ui-btn" :title="`${fGuard.name} existe déjà : une autre fiche à ce nom sera refusée`" @click="submitCreate"><span class="bl">Créer</span></button>
                                     <button v-if="D.mode === 'F'" type="button" class="ui-btn" title="Fermer le formulaire (Échap)" @click="closeForm"><span class="bl">Fermer<span v-if="!fGuard" class="hide-m"> le formulaire</span></span><span class="ui-kbd">Échap</span></button>
                                     <button type="button" class="ui-btn" title="Classer sans marque (⌫)" @click="ignore"><span class="bl">Sans marque</span><span class="ui-kbd">⌫</span></button>

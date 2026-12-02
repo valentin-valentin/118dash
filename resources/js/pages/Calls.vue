@@ -20,7 +20,7 @@ import { useFilters } from '@/composables/useFilters'
 import { useUrlParam, writeParam } from '@/composables/useUrlParam'
 import { isOn, play, player, skip, toggle } from '@/composables/useAudioPlayer'
 import { colorOf } from '@/lib/entityColor'
-import { OUTCOMES, agentFull, carrierName, centerOf, formatDuration, formatPhone, hourMinute, isMasked, longDateTime, parisDay, shortDateTime } from '@/lib/calls'
+import { OUTCOMES, agentFull, carrierName, centerOf, formatDuration, formatPhone, hourMinute, isMasked, longDateTime, parisDay, shortDateTime, sheetHead } from '@/lib/calls'
 
 /**
  * Appels : retrouver un appel (recherche par identifiant ou numéro, période, filtres), l'écouter, ouvrir sa fiche,
@@ -728,8 +728,7 @@ function openCall(id, opts = {}) {
 }
 function onLoaded(d) {
     const c = d.call
-    sheet.title = `${isMasked(c.caller) ? 'Numéro masqué' : formatPhone(c.caller)}, ${longDateTime(c.called_at)}`
-    sheet.sub = [c.brand_name, agentFull(c.agent_name, props.agentNames), `n° ${c.id}`].filter(Boolean).join(' · ')
+    Object.assign(sheet, sheetHead(c, props.agentNames))
     // Avec les secondes, comme le titre : plusieurs appels de la même minute se suivent
     sheet.when = new Date(c.called_at).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris' })
     sheet.others = (d.caller_calls ?? []).map((o) => o.id)
@@ -917,6 +916,8 @@ if (import.meta.env.DEV) {
         'fiche-lecteur': async () => { await ready(); const r = firstWith((x) => x.c.record_agent); listen(r, 'agent'); openCall(r.id); await sheetLoaded(); await sleep(800) },
         // Inscrire l'appelant à la liste noire depuis la fiche : la petite fenêtre ouverte, rien d'envoyé
         'fiche-inscrire': async () => { await ready(); const r = firstWith((x) => !x.c.blacklisted && !isMasked(x.c.caller)); openCall(r.id); await sheetLoaded(); sheetEl.value.uiState('inscrire'); await nextTick() },
+        // Fiche d'un appel qui a des cas à vérifier : la section « Cas » en tête (raccroché par l'agent, sinon audio ou liste noire)
+        'fiche-cas': async () => { await ready(); const r = rows.value.find((x) => x.c.phone_agent_hangup) ?? firstWith((x) => x.c.blacklisted || (x.c.audio_quality != null && x.c.audio_quality < 3.6)); openCall(r.id); await sheetLoaded(); await until(() => document.querySelector('[role=dialog] [data-sheet-cases]')) },
         'export-rien-coche': async () => { await ready(); exp.cols = []; exp.open = true; await nextTick() },
     }
     onMounted(() => {

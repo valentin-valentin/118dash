@@ -21,7 +21,7 @@ import { pushKeys } from '@/components/kit/keys'
 import { useFilters } from '@/composables/useFilters'
 import { useUrlParam, writeParam } from '@/composables/useUrlParam'
 import { close as closePlayer, isOn, play as playItem, player } from '@/composables/useAudioPlayer'
-import { OUTCOMES, agentFull, formatDuration, formatPhone, longDateTime } from '@/lib/calls'
+import { OUTCOMES, agentFull, formatDuration, formatPhone, sheetHead } from '@/lib/calls'
 import { xsrfToken } from '@/lib/csrf'
 import { normalizeFr, splitNumbers } from '@/lib/phone'
 
@@ -445,8 +445,7 @@ const openCallSheet = (id) => Object.assign(CS, { open: true, id, title: 'Appel'
 const urlAppel = useUrlParam('appel', () => (CS.open ? CS.id : null))
 function onCallLoaded(d) {
     const c = d.call
-    CS.title = `${formatPhone(c.caller)}, ${longDateTime(c.called_at)}`
-    CS.sub = [c.brand_name, agentFull(c.agent_name, props.agentNames), `n° ${c.id}`].filter(Boolean).join(' · ')
+    Object.assign(CS, sheetHead(c, props.agentNames))
 }
 const play = (c, part) => playItem(callItem(c, part))
 const stopAudio = () => closePlayer()

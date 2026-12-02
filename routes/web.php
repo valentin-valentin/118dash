@@ -301,7 +301,6 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/calls-to-review/reported-today', [CallReviewController::class, 'reportedToday']);
         Route::get('/agent-alerts', [AgentAlertController::class, 'data']);
         Route::get('/agent-alerts/agent', [AgentAlertController::class, 'agent']);
-        Route::get('/calls-to-review/{id}', [CallReviewController::class, 'detail'])->whereNumber('id');
         Route::get('/service/rejected', [RejectedCallController::class, 'service']);
         Route::get('/service/rejected/calls', [RejectedCallController::class, 'serviceCalls']);
         Route::get('/service/rejected/months', [RejectedCallController::class, 'serviceMonths']);

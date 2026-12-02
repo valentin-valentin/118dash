@@ -507,7 +507,7 @@ const usageRows = computed(() => {
     const u = usage.value
     if (!u) return []
     return [
-        { k: 'recordings', label: "Enregistrements d'appels", bytes: u.recordings?.bytes ?? null, files: u.recordings?.files ?? null, sub: u.recordings?.oldest_recording ? `le plus ancien du ${day(u.recordings.oldest_recording)}` : '', tip: 'Fichiers encore sur le disque. Les enregistrements sont envoyés dans le cloud, puis effacés du disque' },
+        { k: 'recordings', label: "Enregistrements d'appels", bytes: u.recordings?.bytes ?? null, files: u.recordings?.files ?? null, sub: u.recordings?.oldest_recording ? `le plus ancien du ${day(u.recordings.oldest_recording)}` : '', tip: 'Les enregistrements partent dans le cloud. Ici : ce qui reste sur le serveur, doit rester proche de 0' },
         // Le dossier compte plus de fichiers que de sons listés dans Accueil (9 pour 3 le 01/12) : écart écrit, cause demandée (question 24) [O2]
         { k: 'sounds', label: 'Dossier des sons', bytes: u.sounds?.bytes ?? null, files: u.sounds?.files ?? null, ...soundsGap(u.sounds) },
         { k: 'other', label: 'Autre', bytes: u.other?.bytes ?? null, files: null },

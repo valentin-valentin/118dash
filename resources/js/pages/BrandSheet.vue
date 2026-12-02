@@ -13,7 +13,7 @@ import UndoBar from '@/components/kit/UndoBar.vue'
 import { call as callNumber, normalizeNumber } from '@/composables/useSoftphone'
 import { brandKey } from '@/lib/brandName'
 import { formatPhone, toInternational } from '@/lib/calls'
-import { typeLabel, until, when } from '@/lib/marques'
+import { dayTime, nf, plural, typeLabel, until, when } from '@/lib/marques'
 import { normalizeFr } from '@/lib/phone'
 
 /**
@@ -30,6 +30,8 @@ const props = defineProps({
     // Autres fiches : [id, nom, activée, numéro comparable, clés du nom et des autres noms]
     others: { type: Array, default: () => [] },
     saved: { type: String, default: null },
+    // Ligne de faits (décision 7) : transferts 30 j et 30 j d'avant, dernier, noms ajoutés depuis les demandes, filtres Appels
+    facts: { type: Object, default: null },
 })
 const editing = computed(() => !!props.brand)
 const b = props.brand ?? {}
@@ -65,6 +67,8 @@ const form = useForm({
 })
 const err = (k) => form.errors[k] ?? ''
 const nbShown = ref(props.neverBackupAvailable)
+// Ligne de faits ; remplacée seulement par l'état de capture « faits » (la base de dev s'arrête avant les 30 derniers jours)
+const fx = ref(props.facts)
 
 // Type : texte libre (valeur lue par le poste des agents), avec les types existants en suggestions (libellé français à côté)
 const TYPES = computed(() => props.types.map((t) => ({ value: t, label: typeLabel(t) })).sort((x, y) => x.label.localeCompare(y.label, 'fr')))
@@ -248,6 +252,8 @@ if (import.meta.env.DEV) {
             setTimeout(() => (form.can_transfer = true))
         },
         'jamais-backup': () => { nbShown.value = true },
+        // Ligne de faits complète (pire cas) : milliers, transferts communs, dernier transfert, noms ajoutés (valeurs de capture)
+        ...(editing.value ? { faits: () => { fx.value = { n: 1456, prev: 948, last: '2026-10-19T16:17:42+00:00', shared: 2, added: ['Ameli', 'CPAM', 'Assurance maladie'], calls: 'outcome=to_brand' } } } : {}),
         enregistree: () => { done.value = editing.value ? 'Marque enregistrée' : 'Marque créée' },
         // Note modifiée puis « Annuler » : la garde de sortie s'ouvre (rien n'est envoyé, on reste sur la fiche)
         'garde-sortie': async () => {
@@ -292,6 +298,14 @@ if (import.meta.env.DEV) {
                 <div v-if="editing" class="ui-head-aside">
                     <span class="ui-muted meta">ID {{ b.id }}<template v-if="b.updated_at"> · modifiée {{ when(b.updated_at) }}</template></span>
                 </div>
+                <!-- Faits (décision 7) : transferts comme la colonne « Transferts 30 j » des Marques, le lien ouvre les mêmes appels -->
+                <p v-if="fx" class="ui-sec-sub facts">
+                    <template v-if="fx.n"><a :href="`/calls?${fx.calls}`" class="ui-lnk">{{ plural(fx.n, 'transfert', 'transferts') }}</a> sur 30 j<span v-if="fx.shared > 1" :title="`Transferts communs à ${fx.shared} fiches (même nom, même numéro)`"> ({{ fx.shared }} fiches)</span></template>
+                    <template v-else>Aucun transfert sur 30 j</template>
+                    <template v-if="fx.n || fx.prev">, vs {{ nf(fx.prev) }} les 30 j d'avant</template>
+                    <template v-if="fx.last"> · dernier transfert {{ dayTime(fx.last) }}</template>
+                    <template v-if="fx.added.length"> · <span :title="fx.added.join(', ')">{{ plural(fx.added.length, 'nom ajouté', 'noms ajoutés') }} depuis les demandes</span></template>
+                </p>
             </div>
 
             <form class="frm" novalidate @submit.prevent="submit">
@@ -400,6 +414,9 @@ if (import.meta.env.DEV) {
 .ttl > .ui-more { align-self: flex-start; }
 .ttl .ui-h1 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; overflow-wrap: anywhere; }
 .meta { font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* Ligne de faits : sous le titre, sur toute la largeur de l'en-tête (l'ID et la date restent au bas du titre) */
+.ui-head { flex-wrap: wrap; row-gap: 0; }
+.facts { flex-basis: 100%; margin: 2px 0 0; font-variant-numeric: tabular-nums; }
 .frm { display: flex; flex-direction: column; gap: 44px; max-width: 820px; }
 .rows { gap: 16px; }
 /* Ligne d'aide sous un champ : celle de FormRow (12 px, --tx-3), avec liens */
@@ -425,7 +442,6 @@ if (import.meta.env.DEV) {
 .foot { position: sticky; bottom: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: -32px; padding: 12px 0; border-top: 1px solid var(--line); background: var(--bg); }
 .ferr { flex: 1 1 300px; margin: 0; font-size: 12.5px; color: var(--neg); }
 @media (max-width: 600px) {
-    .ui-head { flex-wrap: wrap; }
-    .ui-head-aside { margin-left: 0; flex-basis: 100%; }
+    .ui-head-aside { margin-left: 0; flex-basis: 100%; order: 2; }
 }
 </style>

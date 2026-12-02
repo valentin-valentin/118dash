@@ -7,7 +7,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon as Date;
 use Illuminate\Support\Collection;
+use App\Models\Call;
 use App\Support\Agents;
+use App\Support\CallCases;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -24,6 +26,9 @@ use Inertia\Response;
  * affiché ; phone et pin sont calculés sur les changements d'état (state_from ≠ state_to) qui durent 2 min ou plus.
  * Avant la première ligne de presence_events (et tant que la table n'existe pas) : l'ancienne lecture d'agent_logs,
  * rangée dans les mêmes sortes ; un même jour n'a qu'une source.
+ * Raccroché par l'agent (hangup) : une seule source, l'appel (calls.phone_agent_hangup = 1, hors appels de test, jour de Paris
+ * sur called_at), même définition qu'À vérifier (App\Support\CallCases) ; l'événement agent_hangup du journal de présence
+ * ne donne que l'heure exacte et la durée écoulée, quand il existe (voir hangups).
  * Les comptes de test (test01…, testeur de softphone) sont rangés dans le centre « Test ».
  */
 class AgentAlertController extends Controller
@@ -49,7 +54,10 @@ class AgentAlertController extends Controller
     ];
 
     // Types que l'ancienne source (agent_logs) relève : les autres n'y existent pas (« — », pas « 0 »)
-    private const LEGACY_KINDS = ['missed', 'reload', 'page', 'unpause', 'unverified'];
+    private const LEGACY_KINDS = ['missed', 'reload', 'page', 'unpause', 'unverified', 'hangup'];
+
+    // Types lus sur les appels, pas dans le journal de présence : relevés quelle que soit la source de la période
+    private const CALL_KINDS = ['hangup'];
 
     private const COLLECTIVE = ['collective_silence', 'collective_ring_failure'];
 
@@ -98,7 +106,7 @@ class AgentAlertController extends Controller
         // déjà 2 min à cette heure (comme aujourd'hui, où un état plus court n'est pas encore une alerte ; revue A7)
         $cut = $p['cmpCut']->getTimestamp();
         $cmp = $p['comparable'] ? $this->alerts($p['cmpFrom'], $p['cmpTo'])['alerts']
-            ->filter(fn ($a) => strtotime($a['at']) < $cut)
+            ->filter(fn ($a) => strtotime($a['cutAt'] ?? $a['at']) < $cut)
             ->filter(fn ($a) => !in_array($a['kind'], ['phone', 'pin'], true) || min((int) ($a['detail']['seconds'] ?? 0), $cut - strtotime($a['at'])) >= self::LONG_STATE)
             ->filter($keep)->values() : null;
 
@@ -167,7 +175,7 @@ class AgentAlertController extends Controller
                 // Types relevés sur la période (ancienne source : une partie seulement) ; début du journal de présence
                 'measured' => $p['source'] === 'legacy' ? self::LEGACY_KINDS : collect(self::KINDS)->flatten()->all(),
                 // Période qui contient le jour de bascule : types que l'ancien journal ne relevait pas (comptés à partir de presenceFrom)
-                'partial' => $p['source'] === 'mixed' ? array_values(array_diff(collect(self::KINDS)->flatten()->all(), self::LEGACY_KINDS)) : [],
+                'partial' => $p['source'] === 'mixed' ? array_values(array_diff(collect(self::KINDS)->flatten()->all(), self::LEGACY_KINDS, self::CALL_KINDS)) : [],
                 'presenceFrom' => $this->presenceStart()?->copy()->setTimezone('Europe/Paris')->toDateString(),
             ],
             'workers' => $workers,
@@ -393,7 +401,7 @@ class AgentAlertController extends Controller
     /** Alertes de [$from, $to), tous agents : relues au plus une fois par minute et par période. */
     private function alerts(Carbon $from, Carbon $to): array
     {
-        $read = Cache::remember("agent_alerts:v4:{$from->timestamp}:{$to->timestamp}", 60, function () use ($from, $to) {
+        $read = Cache::remember("agent_alerts:v5:{$from->timestamp}:{$to->timestamp}", 60, function () use ($from, $to) {
             $r = $this->read($from, $to);
 
             return ['alerts' => $r['alerts']->all(), 'incidents' => $r['incidents']];
@@ -414,7 +422,43 @@ class AgentAlertController extends Controller
         $legacy = $from->lessThan($split) ? $this->readLogs($from, $split, $agentId) : collect();
         $presence = $split->lessThan($to) ? $this->readPresence($split, $to, $agentId) : ['alerts' => collect(), 'incidents' => []];
 
-        return ['alerts' => $legacy->concat($presence['alerts'])->values(), 'incidents' => $presence['incidents']];
+        $alerts = $legacy->concat($presence['alerts']);
+        $hangups = $this->hangups($from, $to, $agentId, $alerts->where('kind', 'hangup'));
+
+        return ['alerts' => $alerts->where('kind', '!=', 'hangup')->concat($hangups)->values(), 'incidents' => $presence['incidents']];
+    }
+
+    /**
+     * Raccrochés par l'agent de [$from, $to) : les appels (calls.phone_agent_hangup = 1, hors appels de test, sur called_at),
+     * comme À vérifier (App\Support\CallCases::condition('hangup')). Heure : celle de l'événement agent_hangup du journal de
+     * présence relié à l'appel, sinon le début de l'appel ; durée écoulée : celle de
+     * l'événement, sinon la durée avec l'agent. Motif : calls.phone_agent_hangup_reason.
+     */
+    private function hangups(Carbon $from, Carbon $to, ?int $agentId, Collection $events): Collection
+    {
+        $byCall = $events->filter(fn ($a) => $a['callId'] !== null)->keyBy('callId');
+
+        return Call::excludeTests(DB::table('calls'))
+            ->join('agents as a', 'a.voxnode_username', '=', 'calls.agent_name')
+            ->where('calls.called_at', '>=', $from)->where('calls.called_at', '<', $to)
+            ->whereRaw(CallCases::condition('hangup'))
+            ->when($agentId !== null, fn ($q) => $q->where('a.id', $agentId))
+            ->orderBy('calls.called_at')
+            ->get(['calls.id', 'calls.called_at', 'calls.phone_ended_at', 'calls.duration_agent', 'calls.phone_agent_hangup_reason', 'a.id as agent_id', 'a.voxnode_username'])
+            ->map(function ($c) use ($byCall) {
+                $e = $byCall[$c->id] ?? null;
+                $at = $e ? Date::parse($e['at'])->utc()->format('Y-m-d H:i:s') : $c->called_at;
+                $alert = $this->alert('call-'.$c->id, (int) $c->agent_id, $c->voxnode_username, 'hangup', $at, [
+                    'event' => 'agent_hangup',
+                    'after_s' => $e['detail']['after_s'] ?? ($c->duration_agent === null ? null : (int) $c->duration_agent),
+                    'reason' => $c->phone_agent_hangup_reason,
+                ]);
+                $alert['callId'] = $c->id;
+                // Période comparée coupée à la même heure : sur le début de l'appel, comme À vérifier
+                $alert['cutAt'] = $this->iso($c->called_at);
+
+                return $alert;
+            });
     }
 
     /** Début (UTC) du jour de Paris de la première ligne de presence_events ; null tant que la table est absente ou vide. */

@@ -57,10 +57,55 @@ class RejectedCallController extends Controller
             $prev['numbers'] = [];
         }
 
+        // Rejets de la nuit : les nuits qui précèdent chaque jour de la période, même découpage pour la période comparée
+        $night = ['cur' => $this->nightSummary($v['from'], $v['to'], $until, $f), 'prev' => isset($v['prev_from']) ? $this->nightSummary($v['prev_from'], $v['prev_to'] ?? $v['prev_from'], $until, $f) : null];
+
         $last = DB::table('disabled_calls')->max('called_at');
         $lastAt = $last ? Carbon::parse($last, 'UTC')->setTimezone(self::TZ)->format('Y-m-d H:i') : null;
 
-        return response()->json(['ok' => true, 'data' => ['cur' => $cur, 'prev' => $prev, 'last_at' => $lastAt]]);
+        return response()->json(['ok' => true, 'data' => ['cur' => $cur, 'prev' => $prev, 'night' => $night, 'last_at' => $lastAt]]);
+    }
+
+    /**
+     * Rejets de la nuit : de 20:00 la veille à 08:00, pour chaque jour de [from, to] (la nuit est rangée au jour où elle finit).
+     * until (HH:MM) coupe la nuit du dernier jour à cette heure si elle tombe avant 08:00 (aujourd'hui avant l'ouverture : la
+     * nuit en cours). Même analyse que le jour (RejectedCallAnalyzer, plage 'night') : aucun rejet compté deux fois.
+     */
+    private function nightSummary(string $from, string $to, ?string $until, Request $filters): array
+    {
+        $start = Carbon::parse($from, self::TZ)->subDay()->setTime(20, 0);
+        $end = Carbon::parse($to, self::TZ)->setTime(8, 0)->subSecond();
+        if ($until !== null && $until < '08:00') {
+            $end = Carbon::parse("{$to} {$until}", self::TZ)->subSecond();
+        }
+        $reasons = array_fill_keys(RejectedCallAnalyzer::REASONS, 0);
+        $total = ['total' => 0, 'existing' => 0, 'new' => 0] + $reasons;
+        $days = [];
+        for ($d = Carbon::parse($from, self::TZ); $d->format('Y-m-d') <= $to; $d->addDay()) {
+            $days[$d->format('Y-m-d')] = ['date' => $d->format('Y-m-d'), 'total' => 0, 'existing' => 0, 'new' => 0] + $reasons;
+        }
+        $callers = ['callers' => [], 'existing' => [], 'new' => []];
+        $calls = $end->lt($start) ? [] : $this->analyzer->withCallerKind($this->analyzer->withReasons($this->analyzer->dedupedCalls($filters, $start, $end, 'night')));
+        foreach ($calls as $c) {
+            $kind = $c['existing_caller'] ? 'existing' : 'new';
+            if ($c['from']) {
+                $callers['callers'][$c['from']] = true;
+                $callers[$kind][$c['from']] = true;
+            }
+            // Nuit rangée au jour où elle finit : après 20:00, le lendemain
+            $day = ($c['paris_at']->hour >= 20 ? $c['paris_at']->copy()->addDay() : $c['paris_at'])->format('Y-m-d');
+            foreach (['total', $kind, $c['reason']] as $k) {
+                $total[$k]++;
+                if (isset($days[$day])) {
+                    $days[$day][$k]++;
+                }
+            }
+        }
+        $total['callers'] = count($callers['callers']);
+        $total['callers_existing'] = count($callers['existing']);
+        $total['callers_new'] = count($callers['new']);
+
+        return ['from' => $from, 'to' => $to, 'end' => $end->copy()->addSecond()->format('Y-m-d H:i'), 'total' => $total, 'days' => array_values($days)];
     }
 
     /**

@@ -190,3 +190,15 @@ export function longDateTime(value) {
 // Jour de Paris « AAAA-MM-JJ »
 export const parisDay = (value) => new Date(value).toLocaleDateString('en-CA', { timeZone: TZ })
 export const isMasked = (caller) => !caller || String(caller).includes('anonymous')
+
+/**
+ * Titre et sous-titre de la fenêtre d'un appel (CallSheet), les mêmes sur toutes les pages : « 06 12 34 56 78, lundi 12 octobre
+ * 2026, 14:00:16 » ; « Marque · dedi031 Léontine · n° 1785235 » (marque ou agent absents : omis). call : { id, caller, called_at,
+ * brand_name, agent_name } (fiche lue, ou rangée de liste avant sa lecture).
+ */
+export function sheetHead(call, names) {
+    return {
+        title: `${isMasked(call.caller) ? 'Numéro masqué' : formatPhone(call.caller)}, ${longDateTime(call.called_at)}`,
+        sub: [call.brand_name, agentFull(call.agent_name, names), `n° ${call.id}`].filter(Boolean).join(' · '),
+    }
+}
