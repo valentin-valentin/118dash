@@ -74,8 +74,8 @@ const opt = props.options
 const sources = computed(() => opt.sources)
 const FIELDS = {
     parc: [
-        { k: 'company_id', label: 'Company', opt: 'companies' },
         { k: 'provider_id', label: 'Provider', opt: 'providers' },
+        { k: 'company_id', label: 'Company', opt: 'companies' },
         { k: 'source_id', label: 'Affiché à', fixed: [{ value: 'none', label: 'Non affiché' }, ...opt.sources], search: true },
         { k: 'only_source_id', label: 'Source dédiée', fixed: [{ value: 'none', label: 'Aucune' }, ...opt.sources], search: true },
         { k: 'platform', label: 'Plateforme', fixed: [{ value: 'selfhosted', label: 'Notre serveur' }, { value: 'voxnode', label: 'Voxnode' }, { value: 'free', label: 'Ligne libre' }, { value: 'switching', label: 'En cours de bascule' }, { value: 'unknown', label: 'Inconnue' }] },
@@ -89,15 +89,15 @@ const FIELDS = {
     ],
     assignations: [
         { k: 'source_id', label: 'Source', opt: 'sources', search: true },
-        { k: 'company_id', label: 'Company', opt: 'companies' },
         { k: 'provider_id', label: 'Provider', opt: 'providers' },
+        { k: 'company_id', label: 'Company', opt: 'companies' },
     ],
     routage: [
         { k: 'result', label: 'Résultat', single: true, fixed: [{ value: 'ok', label: 'Réussi' }, { value: 'final', label: 'Échec' }, { value: 'error', label: 'Essai en échec' }] },
         { k: 'reason', label: 'Motif', fixed: REASON_LIST.map(([value, label]) => ({ value, label })) },
         { k: 'source_id', label: 'Source', opt: 'sources', search: true },
-        { k: 'company_id', label: 'Company', opt: 'companies' },
         { k: 'provider_id', label: 'Provider', opt: 'providers' },
+        { k: 'company_id', label: 'Company', opt: 'companies' },
     ],
 }
 FIELDS.rsva = FIELDS.parc.filter((x) => x.k !== 'routing')
@@ -450,7 +450,7 @@ if (import.meta.env.DEV) {
                         </div>
                     </div>
                 </div>
-                <!-- Parc : les filtres ne portent que sur la liste Numéros, ils sont donc dans son bloc (À corriger et Répartition n'en tiennent pas compte) -->
+                <!-- Parc : les filtres ne portent que sur la liste Numéros, ils sont donc dans son bloc (À corriger et Par Provider · Company n'en tiennent pas compte) -->
                 <FilterPills v-if="f.vue !== 'parc'" :key="f.vue" :filters="f" :fields="fields" :options="opt" :duration="false" />
             </div>
             <!-- Erreur d'une action : un bloc de la page (même écart dessus et dessous), l'action nommée, la réponse du serveur en infobulle -->

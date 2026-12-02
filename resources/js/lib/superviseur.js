@@ -35,12 +35,15 @@ export function shows(fns) {
     }
 }
 
-/** Comparaison d'un fichier à celui qu'il remplace : « comme le fichier en ligne », ce qui se perd, ce qui s'ajoute. */
+/**
+ * Comparaison d'un fichier à celui qu'il remplace : « comme le fichier en ligne », ce qui se perd, ce qui s'ajoute. Morceaux
+ * [{ t, bad }] : ce que les écrans perdront est une dégradation, affichée en rouge comme « n'affiche aucune donnée ».
+ */
 export function compareViews(online, next, onlineName = 'le fichier en ligne') {
     const lost = lostViews(online, next)
     const gained = lostViews(next, online)
-    if (!lost && !gained) return `comme ${onlineName}`
-    return [lost && `les écrans perdront ${lost}`, gained && `en plus : ${gained}`].filter(Boolean).join(' ; ')
+    if (!lost && !gained) return [{ t: `comme ${onlineName}`, bad: false }]
+    return [lost && { t: `les écrans perdront ${lost}`, bad: true }, gained && { t: `en plus : ${gained}`, bad: false }].filter(Boolean)
 }
 
 /** Vues qu'affiche le fichier `from` et que `to` n'affichera plus (« les journées passées et les appels d'un agent »), ou ''. */

@@ -1,8 +1,9 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { Head, router } from '@inertiajs/vue3'
+import { Head } from '@inertiajs/vue3'
 import { ChevronDown, ChevronRight, Pause, Play, Plus } from 'lucide-vue-next'
 import AppLayout from '@/layouts/AppLayout.vue'
+import CallSheet from '@/components/calls/CallSheet.vue'
 import DetailDialog from '@/components/kit/DetailDialog.vue'
 import AudioBar from '@/components/kit/AudioBar.vue'
 import ConfirmDialog from '@/components/kit/ConfirmDialog.vue'
@@ -20,7 +21,7 @@ import { pushKeys } from '@/components/kit/keys'
 import { useFilters } from '@/composables/useFilters'
 import { useUrlParam, writeParam } from '@/composables/useUrlParam'
 import { close as closePlayer, isOn, play as playItem, player } from '@/composables/useAudioPlayer'
-import { agentLabel, formatDuration, formatPhone } from '@/lib/calls'
+import { OUTCOMES, agentFull, formatDuration, formatPhone, longDateTime } from '@/lib/calls'
 import { xsrfToken } from '@/lib/csrf'
 import { normalizeFr, splitNumbers } from '@/lib/phone'
 
@@ -30,7 +31,12 @@ import { normalizeFr, splitNumbers } from '@/lib/phone'
  * Plan et décisions : docs/refonte/blacklist/plan.md et revues.md. Un numéro inscrit n'est pas bloqué : il est
  * prioritaire, jamais transféré à une marque, et chaque appel décroché ou rejeté déclenche un SMS.
  */
-const props = defineProps({ today: { type: String, required: true } })
+const props = defineProps({
+    today: { type: String, required: true },
+    // Fiche d'un appel (CallSheet), comme la page Appels : centres et prénoms des agents
+    centers: { type: Array, default: () => [] },
+    agentNames: { type: Object, default: () => ({}) },
+})
 
 // ─── Formats ──────────────────────────────────────────────────────────────────
 const TZ = 'Europe/Paris'
@@ -97,12 +103,12 @@ const pillOptions = computed(() => ({ origins: L.data?.options.origins ?? [], no
 const COLS = [
     { k: 'numero', label: 'Numéro', l: true, ge: true, tip: "Numéro de l'appelant inscrit" },
     // Dernier appel juste après le numéro : la colonne du tri par défaut, lisible sans défiler sur téléphone
-    { k: 'dernier', label: 'Dernier appel', gs: true, tip: "Appel ou rejet le plus récent depuis l'inscription ; « rejeté » : c'était un rejet (heure de la dernière tentative)" },
+    { k: 'dernier', label: 'Dernier appel', gs: true, tip: "Appel le plus récent depuis l'inscription ; « rejeté » : arrivé sur un numéro inactif (heure de la dernière tentative)" },
     // Rejetés avant Appels : les deux colonnes Appels se suivent de part et d'autre du filet (depuis l'inscription | au total),
     // et le total n'est jamais lu à côté des rejets, qu'il ne compte pas (finition, tour 2 : N6, O5)
-    { k: 'rejetes', label: 'Rejetés', tip: 'Appels de ce numéro arrivés sur un numéro inactif depuis son inscription ; les tentatives répétées à moins de 5 min comptent une fois' },
+    { k: 'rejetes', label: 'Sur numéro inactif', tip: "Sur numéro inactif : appels de ce numéro arrivés sur un de nos numéros inactifs (rejetés) depuis son inscription ; les tentatives répétées à moins de 5 min comptent une fois" },
     { k: 'appels', label: 'Appels', ge: true, tip: 'Appels reçus de ce numéro depuis son inscription, tests exclus' },
-    { k: 'total', label: 'Appels', gs: true, ge: true, tip: "Appels reçus de ce numéro depuis toujours, avant l'inscription compris, tests exclus ; rejets non compris" },
+    { k: 'total', label: 'Appels', gs: true, ge: true, tip: "Appels reçus de ce numéro depuis toujours, avant l'inscription compris, tests exclus ; appels sur numéro inactif non compris" },
     { k: 'inscrit', label: 'Inscrit le', gs: true },
     { k: 'origine', label: 'Origine', l: true, tip: 'Qui a fourni le numéro' },
     { k: 'note', label: 'Note', l: true },
@@ -135,11 +141,12 @@ const subtitle = computed(() => {
     const split = o.length > 1 ? ` (${head.map((x) => `${x.label} ${nf(x.count)}`).join(', ')}${rest ? `, ${nf(rest)} autres` : ''})` : ''
     const two = d.numbers < d.total
     const a = two ? plural(d.total, 'inscription', 'inscriptions') : plural(d.total, 'numéro', 'numéros')
+    // A rappelé : un appel depuis son inscription, reçu ou sur un numéro inactif ; ceux qui n'ont appelé que des numéros
+    // inactifs sont nommés, pour que le compte de la colonne Appels s'explique
     const n = d.active_numbers
-    const act = n === 0 ? "aucun n'a appelé depuis son inscription" : n === 1 ? '1 a appelé depuis son inscription' : `${nf(n)} ont appelé depuis leur inscription`
-    // Appel reçu ou rejeté : ceux qui n'ont que des rejets sont nommés, pour que le compte de la colonne Appels s'explique
+    const act = n === 0 ? "aucun n'a rappelé" : n === 1 ? '1 a rappelé' : `${nf(n)} ont rappelé`
     const ro = d.rejected_only_numbers ?? 0
-    const only = !ro ? '' : ro === n ? ' (par des rejets seulement)' : `, dont ${nf(ro)} par des rejets seulement`
+    const only = !ro ? '' : ro === n ? ' (seulement sur des numéros inactifs)' : `, dont ${nf(ro)} seulement sur des numéros inactifs`
     return { a, split, b: `${two ? ` pour ${plural(d.numbers, 'numéro', 'numéros')}` : ''} · ${act}${only}` }
 })
 // Défilement horizontal du tableau (sous 1 320 px) : ombre de la colonne figée, fondu à droite tant qu'il en reste (comme le kit)
@@ -277,7 +284,7 @@ const rejSub = computed(() => {
     const d = F.data
     if (!d?.rejected_total) return 'aucun'
     const total = d.rejected_total > d.rejected_since ? ` · ${nf(d.rejected_total)} au total` : ''
-    return `${d.rejected_since ? plural(d.rejected_since, 'rejet', 'rejets') : 'aucun rejet'} ${sinceWord.value}${total}${shownOf(d.rejected.length, d.rejected_total)}`
+    return `${d.rejected_since ? plural(d.rejected_since, 'appel', 'appels') : 'aucun appel'} ${sinceWord.value}${total}${shownOf(d.rejected.length, d.rejected_total)}`
 })
 // Tableau qui ne montre pas tout : « · les 10 plus récents » à la fin du sous-titre, comme « Appels de ce numéro » de la
 // fiche d'un appel (CallSheet)
@@ -412,7 +419,7 @@ function discardEdit() {
 // ─── Écoute d'un enregistrement : le lecteur commun (composables/useAudioPlayer, barre kit/AudioBar en bas) ─────
 function callItem(c, part) {
     const title = `${formatPhone(F.data?.phonenumber ?? F.number)} · ${dateTimeFr(c.called_at)}`
-    const sub = [agentLabel(c.agent_name), c.brand_name].filter(Boolean).join(' · ')
+    const sub = [agentFull(c.agent_name, props.agentNames), c.brand_name].filter(Boolean).join(' · ')
     const item = (p) => ({ key: `${c.id}-${p}`, url: p === 'transfer' ? c.record_transfer : c.record_agent, title, sub: [sub, p === 'transfer' ? 'transfert' : 'partie agent'].filter(Boolean).join(' · '), callId: c.id })
     const agent = c.record_agent ? item('agent') : null
     const transfer = c.record_transfer ? item('transfer') : null
@@ -423,6 +430,19 @@ function callItem(c, part) {
     return part === 'transfer' ? transfer : agent
 }
 const isPlaying = (c, part) => isOn(`${c.id}-${part}`)
+// Résultat d'un appel : celui du serveur (CallController::outcome), mêmes mots que « Appels de ce numéro » de la fiche d'un appel
+const resultOf = (c) => (c.outcome === 'pending' ? 'En cours' : c.no_total && c.outcome === 'kept' ? 'Décroché, durée totale non reçue' : OUTCOMES[c.outcome] ?? '—')
+
+// ─── Fiche d'un appel, sur place (CallSheet, la fiche de la page Appels), par-dessus la fiche du numéro ─────────
+// Dans l'adresse (?appel=) : un lien copié rouvre la fiche du numéro puis celle de l'appel
+const CS = reactive({ open: false, id: null, title: 'Appel', sub: '' })
+const openCallSheet = (id) => Object.assign(CS, { open: true, id, title: 'Appel', sub: '' })
+const urlAppel = useUrlParam('appel', () => (CS.open ? CS.id : null))
+function onCallLoaded(d) {
+    const c = d.call
+    CS.title = `${formatPhone(c.caller)}, ${longDateTime(c.called_at)}`
+    CS.sub = [c.brand_name, agentFull(c.agent_name, props.agentNames), `n° ${c.id}`].filter(Boolean).join(' · ')
+}
 const play = (c, part) => playItem(callItem(c, part))
 const stopAudio = () => closePlayer()
 
@@ -506,6 +526,7 @@ onMounted(async () => {
     document.fonts?.addEventListener?.('loadingdone', onFonts)
     const p = new URLSearchParams(window.location.search)
     if (p.has('inscrire')) openIns(p.get('inscrire') ?? '')
+    if (urlAppel && /^\d+$/.test(urlAppel)) openCallSheet(Number(urlAppel))
     const numero = urlNumero
     if (numero) {
         const n = normalizeFr(numero) ?? normalizeFr(`+${numero.trim()}`)
@@ -585,6 +606,8 @@ if (import.meta.env.DEV) {
         'inscrire-erreur': async () => { await ready(); openIns('0612345678'); I.err = 'HTTP 500'; await nextTick() },
         'inscrire-resultat': async () => { await ready(); openIns(); I.result = { created: 3, created_numbers: ['+33612345678', '+33600000002', '+33700000003'], already_exists: 2, existing: L.data.items.slice(0, 2).map((r) => ({ phonenumber: r.phonenumber, source: r.source, note: r.note })), duplicates_in_batch: 1, invalid: ['0612', 'abc'], one: null }; await nextTick() },
         'inscrire-resultat-un': async () => { await ready(); openIns(); const r = L.data.items[0]; I.result = { created: 0, already_exists: 1, existing: [{ phonenumber: r.phonenumber, source: r.source, note: r.note }], duplicates_in_batch: 0, invalid: [], one: { id: r.id, phonenumber: r.phonenumber, existed: true } }; await nextTick() },
+        // Fiche d'un appel ouverte depuis « Ses appels » (CallSheet, par-dessus la fiche du numéro)
+        'fiche-appel': async () => { await ficheOf((r) => r.calls_since > 0, 'avec appels'); openCallSheet(F.data.calls[0].id); await until(() => CS.title !== 'Appel'); await sleep(300) },
         lecteur: async () => {
             await ficheOf((r) => r.calls_since > 1, 'avec appels')
             const c = F.data.calls.find((x) => x.record_agent)
@@ -646,8 +669,9 @@ load()
                                     <tr class="grp">
                                         <th v-for="(g, i) in GROUPS" :key="i" :colspan="g.span" :class="[g.label && 'g', g.gs && 'gs', i === 0 && 'ge l']">{{ g.label }}</th>
                                     </tr>
+                                    <!-- En-têtes sur deux lignes au plus (th.w2 du thème) : « Sur numéro inactif » garde une colonne de chiffres étroite -->
                                     <tr>
-                                        <th v-for="c in COLS" :key="c.k" class="sortable" :class="[...colCls(c), f.sort === c.k && 'sorted']" :title="c.tip" @click="sortBy(c.k)">
+                                        <th v-for="c in COLS" :key="c.k" class="sortable w2" :class="[...colCls(c), f.sort === c.k && 'sorted']" :title="c.tip" @click="sortBy(c.k)">
                                             {{ c.label }}<ChevronDown v-if="f.sort === c.k" :size="12" :stroke-width="2.4" class="sort-i" :class="f.dir === 'asc' && 'up'" />
                                         </th>
                                     </tr>
@@ -660,8 +684,8 @@ load()
                                         <td v-if="notFound" :colspan="COLS.length" class="l empty"><div class="nf">
                                             <span class="nf-t">{{ formatPhone(notFound.searched) }} n'est pas inscrit</span>
                                             <span v-if="notFound.searched_calls" class="nf-p"><span class="sep">·</span><a :href="callsLink(notFound.searched, notFound.searched_first)" class="ui-more">{{ notFound.searched_calls === 1 ? 'son appel' : `ses ${nf(notFound.searched_calls)} appels` }}<ChevronRight :size="14" :stroke-width="2" /></a></span>
-                                            <span v-if="notFound.searched_rejects" class="nf-p"><span class="sep">·</span>{{ plural(notFound.searched_rejects, 'appel rejeté', 'appels rejetés') }}</span>
-                                            <span v-if="!notFound.searched_calls && !notFound.searched_rejects" class="nf-p"><span class="sep">·</span>aucun appel ni rejet de ce numéro</span>
+                                            <span v-if="notFound.searched_rejects" class="nf-p"><span class="sep">·</span>{{ plural(notFound.searched_rejects, 'appel', 'appels') }} sur numéro inactif</span>
+                                            <span v-if="!notFound.searched_calls && !notFound.searched_rejects" class="nf-p"><span class="sep">·</span>aucun appel de ce numéro</span>
                                             <button type="button" class="ui-btn nf-b" @click="openIns(notFound.searched)">L'inscrire</button>
                                         </div></td>
                                         <td v-else :colspan="COLS.length" class="l empty">{{ L.data.all ? 'Aucun numéro avec ces filtres.' : 'Aucun numéro inscrit.' }}</td>
@@ -719,14 +743,15 @@ load()
                     <div v-if="F.data.calls.length" class="ui-tbox">
                         <ScrollBox>
                             <table class="ui-table ft calls">
-                                <thead><tr><th class="l c-date">Date</th><th class="l c-num">Numéro appelé</th><th class="l" title="Marque demandée par le client, choisie par l'agent">Marque</th><th class="l c-ag">Agent</th><th class="c-wait" title="Avant le décroché, accueil compris ; tout l'appel s'il n'est pas décroché">Attente</th><th class="c-dur" title="Durée de la conversation avec l'agent ; — : non décroché ; ▶ : écouter">Avec l'agent</th><th class="c-tr" title="Temps après le transfert ; « Backup » : transféré au service interne (01 84 13 15 72), sinon à la marque ; ▶ : écouter">Transfert</th><th class="c-tot" title="Durée de tout l'appel ; un appel dure au plus 30 min (limite des plateformes)">Durée totale</th></tr></thead>
+                                <thead><tr><th class="l c-date">Date</th><th class="l c-num">Numéro appelé</th><th class="l" title="Marque demandée par le client, choisie par l'agent">Marque</th><th class="l c-ag">Agent</th><th class="l c-res" title="Résultat de l'appel, mêmes mots que la page Appels">Résultat</th><th class="c-wait" title="Avant le décroché, accueil compris ; tout l'appel s'il n'est pas décroché">Attente</th><th class="c-dur" title="Durée de la conversation avec l'agent ; — : non décroché ; ▶ : écouter">Avec l'agent</th><th class="c-tr" title="Temps après le transfert ; « Backup » : transféré au service interne (01 84 13 15 72), sinon à la marque ; ▶ : écouter">Transfert</th><th class="c-tot" title="Durée de tout l'appel ; un appel dure au plus 30 min (limite des plateformes)">Durée totale</th></tr></thead>
                                 <tbody v-for="g in callGroups" :key="g.k">
-                                    <tr v-if="g.label"><td colspan="8" class="l ui-grp-row">{{ groupLabel(g.k) }}</td></tr>
-                                    <tr v-for="c in g.rows" :key="c.id" class="r-link" @click="router.visit(`/calls?appel=${c.id}`)">
+                                    <tr v-if="g.label"><td colspan="9" class="l ui-grp-row">{{ groupLabel(g.k) }}</td></tr>
+                                    <tr v-for="c in g.rows" :key="c.id" class="r-link" @click="openCallSheet(c.id)">
                                         <td class="l nw">{{ dateTimeFr(c.called_at) }}</td>
                                         <td class="l nw">{{ formatPhone(c.called) }}</td>
                                         <td class="l nw cut" :class="!c.brand_name && 'zero'" :title="c.brand_name || ''" data-ui-ok>{{ c.brand_name || '—' }}</td>
-                                        <td class="l nw" :class="!c.agent_name && 'zero'">{{ agentLabel(c.agent_name) ?? '—' }}</td>
+                                        <td class="l nw cut" :class="!c.agent_name && 'zero'" :title="agentFull(c.agent_name, agentNames) || ''" data-ui-ok>{{ agentFull(c.agent_name, agentNames) ?? '—' }}</td>
+                                        <td class="l nw">{{ resultOf(c) }}</td>
                                         <td :class="!(waitOf(c) > 0) && 'zero'"><div class="v">{{ dur(waitOf(c)) }}</div></td>
                                         <!-- ▶ à gauche de la durée, hors du flux, comme « Appels de ce numéro » de la fiche d'un appel -->
                                         <td :class="!(c.duration_agent > 0) && 'zero'"><div class="v"><span class="rec"><button v-if="c.record_agent" type="button" class="ui-btn icon sm" :class="isPlaying(c, 'agent') && 'on'" :aria-label="isPlaying(c, 'agent') ? 'Pause' : 'Écouter la partie agent'" :title="isPlaying(c, 'agent') ? 'Pause' : 'Écouter la partie agent'" @click.stop="play(c, 'agent')"><Pause v-if="isPlaying(c, 'agent')" :size="13" :stroke-width="2.4" /><Play v-else :size="13" :stroke-width="2.4" /></button><span class="n">{{ dur(c.duration_agent) }}</span></span></div></td>
@@ -740,11 +765,11 @@ load()
                 </section>
 
                 <section>
-                    <h4 class="ui-dlg-h4">Ses appels rejetés<span class="h4s">{{ rejSub }}</span></h4>
+                    <h4 class="ui-dlg-h4">Ses appels sur numéro inactif<span class="h4s">{{ rejSub }}</span></h4>
                     <div v-if="F.data.rejected.length" class="ui-tbox rej">
                         <ScrollBox>
                             <table class="ui-table ft">
-                                <thead><tr><th class="l c-date" title="Tentatives répétées vers le même numéro à moins de 5 min : comptées une fois, à l'heure de la dernière">Date</th><th class="l c-rnum">Numéro appelé (inactif)</th></tr></thead>
+                                <thead><tr><th class="l c-date" title="Tentatives répétées vers le même numéro à moins de 5 min : comptées une fois, à l'heure de la dernière">Date</th><th class="l c-rnum" title="Notre numéro inactif qu'il a appelé">Numéro appelé</th></tr></thead>
                                 <tbody v-for="g in rejGroups" :key="g.k">
                                     <tr v-if="g.label"><td colspan="2" class="l ui-grp-row">{{ groupLabel(g.k) }}</td></tr>
                                     <tr v-for="(r, i) in g.rows" :key="i" class="r-plain"><td class="l nw">{{ dateTimeFr(r.at) }}</td><td class="l nw">{{ formatPhone(r.to) }}</td></tr>
@@ -781,6 +806,10 @@ load()
         <ConfirmDialog v-model:open="F.confirm" :title="removeTitle" :text="removeText" :action="F.busy ? 'Retrait…' : other ? 'Retirer cette inscription' : 'Retirer'" danger :busy="F.busy" @confirm="remove">
             <Notice v-if="F.err" class="cf-n" tone="error" :text="other ? 'Impossible de retirer cette inscription.' : 'Impossible de retirer ce numéro.'" :closable="false" :title="`Réponse du serveur : ${F.err}`" />
         </ConfirmDialog>
+        <!-- Fiche d'un appel, par-dessus la fiche du numéro (la même que la page Appels) -->
+        <DetailDialog v-model:open="CS.open" :title="CS.title" :sub="CS.sub" link>
+            <CallSheet v-if="CS.id" :id="CS.id" :centers="centers" :today="today" :agent-names="agentNames" @loaded="onCallLoaded" @open="openCallSheet" />
+        </DetailDialog>
         <ConfirmDialog v-model:open="ficheAsking" title="Abandonner les modifications ?" text="Les changements de cette fiche ne seront pas enregistrés." action="Abandonner" danger @confirm="discardEdit" />
 
         <!-- ═══ Inscrire des numéros ═══ -->
@@ -867,7 +896,8 @@ load()
 .bl { table-layout: fixed; }
 .bl col.k-numero { width: 212px; }
 .bl col.k-appels { width: 88px; }
-.bl col.k-rejetes { width: 88px; }
+/* « Sur numéro inactif » sur deux lignes au plus (en-tête), ses chiffres sur une */
+.bl col.k-rejetes { width: 104px; }
 .bl col.k-dernier { width: 204px; }
 .bl col.k-total { width: 90px; }
 .bl col.k-inscrit { width: 122px; }
@@ -876,7 +906,7 @@ load()
     /* Retraits du thème plus étroits : la Note garde la place de « TelOn Blacklist » à 1280 */
     .bl col.k-numero { width: 208px; }
     .bl col.k-appels { width: 80px; }
-    .bl col.k-rejetes { width: 81px; }
+    .bl col.k-rejetes { width: 98px; }
     .bl col.k-dernier { width: 197px; }
     .bl col.k-total { width: 81px; }
     .bl col.k-inscrit { width: 115px; }
@@ -901,12 +931,15 @@ load()
 .ui-table.ft td.cut { overflow: hidden; text-overflow: ellipsis; }
 /* Largeurs = contenu le plus large en base + retraits : « prepose014 », « ▶ Backup · 27:34 », « Durée totale » ; Marque
    prend le reste (336 px : 308 px de texte à 1440 ; la plus longue en base, « TAXI - A TRANSFER dès la moindre demande »,
-   40 car.). Fenêtre : 1 164 px de tableau + son cadre + 2 × 20 px. */
-.fw { width: 1206px; max-width: 100%; }
-.ui-table.ft.calls { min-width: 1164px; }
+   40 car.). Fenêtre : 1 208 px de tableau (Résultat et prénom des agents ajoutés) + son cadre + 2 × 20 px. */
+.fw { width: 1250px; max-width: 100%; }
+.ui-table.ft.calls { min-width: 1208px; }
 .ui-table.ft th.c-date { width: 154px; }
 .ui-table.ft th.c-num { width: 124px; }
-.ui-table.ft th.c-ag { width: 120px; }
+/* Agent et prénom : « prepose9TEST Meriem », le plus long (tableau élargi d'autant : 1 208 px, fenêtre de 1 250) */
+.ui-table.ft th.c-ag { width: 164px; }
+/* Résultat : « Transféré à la marque », « Décroché, sans transfert » (les mots de la page Appels) */
+.ui-table.ft th.c-res { width: 176px; }
 .ui-table.ft th.c-wait { width: 72px; }
 .ui-table.ft th.c-dur { width: 104px; }
 .ui-table.ft th.c-tr { width: 150px; }
@@ -947,7 +980,7 @@ load()
 
 @media (max-width: 900px) {
     /* Téléphone : le tableau des appels garde ses colonnes et défile dans son cadre */
-    .ui-table.ft.calls { min-width: 1164px; }
+    .ui-table.ft.calls { min-width: 1208px; }
     /* La liste garde ses colonnes et défile dans sa carte (fondu à droite) ; numéro figé à gauche */
     .bl { min-width: 1040px; }
     .bl td:first-child { white-space: nowrap; }

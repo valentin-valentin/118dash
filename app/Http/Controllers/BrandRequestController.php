@@ -263,7 +263,7 @@ class BrandRequestController extends Controller
     public function brands(): JsonResponse
     {
         $transfers = BrandTransfers::all();
-        $items = DB::table('brands')->orderBy('name')->get(['id', 'name', 'aliases', 'enabled', 'phonenumber', 'type'])
+        $items = DB::table('brands')->orderBy('name')->get(['id', 'name', 'aliases', 'enabled', 'phonenumber', 'type', 'country'])
             ->map(function ($b) use ($transfers) {
                 $aliases = BrandName::aliases($b->aliases);
 
@@ -277,6 +277,8 @@ class BrandRequestController extends Controller
                     'phone' => $b->phonenumber,
                     'norm' => BrandPhone::normalize($b->phonenumber),
                     'type' => $b->type,
+                    // Pays : distingue des fiches au même nom dans la palette (« FR · Service · n° 37 »)
+                    'country' => $b->country,
                     't30' => $transfers[$b->id]['n'] ?? 0,
                     't30_shared' => $transfers[$b->id]['shared'] ?? 1,
                 ];
@@ -685,6 +687,8 @@ class BrandRequestController extends Controller
         // Associée par le softphone : le nom (ou l'autre nom) de la fiche qui a la clé du nom tapé, pour vérifier le lien (O5)
         $soft = fn ($r) => $r->status === 'linked' && $r->handled_by === 'softphone' && $r->brand_id;
         $softBrands = DB::table('brands')->whereIn('id', $rows->filter($soft)->pluck('brand_id')->unique()->all() ?: [0])->get(['id', 'name', 'aliases'])->keyBy('id');
+        // Colonne « Par » : le nom du compte (users.name) de l'adresse enregistrée dans handled_by
+        $userNames = DB::table('users')->whereIn('email', $rows->pluck('handled_by')->filter()->unique()->all() ?: [''])->pluck('name', 'email');
 
         return response()->json([
             'items' => $rows->map(fn ($r) => [
@@ -702,6 +706,7 @@ class BrandRequestController extends Controller
                 'via' => $soft($r) ? (string) self::matchedName($softBrands[$r->brand_id] ?? null, (string) $r->name_key) : null,
                 // Qui l'a traitée (handled_by : nom du compte, ou « softphone »), A4
                 'by' => $r->handled_by,
+                'by_name' => $r->handled_by && $r->handled_by !== 'softphone' ? ($userNames[$r->handled_by] ?? $r->handled_by) : null,
             ]),
             'total' => $total,
             'page' => $page,

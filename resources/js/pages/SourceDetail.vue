@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { Head, Link } from '@inertiajs/vue3'
-import { ArrowLeftRight, Calculator, ChevronLeft, ChevronRight, Link2, Pencil, SlidersHorizontal, Wallet } from 'lucide-vue-next'
+import { ArrowLeftRight, Calculator, ChevronLeft, ChevronRight, Link2, Minus, Pencil, Plus, SlidersHorizontal } from 'lucide-vue-next'
 import AppLayout from '@/layouts/AppLayout.vue'
 import CopyButton from '@/components/kit/CopyButton.vue'
 import Notice from '@/components/kit/Notice.vue'
@@ -13,7 +13,8 @@ import VerifyDialog from '@/components/sources/VerifyDialog.vue'
 import PcTags from '@/components/sources/PcTags.vue'
 import SplitEditor from '@/components/sources/SplitEditor.vue'
 import { useFilters } from '@/composables/useFilters'
-import { NO_FP, pcTagWidths, sharedWith, advance, day, de, dateTime, eur2, getJson, longDay, minutes, nf, sendFailure, variation } from '@/lib/sources'
+import { useUrlParam } from '@/composables/useUrlParam'
+import { NO_FP, SOLDE_TIP, pcTagWidths, serverNote, sharedWith, advance, day, de, dateTime, eur2, getJson, longDay, minutes, nf, sendFailure, variation } from '@/lib/sources'
 import { CHARGE_AT, ERR, declareStates, linkStates, movementDialogStates, movementStates, splitStates, until, wait } from '@/lib/sourcesStates'
 
 /**
@@ -41,11 +42,14 @@ async function load() {
 onMounted(async () => {
     await load()
     if (location.hash === '#mouvements') nextTick(() => document.getElementById('mouvements')?.scrollIntoView())
+    // Fenêtre dans l'adresse (?repartition=<id>, ?verifier=1) : après la création (?repartition=1), par un lien copié ou au
+    // rechargement, elle se rouvre ; fermée, le paramètre disparaît (useUrlParam)
+    if (s.value && urlSplit) nextTick(() => openSplit())
+    else if (s.value?.balance_tracked && urlVerify) verifyOpen.value = true
 })
 
 // ─── Argent ──────────────────────────────────────────────────────────────────
 // Montants au centime dans la fiche (plan D3) ; « — » et zéros en gris (T8) ; un solde négatif dit « avance versée » (O9).
-const SOLDE_TIP = 'Montant dû à la source : reverse de ses appels, plus les ajouts et les transferts reçus, moins les paiements et les transferts envoyés ; négatif : avance versée'
 const isNil = (v) => v === '—' || /^0(,00)?\s€$/.test(v)
 const srcName = (id) => s.value?.sources.find((x) => x.id === id)?.name ?? ''
 const balance = computed(() => {
@@ -144,6 +148,8 @@ const settings = computed(() => {
     ]
 })
 const splitEd = ref(null)
+// Sous-ligne « notre serveur seulement » du tableau Sources (même règle, même texte : lib/sources.js)
+const srvNote = computed(() => (s.value ? serverNote(s.value.split, s.value.server) : null))
 const splitW = computed(() => pcTagWidths(s.value?.split ?? []))
 const openSplit = (pcId = null) => s.value && splitEd.value?.openFor(s.value, s.value.split, pcId)
 // Après l'enregistrement : la répartition affichée tout de suite, puis la fiche rechargée (libres, partages)
@@ -157,6 +163,8 @@ const maskKey = (k) => (k && k.length > 10 ? `${k.slice(0, 4)}…${k.slice(-4)}`
 const mv = ref({ open: false, start: {} })
 const openMove = (mode) => (mv.value = { open: true, start: { mode, sourceId: props.sourceId } })
 const verifyOpen = ref(false)
+const urlSplit = useUrlParam('repartition', () => (splitEd.value?.open ? props.sourceId : null))
+const urlVerify = useUrlParam('verifier', () => (verifyOpen.value ? 1 : null))
 const linkOpen = ref(false)
 const mvKey = ref(0)
 function afterMove() {
@@ -244,7 +252,9 @@ declareStates({
                         <!-- Les trois actions d'argent ensemble, dans le bloc Argent (revue D5) -->
                         <!-- Solde non suivi (Interne) : aucune action d'argent, le serveur les refuse (revues N6, A8, finition 1) -->
                         <template v-if="!s || s.balance_tracked">
-                        <button type="button" class="ui-btn" data-shot="paiement" :disabled="!s" @click="openMove('payment')"><Wallet :size="14" :stroke-width="2" />Paiement</button>
+                        <!-- Les deux sens d'un mouvement, avec les mots de la fenêtre (« − Débiter », « + Créditer ») -->
+                        <button type="button" class="ui-btn" data-shot="debiter" :disabled="!s" @click="openMove('payment')"><Minus :size="14" :stroke-width="2" />Débiter</button>
+                        <button type="button" class="ui-btn" data-shot="crediter" :disabled="!s" @click="openMove('credit')"><Plus :size="14" :stroke-width="2" />Créditer</button>
                         <button type="button" class="ui-btn" data-shot="transfert" :disabled="!s" @click="openMove('transfer')"><ArrowLeftRight :size="14" :stroke-width="2" />Transférer</button>
                         <button type="button" class="ui-btn" data-shot="verifier" :disabled="!s" @click="verifyOpen = true"><Calculator :size="14" :stroke-width="2" />Vérifier le solde</button>
                         </template>
@@ -266,6 +276,7 @@ declareStates({
             <section class="ui-block">
                 <div class="ui-sec">
                     <h2 class="ui-h2">Répartition des numéros</h2>
+                    <span v-if="srvNote" class="ui-sec-sub" :class="srvNote.neg && 'ui-neg'" :title="srvNote.tip">{{ srvNote.t }}</span>
                     <div class="ui-sec-tools">
                         <button type="button" class="ui-btn" data-shot="repartition" :disabled="!s" @click="openSplit()"><SlidersHorizontal :size="14" :stroke-width="2" />Modifier la répartition</button>
                         <a :href="`/phonenumbers?source_id=${sourceId}`" class="ui-more">Ses numéros<ChevronRight :size="14" :stroke-width="2" /></a>
@@ -309,7 +320,7 @@ declareStates({
                             <div><dt>Page de stats</dt><dd><a :href="s.urls.stats" target="_blank" rel="noopener" class="ui-lnk">Page {{ de(s.name) }}</a><CopyButton :text="s.urls.stats" label="Copier le lien de la page de stats" /></dd></div>
                             <div v-if="s.partner"><dt>Page du partenaire</dt><dd><a :href="s.partner.url" target="_blank" rel="noopener" class="ui-lnk">Page {{ de(s.partner.names.join(' et ')) }}</a><CopyButton :text="s.partner.url" label="Copier le lien de la page du partenaire" /></dd></div>
                             <div><dt>Testeur API</dt><dd><a :href="s.urls.tester" class="ui-lnk">Tester l'API avec {{ s.name }}</a><CopyButton :text="s.urls.tester" label="Copier le lien du testeur" /></dd></div>
-                            <div><dt>Clé API</dt><dd><span class="ui-mono">{{ maskKey(s.api_key) }}</span><CopyButton :text="s.api_key" label="Copier la clé API" /></dd></div>
+                            <div><dt>Clé API</dt><dd><span class="ui-mono" data-ui-ok>{{ maskKey(s.api_key) }}</span><CopyButton :text="s.api_key" label="Copier la clé API" /></dd></div>
                         </dl>
                     </div>
                 </section>
@@ -319,7 +330,7 @@ declareStates({
             <MovementDialog ref="mvDlg" v-model:open="mv.open" :sources="s?.sources ?? []" :partners="s?.partner ? [s.partner] : []" :start="mv.start" @done="afterMove" />
             <VerifyDialog ref="verDlg" v-model:open="verifyOpen" :source="s" @done="afterMove" />
             <StatsLinkDialog ref="linkDlg" v-model:open="linkOpen" :sources="s?.sources ?? []" :preselect="s?.partner?.ids ?? [sourceId]" />
-            <SplitEditor ref="splitEd" :pcs="s?.pcs ?? []" @saved="splitSaved" />
+            <SplitEditor ref="splitEd" :pcs="s?.pcs ?? []" :server="s?.server" @saved="splitSaved" />
         </div>
     </AppLayout>
 </template>

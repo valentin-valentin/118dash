@@ -11,6 +11,8 @@ import ScrollBox from '@/components/kit/ScrollBox.vue'
 import SelectField from '@/components/kit/SelectField.vue'
 import UndoBar from '@/components/kit/UndoBar.vue'
 import { getJson, hms, phone, postJson, readStore, storeAvailable, when, writeStore } from '@/lib/testeurs'
+import EntityName from '@/components/kit/EntityName.vue'
+import { colorOf } from '@/lib/entityColor'
 
 const DEFAULT_URL = 'http://api.118.ae'
 const URL_KEY = 'api_tester_url'
@@ -177,7 +179,6 @@ const s3Sub = computed(() => {
 const narrow = useMediaQuery('(max-width: 600px)')
 // Nom de source long : coupé à 24 caractères, la largeur de la colonne Source à 1 440 px (une coupure CSS sort de la
 // cellule pour les contrôles, P4), nom entier en infobulle
-const cut = (v) => (v && v.length > 24 ? `${v.slice(0, 23).trimEnd()}…` : v)
 const TIME_TIP = 'Mesuré par le panel autour de la demande, réseau compris'
 // Coupé au milieu seulement au-delà de 20 caractères (« fingerprint_test_1 » reste entier, remarque D9)
 const fpShort = (v) => (!v ? '—' : v.length > 20 ? `${v.slice(0, 10)}…${v.slice(-6)}` : v)
@@ -328,7 +329,7 @@ if (import.meta.env.DEV && registry) {
             <div class="pane res">
                 <div class="ph">
                     <h3 class="ui-dlg-h4 ttl">Résultat</h3>
-                    <p class="psub" data-ui-ok :title="result?.source_name || null"><template v-if="result">{{ hms(result.at) }} · {{ result.source_name }}</template></p>
+                    <p class="psub" data-ui-ok :title="result?.source_name || null"><template v-if="result">{{ hms(result.at) }} · <EntityName kind="source" :name="result.source_name" /></template></p>
                 </div>
                 <p v-if="!result" class="msg empty">Aucune demande envoyée.</p>
                 <template v-else>
@@ -371,7 +372,7 @@ if (import.meta.env.DEV && registry) {
                         <tr v-if="!history.length"><td colspan="7" class="l empty">Aucune demande dans ce navigateur.</td></tr>
                         <tr v-for="(h, i) in history" :key="i" :class="gone(h) ? 'r-plain' : 'r-link'" :title="gone(h) ? 'Source supprimée' : 'Remettre cette demande dans le formulaire'" @click="replay(h)">
                             <td class="l t" :title="h.url && h.url !== DEFAULT_URL ? `Envoyée à ${h.url}` : null">{{ when(h.at) }}</td>
-                            <td class="l" :title="h.source"><span class="src" :class="gone(h) && 'ui-muted'">{{ cut(h.source) || '—' }}</span><span v-if="gone(h)" class="ui-muted"> · supprimée</span></td>
+                            <td class="l src-c"><span class="src" :class="gone(h) && 'ui-muted'"><EntityName kind="source" :name="h.source || null" :color="colorOf('source', h.source)" /></span><span v-if="gone(h)" class="ui-muted"> · supprimée</span></td>
                             <td class="l" :class="!h.fingerprint && 'zero'" :title="h.fingerprint || null"><span v-if="h.fingerprint" class="mono">{{ fpShort(h.fingerprint) }}</span><template v-else>—</template></td>
                             <td class="l" :class="!h.ip && 'zero'" :title="h.ip || null"><span v-if="h.ip" class="mono">{{ h.ip }}</span><template v-else>—</template></td>
                             <td class="l" :class="!h.ok && 'ui-neg'" :title="h.code">{{ h.code }}</td>
@@ -428,6 +429,8 @@ if (import.meta.env.DEV && registry) {
     .hist th.w-n { width: 224px; }
     .hist th.w-t { width: 104px; }
     .hist td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* Source jamais coupée : un nom long passe à la ligne (relecture du 2/12) */
+    .hist td.src-c, .hist td.src-c :deep(.ui-ent) { white-space: normal; overflow-wrap: anywhere; }
 }
 @media (min-width: 601px) and (max-width: 1439px) { .hist { min-width: 1176px; } }
 /* Téléphone : « Temps de / réponse » sur deux lignes, jamais trois */

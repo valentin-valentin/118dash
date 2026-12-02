@@ -53,6 +53,7 @@ class CallcenterPerformanceController extends Controller
      */
     public function csv(Request $request): StreamedResponse
     {
+        $this->utcSession();
         $request->validate([
             'from' => 'required|date_format:Y-m-d',
             'to' => 'required|date_format:Y-m-d|after_or_equal:from',
@@ -164,6 +165,7 @@ class CallcenterPerformanceController extends Controller
 
     public function data(Request $request): JsonResponse
     {
+        $this->utcSession();
         $request->validate([
             'from' => 'required|date_format:Y-m-d',
             'to' => 'required|date_format:Y-m-d|after_or_equal:from',
@@ -206,6 +208,7 @@ class CallcenterPerformanceController extends Controller
 
     public function agentDaily(Request $request): JsonResponse
     {
+        $this->utcSession();
         $request->validate([
             'agent' => 'required|string|max:255',
             'from' => 'required|date_format:Y-m-d',
@@ -428,6 +431,15 @@ class CallcenterPerformanceController extends Controller
         }
 
         return ['amount' => round($amount, 2), 'estimated' => $estimated];
+    }
+
+    /**
+     * Session MySQL en UTC, comme Centres (CallcenterController::utcSession) : called_at est un TIMESTAMP, lu et comparé dans le
+     * fuseau de la session ; une session en SYSTEM (machine locale) décalait les jours et les appels sans centre.
+     */
+    private function utcSession(): void
+    {
+        DB::statement("SET time_zone = '+00:00'");
     }
 
     /**

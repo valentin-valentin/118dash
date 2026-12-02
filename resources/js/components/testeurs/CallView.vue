@@ -71,16 +71,21 @@ const s1Sub = computed(() => {
 // ─── Formulaire (S2) ────────────────────────────────────────────────────────
 // Numéros écrits comme partout ailleurs dans la page (« 06 12 34 56 78 », remarques N9, O11, D12) : un numéro français
 // complet est mis en forme quand le champ perd le focus ; l'appel part au format international (toInternational), comme
-// avant. Le numéro test (+33000000000) reste tel quel : son nom est dit sous le champ.
+// avant. Le numéro test s'écrit comme les autres (« 00 00 00 00 00 », relecture du 2/12) ; son nom est dit sous le champ.
 const TEST_TAIL = '000000000'
+const TEST_INTL = '+33000000000'
+// « 00 00 00 00 00 » commence par 00, lu comme un préfixe international : le numéro test est reconnu à part
+const isTest = (v) => tail9(v) === TEST_TAIL && /^(0|\+?330?|00330?)0{9}$/.test(String(v ?? '').replace(/[\s.()-]/g, ''))
+const intl = (v) => (isTest(v) ? TEST_INTL : toInternational(v))
 const field = (v) => {
+    if (isTest(v)) return '00 00 00 00 00'
     const i = toInternational(v)
-    return /^\+33\d{9}$/.test(i) && tail9(i) !== TEST_TAIL ? phone(i) : String(v ?? '').trim()
+    return /^\+33\d{9}$/.test(i) ? phone(i) : String(v ?? '').trim()
 }
 const randomMobile = () => field(`+336${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`)
 const form = reactive({ caller: randomMobile(), called: '', skipWait: false, realTransfer: false, ai: false, callerRecent: '' })
 watch(() => setup.data?.testCalled, (v) => v && !form.called && (form.called = field(v)), { immediate: true })
-const calledHint = computed(() => (tail9(form.called) === TEST_TAIL && form.called.trim() ? 'numéro test : aucune marque, aucune source' : ''))
+const calledHint = computed(() => (isTest(form.called) ? 'numéro test : aucune marque, aucune source' : ''))
 const presets = computed(() => setup.data?.presets ?? null)
 const pickCaller = ref('')
 const pickCalled = ref('')
@@ -141,7 +146,7 @@ function submit() {
 function launch() {
     confirm.open = false
     loadSetup()
-    start({ caller: toInternational(form.caller.trim()), called: toInternational(form.called.trim()), skipWait: form.skipWait, realTransfer: form.realTransfer, ai: form.ai })
+    start({ caller: intl(form.caller.trim()), called: intl(form.called.trim()), skipWait: form.skipWait, realTransfer: form.realTransfer, ai: form.ai })
 }
 // « Transfert réel » n'est jamais gardé : remis à non dès la fin de l'essai (un oubli coûterait un appel facturé)
 watch(() => run.current?.ended, (e) => e && (form.realTransfer = false))

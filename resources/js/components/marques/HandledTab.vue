@@ -59,15 +59,17 @@ const RESULTS = [
 const FIELDS = [{ k: 'result', label: 'Résultat', fixed: RESULTS }]
 const resultLabel = (r) => RESULTS.find((x) => x.value === r)?.label ?? r
 // Colonnes à largeur fixe (ListTable fixed) : texte coupé « … » à la largeur de la case, entier dans l'infobulle ; la colonne
-// Demande prend le reste. Sous 1 400 px, Marque et Autres noms plus étroites : le tableau tient à 1 280 sans défiler (D3)
+// Demande prend le reste. Sous 1 400 px, Par, Marque et Autres noms plus étroites : le tableau tient à 1 280 sans
+// défiler (D3), colonne Par comprise (qui a traité, après le résultat)
 const mid = useMediaQuery('(max-width: 1399px)')
 const cols = computed(() => [
-    { k: 'at', label: 'Traitée le', l: true, w: '124px', tip: "Date du traitement ; l'infobulle dit par qui" },
+    { k: 'at', label: 'Traitée le', l: true, w: '124px', tip: 'Date du traitement' },
     { k: 'name', label: 'Demande', l: true, cls: 'id' },
     { k: 'lines', label: 'Ligne', l: true, w: '136px', tip: 'Ligne appelée par le client' },
     { k: 'result', label: 'Résultat', l: true, w: '196px' },
-    { k: 'brand', label: 'Marque', l: true, w: mid.value ? '150px' : '250px' },
-    { k: 'added', label: 'Autres noms\najoutés', l: true, w: '150px', tip: 'Noms ajoutés à la fiche par cette demande' },
+    { k: 'by', label: 'Par', l: true, w: mid.value ? '96px' : '112px', tip: "Compte qui a traité la demande ; « softphone » : associée d'office par le softphone" },
+    { k: 'brand', label: 'Marque', l: true, w: mid.value ? '130px' : '200px' },
+    { k: 'added', label: 'Autres noms\najoutés', l: true, w: mid.value ? '130px' : '150px', tip: 'Noms ajoutés à la fiche par cette demande' },
     { k: 'calls', label: 'Appels', w: '84px' },
 ])
 // Associée par le softphone : le nom de la fiche qui a la clé du nom tapé (O5 de la finition 3), pour vérifier le lien
@@ -221,7 +223,8 @@ defineExpose({ uiStates: Object.keys(UI_STATES), setUiState: (n) => UI_STATES[n]
             <Notice v-if="L.error" tone="error" :text="L.data ? 'Impossible de recharger la liste ; celle affichée est la dernière reçue.' : 'Impossible de charger les demandes traitées.'" action="Réessayer" :busy="L.loading" :closable="false" :title="`Réponse du serveur : ${errText(L.error)}`" @act="load" />
             <div v-if="!L.error || L.data" class="ui-card" data-shot="dossier-traite" data-shot-click="tr.r-link >> nth=0">
                 <ListTable :cols="cols" :rows="L.data?.items ?? null" row-key="ids" :pager="pager" :per-pages="[50, 100, 250, 500]" :busy="L.loading" :empty="filtered ? 'Aucune demande traitée avec ces filtres.' : 'Aucune demande traitée.'" :skeleton="8" fixed link @row="openRow" @page="(p) => (f.page = p)" @per-page="setPer">
-                    <template #c-at="{ r }"><div class="v" :title="byText(r.by)">{{ dayTime(r.at) }}</div></template>
+                    <template #c-at="{ r }"><div class="v">{{ dayTime(r.at) }}</div></template>
+                    <template #c-by="{ r }"><div class="v ct" :title="r.by ?? ''" data-ui-ok><span>{{ r.by === 'softphone' ? 'softphone' : r.by_name ?? '—' }}</span></div></template>
                     <template #c-name="{ r }"><div class="v lbl ct" :title="r.name" data-ui-ok><span>{{ r.name }}</span></div></template>
                     <template #c-lines="{ r }"><div class="v">{{ lines(r) }}</div></template>
                     <template #c-result="{ r }"><div class="v">{{ resultLabel(r.result) }}</div></template>

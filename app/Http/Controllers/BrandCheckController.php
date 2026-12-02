@@ -143,7 +143,7 @@ class BrandCheckController extends Controller
 
         // Fiche de la marque d'un transfert, règle de la page Marques (BrandTransfers) : clé de nom (« FNAC » → « Fnac ») ;
         // plusieurs fiches sous la même clé (jumelles) : celle du numéro composé. Sans nom : la seule fiche de ce numéro.
-        $known = DB::table('brands')->get(['id', 'name', 'phonenumber', 'transfer_checked_at'])->keyBy('id');
+        $known = DB::table('brands')->get(['id', 'name', 'phonenumber', 'transfer_checked_at', 'can_transfer'])->keyBy('id');
         $byKey = $known->groupBy(fn ($b) => BrandName::key($b->name));
         $byNumber = $known->filter(fn ($b) => BrandPhone::normalize($b->phonenumber))->groupBy(fn ($b) => BrandPhone::normalize($b->phonenumber))
             ->filter(fn ($g) => $g->count() === 1)->map->first();
@@ -182,6 +182,7 @@ class BrandCheckController extends Controller
                 'name' => $brand->name ?? $r->brand_name,
                 'phonenumber' => $brand->phonenumber ?? $r->brand_phonenumber,
                 'brand_id' => $brand->id ?? null,
+                'can_transfer' => $brand ? (bool) $brand->can_transfer : null,
                 'checked_at' => $checkedAt,
                 'durations' => [],
                 'durations_after_check' => [],
@@ -223,7 +224,7 @@ class BrandCheckController extends Controller
         // Fiches vérifiées sans transfert sur la période : dans « Vérifiées » quand même (chiffres « — »)
         foreach ($known as $b) {
             if ($b->transfer_checked_at && !isset($brands["id:{$b->id}"])) {
-                $brands["id:{$b->id}"] = ['name' => $b->name, 'phonenumber' => $b->phonenumber, 'brand_id' => $b->id, 'checked_at' => $b->transfer_checked_at,
+                $brands["id:{$b->id}"] = ['name' => $b->name, 'phonenumber' => $b->phonenumber, 'brand_id' => $b->id, 'can_transfer' => (bool) $b->can_transfer, 'checked_at' => $b->transfer_checked_at,
                     'durations' => [], 'durations_after_check' => [], 'no_record' => 0, 'last' => [], 'longest' => [], 'last_at' => null];
             }
         }
@@ -255,6 +256,10 @@ class BrandCheckController extends Controller
                 'last' => $b['last'],
                 'longest' => $b['longest'],
                 'brand_id' => $b['brand_id'],
+                // Interrupteur Transfert de la fenêtre (même PATCH que le tableau Marques) : réglage de la fiche, et s'il peut
+                // passer à oui (BrandPhone::transferable, A3)
+                'can_transfer' => $b['can_transfer'],
+                'transferable' => $b['brand_id'] !== null && BrandPhone::transferable($b['phonenumber']),
                 'checked_at' => $this->iso($b['checked_at']),
                 'verified' => $verified,
             ];

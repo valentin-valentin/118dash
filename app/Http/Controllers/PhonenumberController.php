@@ -69,10 +69,10 @@ class PhonenumberController extends Controller
         $sort = $sorts[$request->input('sort')] ?? 'phonenumber';
         $dir = $request->input('dir') === 'desc' ? 'desc' : 'asc';
         if ($sort === 'company_name') {
-            // Colonne « Company · Provider » : par company, puis par provider
+            // Colonne « Provider · Company » (clé de tri « company » gardée pour les liens) : par provider, puis par company
             $query->addSelect(['company_name' => Company::select('name')->whereColumn('companies.id', 'phonenumbers.company_id'),
                 'provider_name' => Provider::select('name')->whereColumn('providers.id', 'phonenumbers.provider_id')]);
-            $query->orderBy('company_name', $dir)->orderBy('provider_name', $dir);
+            $query->orderBy('provider_name', $dir)->orderBy('company_name', $dir);
         } elseif ($sort === 'provider_name') {
             $query->addSelect(['provider_name' => Provider::select('name')->whereColumn('providers.id', 'phonenumbers.provider_id')]);
         }

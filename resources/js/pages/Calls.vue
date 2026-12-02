@@ -19,7 +19,8 @@ import CallSheet from '@/components/calls/CallSheet.vue'
 import { useFilters } from '@/composables/useFilters'
 import { useUrlParam, writeParam } from '@/composables/useUrlParam'
 import { isOn, play, player, skip, toggle } from '@/composables/useAudioPlayer'
-import { OUTCOMES, agentLabel, carrierName, centerOf, formatDuration, formatPhone, hourMinute, isMasked, longDateTime, parisDay, shortDateTime } from '@/lib/calls'
+import { colorOf } from '@/lib/entityColor'
+import { OUTCOMES, agentFull, carrierName, centerOf, formatDuration, formatPhone, hourMinute, isMasked, longDateTime, parisDay, shortDateTime } from '@/lib/calls'
 
 /**
  * Appels : retrouver un appel (recherche par identifiant ou numéro, période, filtres), l'écouter, ouvrir sa fiche,
@@ -30,6 +31,8 @@ import { OUTCOMES, agentLabel, carrierName, centerOf, formatDuration, formatPhon
 const props = defineProps({
     centers: { type: Array, default: () => [] },
     today: { type: String, required: true },
+    // Prénom de chaque agent (table agents) : « dedi031 Léontine », comme Alertes agents et À vérifier
+    agentNames: { type: Object, default: () => ({}) },
 })
 const TODAY = props.today
 const YEAR = TODAY.slice(0, 4)
@@ -129,8 +132,8 @@ const MAIN = computed(() => [
 const MORE = [
     { k: 'audio_quality', label: 'Qualité audio', fixed: [{ value: 'degraded', label: 'Dégradés (sous 3,1)' }, { value: 'measured', label: 'Mesurés' }, { value: 'unmeasured', label: 'Non mesurés' }], single: true },
     { k: 'carrier', label: 'Opérateur', opt: 'carriers' },
-    { k: 'company_id', label: 'Company', opt: 'companies' },
     { k: 'provider_id', label: 'Provider', opt: 'providers' },
+    { k: 'company_id', label: 'Company', opt: 'companies' },
     { k: 'platform', label: 'Plateforme', fixed: [{ value: 'selfhosted', label: 'Notre serveur' }, { value: 'voxnode', label: 'Voxnode' }], single: true },
     { k: 'remark', label: "Remarque de l'agent", fixed: [{ value: 'hangup', label: "Raccroché par l'agent" }, { value: 'reported', label: "Signalé par l'agent" }, { value: 'cant', label: 'Service impossible à rendre' }] },
     { k: 'has_recording', label: 'Enregistrement', fixed: [{ value: 'yes', label: 'Avec enregistrement' }], single: true },
@@ -294,9 +297,14 @@ function params(extra = {}) {
     return p
 }
 let lastKey = ''
+// Liste demandée en dernier (filtres, tri, page) : un changement qui ne la touche pas (colonnes) ne la relit pas
+let listKey = ''
 let seqL = 0
 let seqS = 0
 let pendingOpen = null
+// Fiche ouverte par un lien (?appel=) : le serveur renvoie la page de la liste qui contient l'appel (CallController::data)
+let locate = null
+const listParams = () => params({ sort: f.sort, dir: f.dir, page: f.page, per_page: f.per_page }).toString()
 function reload(force = false) {
     const key = params().toString()
     const changed = key !== lastKey
@@ -307,25 +315,33 @@ function reload(force = false) {
         return
     }
     lastKey = key
-    loadList()
+    if (changed || force || listParams() !== listKey) loadList()
     if (changed || force) loadSummary()
 }
 async function loadList() {
     const n = ++seqL
     list.loading = true
     list.error = null
+    listKey = listParams()
+    const loc = locate
     try {
-        const r = await get(`/data/calls?${params({ sort: f.sort, dir: f.dir, page: f.page, per_page: f.per_page })}`)
+        const r = await get(`/data/calls?${params({ sort: f.sort, dir: f.dir, page: f.page, per_page: f.per_page, locate: loc })}`)
         if (n !== seqL) return
+        if (loc) {
+            locate = null
+            // Page de l'appel : écrite dans les filtres sans relire la liste
+            if (r.current_page !== f.page) { f.page = r.current_page; listKey = listParams() }
+        }
         Object.assign(list, { items: r.items, total: r.total, lastPage: r.last_page ?? r.current_page, at: new Date() })
         nextTick(measurePads)
+        if (loc) nextTick(() => document.querySelector(`tbody.rows tr[data-id="${loc}"]`)?.scrollIntoView({ block: 'center' }))
         if (pendingOpen && r.items.length) {
             const it = pendingOpen === 'first' ? r.items[0] : r.items[r.items.length - 1]
             pendingOpen = null
             openCall(it.id)
         }
     } catch (e) {
-        if (n === seqL) list.error = e.message
+        if (n === seqL) { list.error = e.message; listKey = '' }
     } finally {
         if (n === seqL) list.loading = false
     }
@@ -355,8 +371,8 @@ const COLS = [
     { k: 'caller', label: 'Appelant', g: 0, l: true, sort: 'caller', tip: "Numéro du client ; dessous, son opérateur et s'il est inscrit à la liste noire" },
     { k: 'carrier', label: 'Opérateur', g: 0, l: true, opt: true, tip: "Opérateur de l'appelant" },
     { k: 'called', label: 'Numéro appelé', g: 0, l: true, tip: 'Numéro composé par le client ; dessous, sa source' },
-    { k: 'company', label: 'Company', g: 0, l: true, opt: true },
     { k: 'provider', label: 'Provider', g: 0, l: true, opt: true },
+    { k: 'company', label: 'Company', g: 0, l: true, opt: true },
     { k: 'outcome', label: 'Résultat', g: 0, l: true, tip: "Non décroché : aucun agent n'a décroché · Transféré au Backup : vers le service interne (01 84 13 15 72) · Transféré à la marque : vers le numéro de la marque · Décroché, durée totale non reçue : la plateforme n'a pas envoyé la durée totale (attente et durée totale inconnues) · En cours : appel pas encore fini, ou fini et pas encore compté" },
     { k: 'brand', label: 'Marque', g: 0, l: true, sort: 'brand_name', tip: "Marque demandée par le client, choisie par l'agent" },
     { k: 'agent', label: 'Agent', g: 0, l: true, sort: 'agent_name', tip: "Agent qui a décroché ; dessous, son centre (d'après son nom)" },
@@ -375,7 +391,7 @@ const OPT = COLS.filter((c) => c.opt)
 // Menu Colonnes : mêmes groupes et même ordre que la fenêtre d'export (EXPORT_GROUPS)
 const OPT_GROUPS = [
     { label: "L'appel", ks: ['id', 'platform'] },
-    { label: 'Numéros', ks: ['carrier', 'company', 'provider'] },
+    { label: 'Numéros', ks: ['carrier', 'provider', 'company'] },
     { label: 'Durées', ks: ['total'] },
     { label: 'Argent', ks: ['ca', 'reverse'] },
     { label: 'Enregistrements et qualité', ks: ['quality'] },
@@ -410,14 +426,14 @@ const extraWide = computed(() => f.cols.some((k) => k !== 'quality' && !(lostOnl
 
 // Largeurs fixes (table-layout: fixed) : les colonnes ne bougent ni à l'arrivée des données, ni d'une page, d'un filtre ou
 // d'une période à l'autre. Largeur du texte le plus long de chaque colonne, plus les retraits de la case, lus sur l'en-tête
-// (ils changent sous 1 320 px). Heure : « 23:59 » ou « 30 sept. 23:58 ». Agent : « Service 118500 » (96,5 px). Numéro
+// (ils changent sous 1 320 px). Heure : « 23:59 », le jour dessous (« 30 sept. 2025 » hors de l'année). Agent et prénom : « prepose994 Zouhour ». Numéro
 // appelé : 10 chiffres, le plus long de la base (« 08 00 00 00 00 », 100,3 px). Attente : ses chiffres et son en-tête ;
 // « moy. décrochés » de la ligne Total prend aussi la case d'Agent, toujours vide (totalCols) ; non décrochés seuls (ni
 // Agent ni Marque) : la largeur de « moy. non décrochés ». Avec l'agent et Transfert : en-tête et « ▶ 29:58 » (bouton de 26 px, 6 px, 5 ch : 75 px, mesuré).
-// Bénéfice : « 99 999 sans reverse » (116,3 px ; 1 747 en octobre, 3 258 numéros masqués toutes dates), sous-ligne du Total ;
-// « CA 328 649 € » quand tous ont un reverse. Marque n'a pas de largeur : elle prend le reste (revues.md,
+// Bénéfice : « CA 1 328 649 € », sous-ligne du Total (les appels sans reverse sont dans son infobulle depuis la finition :
+// « 99 999 sans reverse » n'y est plus écrit), et « −1 234,56 € » en gras. Marque n'a pas de largeur : elle prend le reste (revues.md,
 // tour 3 de la page réelle ; mesures t4/widths.mjs).
-const TEXT_W = { time: [52, 96], caller: 108, called: 104, outcome: 140, agent: 100, wait: [46, 117], agentd: 76, transfer: 76, benefit: 118, quality: 104, ca: 64, reverse: 68 }
+const TEXT_W = { time: [52, 96, 80], caller: 108, called: 104, outcome: 140, agent: 136, wait: [46, 117], agentd: 76, transfer: 76, benefit: 96, quality: 104, ca: 64, reverse: 68 }
 const BRAND_MIN = 64
 const cardW = ref(0)
 const pads = ref({})
@@ -446,7 +462,9 @@ const colW = computed(() => {
     for (const c of shown.value) {
         if (c.k === rest) continue
         const t = TEXT_W[c.k]
-        const w = c.k === 'time' ? t[period.value === 'day' && !oneCaller.value ? 0 : 1] : c.k === 'wait' ? t[lostOnly.value ? 1 : 0] : t
+        // Heure : celle d'une heure (le jour est dessous) ; « 30 sept. 2025 » dessous quand la période sort de l'année en cours ;
+        // appelant cherché (colonne Appelant masquée) : « 4 823 appels » du Total tient dans la case
+        const w = c.k === 'time' ? t[oneCaller.value ? 1 : multiDay.value && !(range.value?.from.startsWith(YEAR) && range.value?.to.startsWith(YEAR)) ? 2 : 0] : c.k === 'wait' ? t[lostOnly.value ? 1 : 0] : t
         out[c.k] = w == null ? null : w + (pads.value[c.k] ?? 18)
         used += out[c.k] ?? 0
     }
@@ -498,13 +516,17 @@ function rowOf(c) {
         c,
         phone,
         cells: {
-            // Téléphone : la sous-ligne est le numéro de l'appelant, l'année reste sur la ligne
-            time: { v: multiDay.value ? `${dayTime(c.called_at)}${narrow.value && yearOf(c.called_at) ? ` ${yearOf(c.called_at)}` : ''}` : hourMinute(c.called_at), y: narrow.value ? '' : yearOf(c.called_at), d: phone, tip: longDateTime(c.called_at) },
+            // Plusieurs jours : l'heure, le jour dessous en gris (« 14:05 » / « 12 oct. »), la colonne garde la largeur d'une heure
+            // et la Marque la sienne. Téléphone : la date entière sur la ligne, la sous-ligne est le numéro de l'appelant
+            time: narrow.value
+                ? { v: multiDay.value ? `${dayTime(c.called_at)}${yearOf(c.called_at) ? ` ${yearOf(c.called_at)}` : ''}` : hourMinute(c.called_at), y: '', d: phone, tip: longDateTime(c.called_at) }
+                : { v: hourMinute(c.called_at), y: multiDay.value ? `${dayOf(c.called_at)}${yearOf(c.called_at) ? ` ${yearOf(c.called_at)}` : ''}` : yearOf(c.called_at), d: phone, tip: longDateTime(c.called_at) },
             caller: { v: phone, d: f.cols.includes('carrier') ? '' : carrierName(c.carrier) ?? '', bl: c.blacklisted },
             // La source n'est pas redite quand elle porte le nom du numéro (« 118500 » sous « 118500 »)
-            called: { v: formatPhone(c.called), d: c.source && c.source.replace(/\s/g, '') !== formatPhone(c.called).replace(/\s/g, '') ? c.source : '' },
-            company: { v: c.company ?? '—' },
-            provider: { v: c.provider ?? '—' },
+            // La source dessous, la company et le provider portent leur couleur (carré .ui-sw), relevée avant toute coupe du nom
+            called: { v: formatPhone(c.called), d: c.source && c.source.replace(/\s/g, '') !== formatPhone(c.called).replace(/\s/g, '') ? c.source : '', de: 'source', dc: colorOf('source', c.source) },
+            company: { v: c.company ?? '—', e: c.company ? 'company' : null, ec: colorOf('company', c.company) },
+            provider: { v: c.provider ?? '—', e: c.provider ? 'provider' : null, ec: colorOf('provider', c.provider) },
             outcome: pending
                 // Fini mais pas encore compté : « décroché » si une durée avec l'agent est déjà là (la case d'à côté la montre)
                 ? { v: 'En cours', d: c.live === 'ended' && agent ? LIVE_SUB.agent : LIVE_SUB[c.live] ?? '', tip: c.live === 'ended' ? 'Appel fini, durée totale pas encore reçue' : '' }
@@ -519,7 +541,7 @@ function rowOf(c) {
                 ? { v: c.brand_name || '—', tip: c.brand_name || '' }
                 : { v: formatPhone(c.brand_phonenumber), num: true, tip: 'Nom de la marque non enregistré : numéro composé pour le transfert' },
             // Décroché (ou durée avec l'agent) sans nom d'agent : quelqu'un a répondu, « — » dirait le contraire
-            agent: c.agent_name ? { v: agentLabel(c.agent_name), d: center?.label ?? '', tip: c.agent_name } : answeredCall(c) ? { v: NO_AGENT, muted: true, tip: NO_AGENT_TIP } : { v: '—' },
+            agent: c.agent_name ? { v: agentFull(c.agent_name, props.agentNames), d: center?.label ?? '', tip: agentFull(c.agent_name, props.agentNames) } : answeredCall(c) ? { v: NO_AGENT, muted: true, tip: NO_AGENT_TIP } : { v: '—' },
             carrier: { v: carrierName(c.carrier) ?? '—' },
             platform: { v: c.platform === 'selfhosted' ? 'Notre serveur' : 'Voxnode', pf: c.platform === 'selfhosted' ? 'ours' : 'theirs' },
             wait: { v: pending || noTotal ? '—' : clock(Math.max(0, total - agent - transfer)), tip: noTotal ? NO_TOTAL_TIP : '' },
@@ -548,7 +570,8 @@ const NO_MONEY_TIP = 'Durée totale non reçue de la plateforme : CA pas compté
 // En cours (CallController::live) : avec l'agent, en attente, ou fini et pas encore compté
 const LIVE_SUB = { agent: 'décroché', waiting: 'en attente', ended: 'durées à venir' }
 // Plusieurs jours : « 12 oct. 14:05 » (Qualité) ; hors de l'année en cours, l'année dessous, en gris (même largeur de colonne)
-const dayTime = (v) => `${new Date(v).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'short' })} ${hourMinute(v)}`
+const dayOf = (v) => new Date(v).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'short' })
+const dayTime = (v) => `${dayOf(v)} ${hourMinute(v)}`
 const yearOf = (v) => {
     const y = new Date(v).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', year: 'numeric' })
     return y !== YEAR ? y : ''
@@ -573,6 +596,8 @@ function splitNumber(s, px, font) {
     while (n > 1 && cv2d.measureText(g.slice(0, n).join(' ')).width > px) n--
     return [g.slice(0, n).join(' '), g.slice(n).join(' ')]
 }
+// Carré de couleur devant un nom de source (.ui-sw : 8 px + 9 px d'écart), retiré de la place du nom
+const SW_W = 17
 const cut = (s, n) => (s && s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s)
 const rows = computed(() => {
     const w = colW.value
@@ -591,7 +616,7 @@ const rows = computed(() => {
             x.agent.v = fit(x.agent.v, inner('agent'), fonts.v)
             x.called.v = fit(x.called.v, inner('called'), fonts.v)
             x.agent.d = fit(x.agent.d, inner('agent'), fonts.d)
-            x.called.d = fit(x.called.d, inner('called'), fonts.d)
+            x.called.d = fit(x.called.d, inner('called') - SW_W, fonts.d)
             cv2d.font = fonts.d
             x.caller.d = fit(x.caller.d, inner('caller') - (x.caller.bl ? cv2d.measureText(`${x.caller.d ? ' · ' : ''}liste noire`).width : 0), fonts.d)
         } else if (fonts.v) {
@@ -678,7 +703,7 @@ const showPager = computed(() => !list.error && rows.value.length > 0 && list.to
 function listen(r, part) {
     const c = r.c
     const when = shortDateTime(c.called_at, YEAR)
-    const title = `${r.phone} · ${agentLabel(c.agent_name) ?? ''}`
+    const title = `${r.phone} · ${agentFull(c.agent_name, props.agentNames) ?? ''}`
     const a = c.record_agent ? { key: `${c.id}-agent`, url: c.record_agent, title, sub: `${when} · ${Number(c.phone_duration_pause) > 0 ? 'sans mise en attente' : "avec l'agent"}`, callId: c.id } : null
     const t = c.record_transfer && Number(c.duration_transfer) > 0 ? { key: `${c.id}-transfer`, url: c.record_transfer, title, sub: `${when} · transfert`, callId: c.id } : null
     if (a && t) {
@@ -704,7 +729,7 @@ function openCall(id, opts = {}) {
 function onLoaded(d) {
     const c = d.call
     sheet.title = `${isMasked(c.caller) ? 'Numéro masqué' : formatPhone(c.caller)}, ${longDateTime(c.called_at)}`
-    sheet.sub = [c.brand_name, agentLabel(c.agent_name), `n° ${c.id}`].filter(Boolean).join(' · ')
+    sheet.sub = [c.brand_name, agentFull(c.agent_name, props.agentNames), `n° ${c.id}`].filter(Boolean).join(' · ')
     // Avec les secondes, comme le titre : plusieurs appels de la même minute se suivent
     sheet.when = new Date(c.called_at).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris' })
     sheet.others = (d.caller_calls ?? []).map((o) => o.id)
@@ -742,8 +767,8 @@ watch(() => sheet.open, (o) => !o && (sheet.back = null))
 // ─── Export CSV ───────────────────────────────────────────────────────────────
 // Par thème, dans l'ordre de la liste ; mêmes mots que la liste et la fiche (en-têtes du fichier : CallController::EXPORT_COLUMNS)
 const EXPORT_GROUPS = [
-    { label: "L'appel", cols: [['id', 'N°'], ['called_at', 'Date'], ['outcome', 'Résultat'], ['platform', 'Plateforme'], ['voxnode_id', 'Identifiant de la plateforme'], ['who_hangup', 'Raccroché par']] },
-    { label: 'Numéros', cols: [['caller', 'Appelant'], ['carrier', 'Opérateur'], ['blacklist', 'Liste noire'], ['called', 'Numéro appelé'], ['source', 'Source'], ['company', 'Company'], ['provider', 'Provider']] },
+    { label: "L'appel", cols: [['id', 'N°'], ['called_at', 'Date'], ['outcome', 'Résultat'], ['platform', 'Plateforme'], ['voxnode_id', 'Identifiant de la plateforme'], ['who_hangup', 'Raccroché par'], ['remark', "Remarque de l'agent"], ['remark_reason', 'Motif']] },
+    { label: 'Numéros', cols: [['caller', 'Appelant'], ['carrier', 'Opérateur'], ['blacklist', 'Liste noire'], ['called', 'Numéro appelé'], ['source', 'Source'], ['provider', 'Provider'], ['company', 'Company']] },
     { label: 'Agent et marque', cols: [['agent_name', 'Agent'], ['center', 'Centre'], ['brand_name', 'Marque'], ['brand_phonenumber', 'Numéro de transfert']] },
     { label: 'Durées', cols: [['wait', 'Attente'], ['duration_agent', "Avec l'agent"], ['duration_transfer', 'Transfert'], ['total_duration', 'Durée totale']] },
     { label: 'Argent', cols: [['payout', 'CA'], ['payout_source', 'Reverse'], ['benefit', 'Bénéfice']] },
@@ -801,6 +826,8 @@ function onKey(e) {
     const t = e.target
     const typing = t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))
     if (typing) return
+    // Petite fenêtre posée sur la fiche (inscription à la liste noire) : la page ne change pas d'appel derrière elle
+    if (document.querySelector('[role=alertdialog]')) return
     if (e.key === '/' && !sheet.open) { e.preventDefault(); searchEl.value?.focus(); return }
     if (e.key === ' ' && player.item && (t === document.body || t?.tagName === 'TR')) { e.preventDefault(); toggle(); return }
     if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && e.shiftKey && player.item) { e.preventDefault(); skip(e.key === 'ArrowLeft' ? -10 : 10); return }
@@ -829,6 +856,7 @@ onMounted(async () => {
             if (r.kind === 'id') {
                 f.period = 'day'
                 f.date = r.day
+                locate = r.id
                 openCall(r.id)
             } else {
                 // Dans le champ, comme une saisie : on voit ce qui a été cherché et on peut le corriger
@@ -887,6 +915,8 @@ if (import.meta.env.DEV) {
         // Fiche en chargement, en erreur, appel supprimé entre la liste et l'ouverture (CallSheet.uiState)
         ...Object.fromEntries(['chargement', 'erreur', 'introuvable'].map((n) => [`fiche-${n}`, async () => { await ready(); openCall(rows.value[0].id); await sheetLoaded(); Object.assign(sheet, { title: 'Appel', sub: '' }); sheetEl.value.uiState(n); await nextTick() }])),
         'fiche-lecteur': async () => { await ready(); const r = firstWith((x) => x.c.record_agent); listen(r, 'agent'); openCall(r.id); await sheetLoaded(); await sleep(800) },
+        // Inscrire l'appelant à la liste noire depuis la fiche : la petite fenêtre ouverte, rien d'envoyé
+        'fiche-inscrire': async () => { await ready(); const r = firstWith((x) => !x.c.blacklisted && !isMasked(x.c.caller)); openCall(r.id); await sheetLoaded(); sheetEl.value.uiState('inscrire'); await nextTick() },
         'export-rien-coche': async () => { await ready(); exp.cols = []; exp.open = true; await nextTick() },
     }
     onMounted(() => {
@@ -1000,7 +1030,7 @@ onBeforeUnmount(() => {
                             </tbody>
                             <tbody class="rows">
                                 <tr v-if="!rows.length"><td :colspan="shown.length" class="l empty">{{ emptyText }} <button v-if="activeCount" type="button" class="ui-lnk" @click="clearFilters">Effacer les filtres</button><button v-else-if="isToday && !f.q" type="button" class="ui-more" @click="f.date = addDays(TODAY, -1)">Jour précédent</button></td></tr>
-                                <tr v-for="r in rows" :key="r.id" class="r-link" @click="onRowClick($event, r)">
+                                <tr v-for="r in rows" :key="r.id" class="r-link" :data-id="r.id" @click="onRowClick($event, r)">
                                     <td v-for="c in shown" :key="c.k" :class="[c.l && 'l', c.gs && 'gs', r.cells[c.k].strong && 'strong', c.k !== 'time' && isNil(r.cells[c.k].v) && 'zero', `c-${c.k}`]" :title="r.cells[c.k].tip || undefined">
                                         <template v-if="c.k === 'time'">
                                             <a :href="`/calls?appel=${r.id}`" class="tl" :title="r.cells.time.tip" @click="onTimeClick($event, r)">{{ r.cells.time.v }}</a>
@@ -1013,8 +1043,9 @@ onBeforeUnmount(() => {
                                         </template>
                                         <template v-else>
                                             <!-- Nom long : coupé « … » avant le rendu (fit, mesuré), entier dans l'infobulle de la case -->
-                                            <div class="v" :class="[r.cells[c.k].neg && 'ui-neg', r.cells[c.k].num && 'num', r.cells[c.k].muted && 'muted']"><i v-if="r.cells[c.k].pf" class="ui-pf" :class="r.cells[c.k].pf" />{{ r.cells[c.k].v }}</div>
-                                            <div class="d" :class="r.cells[c.k].cont && 'cont'" :title="colW && r.cells[c.k].d && !r.cells[c.k].cont ? r.cells[c.k].d : undefined" :data-ui-ok="colW && r.cells[c.k].d && !r.cells[c.k].cont ? '' : undefined">{{ r.cells[c.k].d }}<template v-if="r.cells[c.k].bl">{{ r.cells[c.k].d ? ' · ' : '' }}<span class="blk">liste noire</span></template></div>
+                                            <!-- Numéro appelé : un numéro (« 118500 » sans +33), pas le nom de la source 118500 (data-ui-ok pour ui:check) -->
+                                            <div class="v" :class="[r.cells[c.k].neg && 'ui-neg', r.cells[c.k].num && 'num', r.cells[c.k].muted && 'muted']" :data-ui-ok="c.k === 'called' ? '' : undefined"><i v-if="r.cells[c.k].pf" class="ui-pf" :class="r.cells[c.k].pf" /><span v-if="r.cells[c.k].e" class="ui-ent" :data-entity="r.cells[c.k].e"><i class="ui-sw" :class="r.cells[c.k].ec && `c-${r.cells[c.k].ec}`" />{{ r.cells[c.k].v }}</span><template v-else>{{ r.cells[c.k].v }}</template></div>
+                                            <div class="d" :class="r.cells[c.k].cont && 'cont'" :title="colW && r.cells[c.k].d && !r.cells[c.k].cont ? r.cells[c.k].d : undefined" :data-ui-ok="colW && r.cells[c.k].d && !r.cells[c.k].cont ? '' : undefined"><span v-if="r.cells[c.k].de && r.cells[c.k].d" class="ui-ent" :data-entity="r.cells[c.k].de"><i class="ui-sw" :class="r.cells[c.k].dc && `c-${r.cells[c.k].dc}`" />{{ r.cells[c.k].d }}</span><template v-else>{{ r.cells[c.k].d }}</template><template v-if="r.cells[c.k].bl">{{ r.cells[c.k].d ? ' · ' : '' }}<span class="blk">liste noire</span></template></div>
                                         </template>
                                     </td>
                                 </tr>
@@ -1037,7 +1068,7 @@ onBeforeUnmount(() => {
                     <button type="button" class="ui-btn icon" :disabled="!canNext" aria-label="Appel suivant" :title="posText ? `Appel suivant · ${posText}` : 'Appel suivant'" @click="step(1)"><ChevronRight :size="15" :stroke-width="2" /></button>
                 </template>
             </template>
-            <CallSheet v-if="sheet.id" ref="sheetEl" :id="sheet.id" :centers="centers" :today="TODAY" @loaded="onLoaded" @open="openOther" />
+            <CallSheet v-if="sheet.id" ref="sheetEl" :id="sheet.id" :centers="centers" :today="TODAY" :agent-names="agentNames" @loaded="onLoaded" @open="openOther" />
         </DetailDialog>
 
         <!-- ═══ Export ═══ -->

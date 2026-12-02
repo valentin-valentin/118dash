@@ -12,6 +12,9 @@ import Notice from '@/components/kit/Notice.vue'
 import { PF_CLS, PLATFORMS, REASON_TIP, deletedOn, delta, dts, fmtNum, getJson, hms, nf, pct, qs, reason, secs, when } from '@/lib/numeros'
 import { until } from '@/lib/marques'
 import { useCmpLabel } from '@/components/numeros/period'
+import EntityName from '@/components/kit/EntityName.vue'
+import PcTags from '@/components/sources/PcTags.vue'
+import { ent } from '@/lib/entityColor'
 
 const { f, act, tick, byNumber } = inject('numeros')
 const sort = ref({ k: 'time', dir: 'desc' })
@@ -77,7 +80,7 @@ const sumT = computed(() => {
     for (const p of d.rows) {
         // Une rangée par cause d'échec, en retrait sous son provider, avec son nombre et sa part. Une seule cause : ses chiffres
         // seraient ceux du provider (mêmes échecs) ; la rangée ne porte que son nom, sans répéter les chiffres
-        rows.push({ key: `p${p.provider_id}`, label: p.provider, link: { provider: p.provider_id, cause: null }, cells: cells(p) })
+        rows.push({ key: `p${p.provider_id}`, label: p.provider, ent: p.provider ? ['provider', p.provider] : null, link: { provider: p.provider_id, cause: null }, cells: cells(p) })
         if (p.causes.length === 1) {
             const c = p.causes[0]
             rows.push({ key: `p${p.provider_id}-${c.cause}`, label: c.cause, lcls: 'in', ltip: `${c.cause} : seule cause des échecs de ${p.provider}`, link: { provider: p.provider_id, cause: c.cause }, cells: [{ v: '\u00a0', span: 5 }] })
@@ -113,7 +116,7 @@ const emptyText = computed(() => (byNumber.value ? 'Aucun routage pour ce numér
 const final = (r) => r.attempt == null || r.attempt >= 5
 const showDate = computed(() => byNumber.value || f.period !== 'day')
 
-const EXTRA = [['pair', 'Company · Provider'], ['job', 'Job']]
+const EXTRA = [['pair', 'Provider · Company'], ['job', 'Job']]
 const colsOpen = ref(false)
 const has = (k) => f.cols.includes(`r_${k}`)
 const toggleCol = (k) => (f.cols = has(k) ? f.cols.filter((x) => x !== `r_${k}`) : [...f.cols, `r_${k}`])
@@ -128,7 +131,7 @@ const cols = computed(() => [
     { k: 'msg', label: 'Message', l: true, tip: "Message d'échec renvoyé par le provider (texte complet en infobulle)" },
     { k: 'dur', label: 'Temps de réponse', sort: 'duration', tip: 'Durée de la demande de routage au provider' },
     { k: 'source', label: 'Source', l: true, gs: true },
-    ...(has('pair') ? [{ k: 'pair', label: 'Company · Provider', l: true }] : []),
+    ...(has('pair') ? [{ k: 'pair', label: 'Provider · Company', l: true }] : []),
     ...(has('job') ? [{ k: 'job', label: 'Job', l: true }] : []),
 ])
 // Un numéro cherché : son nom dans le sous-titre (le premier routage de la liste le donne)
@@ -210,8 +213,8 @@ defineExpose({ uiStates: UI })
                 <template #c-res="{ r }"><div class="v"><template v-if="r.ok">Réussi<span v-if="r.attempt > 1" class="gone"> · essai {{ r.attempt }} sur 5</span></template><template v-else-if="final(r)"><span class="ui-neg">Échec</span><span v-if="r.attempt" class="gone"> · essai {{ r.attempt }} sur 5</span></template><template v-else>Essai en échec<span class="gone"> · {{ r.attempt }} sur 5</span></template></div></template>
                 <template #c-msg="{ r }"><div class="v clip" :title="r.message">{{ r.cause ?? '—' }}</div></template>
                 <template #c-dur="{ r }"><div class="v">{{ secs(r.duration_ms) }}</div></template>
-                <template #c-source="{ r }"><div class="v">{{ r.source ?? '—' }}</div></template>
-                <template #c-pair="{ r }"><div class="v">{{ r.company ?? '—' }} · {{ r.provider ?? '—' }}</div></template>
+                <template #c-source="{ r }"><div class="v"><EntityName kind="source" :name="r.source" /></div></template>
+                <template #c-pair="{ r }"><div class="v"><PcTags :p="{ company: ent('company', r.company), provider: ent('provider', r.provider) }" /></div></template>
                 <template #c-job="{ r }"><div class="v mono">{{ r.job ?? '—' }}</div></template>
             </ListTable>
         </div>

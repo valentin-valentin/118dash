@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Call;
+use App\Support\Agents;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
@@ -57,6 +58,8 @@ class CallReviewController extends Controller
             'today' => CarbonImmutable::now(self::TZ)->format('Y-m-d'),
             'centers' => collect(config('callcenters'))->reject(fn ($c) => $c['optional'] ?? false)
                 ->map(fn ($c, $k) => ['value' => $k, 'label' => $c['label']])->values(),
+            // Prénom de chaque agent (« dedi031 Léontine », même source qu'Alertes agents)
+            'agentNames' => Agents::names(),
         ]);
     }
 

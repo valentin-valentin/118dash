@@ -3,7 +3,8 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
 /**
  * Mosaïque (treemap) : la surface de chaque case est proportionnelle à sa valeur.
- *   items : [{ key, label, value, bg, ink, lines: [texte…], tip: [[libellé, valeur]…] }], triés ou non
+ *   items : [{ key, label, value, bg, ink, lines: [texte…], tip: [[libellé, valeur]…], href }], triés ou non ;
+ *   href : la case est un vrai lien (⌘-clic : nouvel onglet), curseur main
  */
 const props = defineProps({
     items: { type: Array, required: true },
@@ -95,10 +96,13 @@ function move(e, c) {
 
 <template>
     <div ref="box" class="tm" :style="{ height: `${height}px` }" @mouseleave="hover = null">
-        <div
+        <component
+            :is="c.href ? 'a' : 'div'"
             v-for="c in cells"
             :key="c.key"
+            :href="c.href || undefined"
             class="cell"
+            :class="c.href && 'lnk'"
             :style="{ left: `${c.x}px`, top: `${c.y}px`, width: `${c.w}px`, height: `${c.h}px`, background: c.bg, color: c.ink }"
             @mousemove="move($event, c)"
         >
@@ -106,7 +110,7 @@ function move(e, c) {
                 <span class="name" :class="!c.two && 'one'">{{ c.label }}</span>
                 <template v-if="c.big"><span v-for="(l, i) in c.lines.slice(0, c.wide ? 2 : 1)" :key="i" class="line">{{ l }}</span></template>
             </template>
-        </div>
+        </component>
         <div v-if="hover" class="tip" :class="[tipPos.left && 'l', tipPos.up && 'u']" :style="{ left: `${tipPos.x}px`, top: `${tipPos.y}px` }">
             <div class="t-name">{{ hover.label }}</div>
             <div v-for="(t, i) in hover.tip" :key="i" class="t-row"><span>{{ t[0] }}</span><b>{{ t[1] }}</b></div>
@@ -120,6 +124,8 @@ function move(e, c) {
    distinct du fond de la carte (P7), comme les pastilles de la légende */
 .cell { position: absolute; box-sizing: border-box; padding: 7px 8px; border: 1px solid var(--bg); border-radius: 4px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tx) 9%, transparent); display: flex; flex-direction: column; gap: 1px; overflow: hidden; cursor: default; transition: filter 0.1s; }
 .cell:hover { filter: brightness(0.96); }
+.cell.lnk { cursor: pointer; text-decoration: none; }
+.cell.lnk:hover { filter: brightness(0.9); }
 .name { font-size: 12px; font-weight: 600; line-height: 15px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .name.one { -webkit-line-clamp: 1; }
 .line { font-size: 11.5px; line-height: 15px; opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -69,7 +69,7 @@ export function findPages(q, pages) {
 // ─── Recherches récentes : dans ce navigateur seulement (localStorage), 5 au plus, la dernière en tête ──────────────
 const RECENT_KEY = 'search:recent'
 // Sous-titres gardés dans les récents : seulement des faits qui ne changent pas (jamais un nombre ni un « dernier le »)
-const STABLE_SUB = ['call', 'page', 'company', 'provider', 'source', 'agent', 'agent-alerts', 'agent-review', 'brand-calls']
+const STABLE_SUB = ['call', 'page', 'company', 'provider', 'source', 'agent', 'agent-alerts', 'agent-review', 'agent-centre', 'brand-calls']
 // Jamais gardés : un appelant ou une inscription sur la liste noire (numéro d'un particulier, fait qui change)
 const NOT_KEPT = ['caller', 'blacklist', 'blacklist-add']
 export function readRecent() {
@@ -128,7 +128,9 @@ export function groupsOf(d, pages, q) {
     // Rang : l'appel ou l'appelant d'abord ; « Appels vers » après la fiche du numéro ; « contient » en dernier (lien large)
     add('calls', 'Appels', calls, { rank: d?.call || d?.caller ? 0 : d?.called ? 1 : 3 })
     if (d?.numbers) {
-        add('numbers', 'Numéros', d.numbers.items.map((n) => ({ kind: 'number', title: formatPhone(n.number), tag: n.deleted ? 'supprimé' : '', sub: join(n.company, n.provider, n.source && `affiché à ${n.source}`), href: `/phonenumbers?numero=${n.id}` })), {
+        // pc, src : la company, le provider et la source en couleur dans la sous-ligne (PcTags, EntityName) ; sub reste le texte
+        // brut (lecteurs d'écran, récents)
+        add('numbers', 'Numéros', d.numbers.items.map((n) => ({ kind: 'number', title: formatPhone(n.number), tag: n.deleted ? 'supprimé' : '', sub: join(n.company, n.provider, n.source && `affiché à ${n.source}`), pc: n.company || n.provider ? { company: n.company, provider: n.provider } : null, src: n.source || null, href: `/phonenumbers?numero=${n.id}` })), {
             rank: d.numbers.rank,
             more: d.numbers.q ? more(d.numbers.total, 'numéro', 'numéros', `/phonenumbers?q=${enc(d.numbers.q)}`) : null,
         })
@@ -168,16 +170,18 @@ export function groupsOf(d, pages, q) {
             if (items.length === 1) {
                 rows.push({ kind: 'agent-alerts', title: `Alertes de ${a.id}`, sub: "aujourd'hui", href: `/agent-alerts?agent=${enc(a.id)}` })
                 rows.push({ kind: 'agent-review', title: `Appels à vérifier de ${a.id}`, sub: "aujourd'hui", href: `/calls-to-review?agent=${enc(a.id)}` })
+                // Agent d'un centre : sa fenêtre dans Centres (?agent= l'ouvre, période par défaut de la page : le mois en cours)
+                if (a.center) rows.push({ kind: 'agent-centre', title: 'Ses chiffres, dans Centres', sub: 'ce mois-ci', href: `/callcenters?agent=${enc(a.id)}` })
             }
         }
         add('agents', 'Agents', rows, { rank: d.agents.rank, // Lien vers leurs appels du jour (la page Alertes agents ne liste que les agents qui ont une alerte) : sans nombre promis
         more: d.agents.total > MAX && (d.agents.ids ?? []).length > 1 ? { label: `Appels du jour de ces ${d.agents.ids.length} agents actifs`, href: `/calls?agent_name=${enc((d.agents.ids ?? []).join(','))}` } : null })
     }
     if (d?.sources) {
-        add('sources', 'Sources', d.sources.items.map((s) => ({ kind: 'source', title: s.name, sub: '', href: `/sources/${s.id}` })), { rank: d.sources.rank, more: more(d.sources.total, 'source', 'sources', `/sources?q=${enc(q)}`) })
+        add('sources', 'Sources', d.sources.items.map((s) => ({ kind: 'source', ent: 'source', title: s.name, sub: '', href: `/sources/${s.id}` })), { rank: d.sources.rank, more: more(d.sources.total, 'source', 'sources', `/sources?q=${enc(q)}`) })
     }
     if (d?.suppliers) {
-        add('suppliers', 'Fournisseurs', d.suppliers.items.map((s) => ({ kind: s.kind, title: s.name, tag: s.enabled === false ? (s.kind === 'company' ? 'désactivée' : 'désactivé') : '', sub: s.kind === 'company' ? 'Company' : 'Provider', href: `/suppliers?${s.kind}=${s.id}` })), {
+        add('suppliers', 'Fournisseurs', d.suppliers.items.map((s) => ({ kind: s.kind, ent: s.kind, title: s.name, tag: s.enabled === false ? (s.kind === 'company' ? 'désactivée' : 'désactivé') : '', sub: s.kind === 'company' ? 'Company' : 'Provider', href: `/suppliers?${s.kind}=${s.id}` })), {
             rank: d.suppliers.rank,
             more: more(d.suppliers.total, 'fournisseur', 'fournisseurs', `/suppliers?q=${enc(q)}`),
         })

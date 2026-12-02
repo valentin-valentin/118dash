@@ -45,22 +45,10 @@ final class BrandTransfers
         if (!$names) {
             return [];
         }
-        $calls = self::arrived()->whereIn('brand_name', $names)->get(['brand_name', 'brand_phonenumber', 'duration_transfer'])
-            ->groupBy(fn ($r) => BrandName::key($r->brand_name));
-        $out = [];
-        foreach ($brands as $b) {
-            $mine = self::mine($b, $calls, $twins);
-            $v = $mine->pluck('duration_transfer')->map(fn ($x) => (int) $x)->sort()->values();
-            $n = $v->count();
-            if ($n) {
-                $out[$b->id] = ['avg' => (int) round($v->avg()), 'median' => (int) round($n % 2 ? $v[intdiv($n, 2)] : ($v[$n / 2 - 1] + $v[$n / 2]) / 2)];
-            }
-        }
-
-        return $out;
+        return self::stats($brands, self::durationRows()->whereIn('brand_name', $names)->get(), $twins);
     }
 
-    /** Pour toutes les fiches (palette), gardé 5 min. */
+    /** Pour toutes les fiches (palette, tri du tableau des Marques), gardé 5 min. */
     public static function all(): array
     {
         return Cache::remember('brand-transfers:30:all:v2', 300, function () {
@@ -68,6 +56,54 @@ final class BrandTransfers
 
             return self::compute($all, self::query()->get(), $all->groupBy('key'));
         });
+    }
+
+    /** Durées de toutes les fiches (tri du tableau des Marques sur toute la liste filtrée), gardées 5 min comme all(). */
+    public static function allDurations(): array
+    {
+        return Cache::remember('brand-transfers:30:durations:v1', 300, function () {
+            $all = self::normalize(DB::table('brands')->get(['id', 'name', 'phonenumber']));
+
+            return self::stats($all, self::durationRows()->get(), $all->groupBy('key'));
+        });
+    }
+
+    /** Transferts arrivés à la marque comptés par nom, numéro et durée : la moyenne et la médiane sans lire chaque appel. */
+    private static function durationRows()
+    {
+        return self::arrived()->groupBy('brand_name', 'brand_phonenumber', 'duration_transfer')->selectRaw('brand_name, brand_phonenumber, duration_transfer, COUNT(*) AS n');
+    }
+
+    /** Moyenne et médiane (secondes, arrondies) par fiche, à partir des lignes [durée, nombre] de durationRows(). */
+    private static function stats($brands, $rows, $twins): array
+    {
+        $byKey = $rows->groupBy(fn ($r) => BrandName::key($r->brand_name));
+        $out = [];
+        foreach ($brands as $b) {
+            if ($b->key === '') {
+                continue;
+            }
+            $v = self::mine($b, $byKey, $twins)->map(fn ($r) => [(int) $r->duration_transfer, (int) $r->n])->sortBy(fn ($x) => $x[0])->values();
+            $n = $v->sum(fn ($x) => $x[1]);
+            if (!$n) {
+                continue;
+            }
+            // Médiane : valeurs aux rangs (n-1)/2 et n/2 (à partir de 0), lues sur les nombres cumulés
+            $at = function (int $rank) use ($v) {
+                $c = 0;
+                foreach ($v as [$d, $k]) {
+                    $c += $k;
+                    if ($rank < $c) {
+                        return $d;
+                    }
+                }
+
+                return 0;
+            };
+            $out[$b->id] = ['avg' => (int) round($v->sum(fn ($x) => $x[0] * $x[1]) / $n), 'median' => (int) round(($at(intdiv($n - 1, 2)) + $at(intdiv($n, 2))) / 2)];
+        }
+
+        return $out;
     }
 
     /** Fiches demandées, leurs fiches jumelles (même clé de nom, toutes les fiches) et les noms à chercher sur les appels. */

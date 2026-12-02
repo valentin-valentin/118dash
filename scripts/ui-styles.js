@@ -5,7 +5,8 @@
  *   - couleurs de texte, de fond et de bordure hors des variables du thème ;
  *   - tailles de texte et graisses : chaque valeur avec ses exemples, valeurs rares signalées ;
  *   - titres de blocs (h2/h3) : x de départ, taille, graisse, espace au-dessus (doivent être identiques) ;
- *   - retraits horizontaux des cellules de tableaux et hauteurs de rangées : valeurs rares signalées.
+ *   - retraits horizontaux des cellules de tableaux et hauteurs de rangées : valeurs rares signalées ;
+ *   - noms de sources, providers et companies : chacun avec sa marque de couleur (data-entity), aucun nom connu écrit nu.
  * Renvoie { problems (échecs), warnings (valeurs isolées, à regarder une par une), inventory }.
  */
 export function styleAudit() {
@@ -104,6 +105,38 @@ export function styleAudit() {
             const hs = new Set(line.map((x) => x.h))
             if (line.length > 1 && hs.size > 1) problems.push(`contrôles de hauteurs différentes sur une même rangée : ${line.map((x) => `« ${label(x.el)} » ${x.h}px`).join(', ')}`)
         }
+    }
+    // Noms de sources, providers et companies affichés comme données : chacun porte sa marque de couleur (carré .ui-sw ou
+    // pastille .ui-ctag, classe c-<couleur>), règle de regles-pixel.md. Les composants qui les affichent posent data-entity
+    // (kit/EntityName.vue, PcTags…) : sans marque, c'est un échec ; marque sans couleur (objet supprimé, nom inconnu), à regarder.
+    const SW = /(^|\s)c-[a-z]+(\s|$)/
+    // data-entity="partner" : un partenaire (groupe de sources, sans couleur propre) dont le nom peut être celui d'une source
+    for (const el of [...root.querySelectorAll('[data-entity]:not([data-entity=partner])')].filter(visible)) {
+        const mark = el.matches('.ui-ctag') ? el : el.querySelector('.ui-sw')
+        if (!mark) problems.push(`${el.dataset.entity} « ${label(el)} » sans sa marque de couleur`)
+        else if (!SW.test(mark.className)) warnings.push(`${el.dataset.entity} « ${label(el)} » sans couleur connue (supprimé ?)`)
+    }
+    // Un nom connu (couleurs partagées par HandleInertiaRequests, lues dans la page de départ) écrit seul dans un élément,
+    // hors marque : affiché sans sa couleur. Titres, en-têtes, champs de saisie et listes déroulantes natives exceptés.
+    let colors = null
+    try { colors = JSON.parse(document.getElementById('app')?.dataset.page || document.querySelector('script[data-page]')?.textContent || 'null')?.props?.colors } catch { colors = null }
+    if (colors) {
+        const names = new Map()
+        for (const [kind, m] of Object.entries(colors)) for (const n of Object.keys(m || {})) if (!names.has(n)) names.set(n, kind)
+        const skip = '[data-entity], .ui-ctag, select, option, input, textarea, h1, h2, h3, h4, th, title, [data-ui-ok], [aria-hidden=true]'
+        const bare = []
+        for (const el of els) {
+            if (el.closest(skip)) continue
+            for (const n of el.childNodes) {
+                if (n.nodeType !== 3) continue
+                // Nom seul, nom d'une liste (« Franck, »), paire ou liste de noms (« LSJ Group · EvenMedia », « Franck, Test ») :
+                // tous les morceaux sont des noms connus
+                const t = n.textContent.replace(/\u00a0/g, ' ').trim().replace(/\s*[,;·]$/, '')
+                const parts = t.split(/\s+·\s+|,\s+/)
+                if (t && parts.every((x) => names.has(x)) && el.textContent.trim() === n.textContent.trim()) bare.push(parts.map((x) => `${names.get(x)} « ${x} »`).join(' · '))
+            }
+        }
+        if (bare.length) problems.push(`nom affiché sans sa couleur (EntityName, PcTags) : ${[...new Set(bare)].slice(0, 6).join(', ')}${bare.length > 6 ? '…' : ''}`)
     }
     const dump = (m) => Object.fromEntries([...m].map(([k, v]) => [k, v.length]))
     return { problems, warnings, inventory: { texte: dump(fg), taille: dump(fs), graisse: dump(fw), bordure: dump(bd), fond: dump(bg), retraitCellule: dump(padX), hauteurRangée: dump(rowH) } }

@@ -1,25 +1,24 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { Head, Link, useForm } from '@inertiajs/vue3'
-import { ChevronLeft, Plus } from 'lucide-vue-next'
+import { ChevronLeft } from 'lucide-vue-next'
 import AppLayout from '@/layouts/AppLayout.vue'
 import ColorSwatches from '@/components/kit/ColorSwatches.vue'
 import FormRow from '@/components/kit/FormRow.vue'
-import SelectField from '@/components/kit/SelectField.vue'
 import TextField from '@/components/kit/TextField.vue'
 import Toggle from '@/components/kit/Toggle.vue'
-import { minutes, nf, partnerBase, sharedWith } from '@/lib/sources'
+import { minutes, partnerBase } from '@/lib/sources'
 import { declareStates, until } from '@/lib/sourcesStates'
 
 /**
- * Création et modification d'une source : identité, reverse, durées et options de l'API d'attribution, répartition des
- * numéros par Provider · Company (poids). Tous les champs de l'ancien formulaire, avec les mots du métier (plan Sources §6).
- * La limite de numéros simultanés reste visible même si l'identifiant du visiteur n'est pas exigé (la valeur existe en base),
- * grisée et dite sans effet (réponse S8). Colonne « Tarif CA » (€/h) : notre chiffre d'affaires, pas un reverse (réponse S10).
+ * Création et modification d'une source : identité, reverse, durées et options de l'API d'attribution. Tous les champs de
+ * l'ancien formulaire, avec les mots du métier (plan Sources §6). La répartition n'est pas ici : elle ne se modifie que dans la
+ * fenêtre de répartition, depuis la liste ou la fiche ; après la création, la fiche s'ouvre avec cette fenêtre (décision du
+ * propriétaire, 02/12). La limite de numéros simultanés reste visible même si l'identifiant du visiteur n'est pas exigé (la
+ * valeur existe en base), grisée et dite sans effet (réponse S8).
  */
 const props = defineProps({
     source: { type: Object, default: null },
-    pcs: { type: Array, required: true },
     defaults: { type: Object, required: true },
     names: { type: Array, default: () => [] },
 })
@@ -37,7 +36,6 @@ const form = useForm({
     fingerprint: !!s.fingerprint,
     max_concurrent_numbers: s.max_concurrent_numbers ?? '',
     only_dedicated_phonenumber: !!s.only_dedicated_phonenumber,
-    associations: (s.associations ?? []).map((a) => ({ providers_companies_id: a.providers_companies_id, weight: String(a.weight), payout: dec(a.payout) })),
 })
 
 const SHORTCUTS = [120, 240, 480, 720, 1440, 8640]
@@ -48,14 +46,7 @@ const num = (v) => {
     const n = Number(String(v).trim().replace(',', '.'))
     return Number.isNaN(n) ? String(v) : n
 }
-const pcById = computed(() => Object.fromEntries(props.pcs.map((p) => [p.id, p])))
-const totalWeight = computed(() => form.associations.reduce((a, x) => a + (Number(x.weight) > 0 ? Number(x.weight) : 0), 0))
-const pcOptions = (i) => props.pcs.map((p) => ({ value: p.id, label: p.label, disabled: form.associations.some((a, j) => j !== i && a.providers_companies_id === p.id) }))
 const err = (k) => form.errors[k] ?? ''
-// « avec … » des libres (infobulle, revue N5 de la finition 2) ; sans objet pour les numéros dédiés à la source
-// Libres du Provider · Company choisi ; 0 en gris comme partout
-const freeOf = (a) => (a.providers_companies_id ? (form.only_dedicated_phonenumber ? pcById.value[a.providers_companies_id]?.free_dedicated : pcById.value[a.providers_companies_id]?.free) ?? null : null)
-const shared = (a) => (a.providers_companies_id && !form.only_dedicated_phonenumber && pcById.value[a.providers_companies_id]?.free ? sharedWith(pcById.value[a.providers_companies_id]?.shared) : '')
 const partnerOf = computed(() => {
     const b = partnerBase(form.name)
     if (!b) return ''
@@ -63,9 +54,6 @@ const partnerOf = computed(() => {
     return mates.length ? `Regroupée avec ${mates.join(', ')} (même nom sans chiffre final).` : ''
 })
 
-function add() {
-    form.associations.push({ providers_companies_id: null, weight: '1', payout: '' })
-}
 function submit() {
     form.transform((d) => ({
         ...d,
@@ -74,7 +62,6 @@ function submit() {
         display_duration_minutes: num(d.display_duration_minutes),
         real_duration_minutes: num(d.real_duration_minutes),
         max_concurrent_numbers: num(d.max_concurrent_numbers),
-        associations: d.associations.map((a) => ({ providers_companies_id: a.providers_companies_id, weight: num(a.weight), payout: num(a.payout) })),
     }))
     if (editing.value) form.put(`/sources/${s.id}`, { preserveScroll: true })
     else form.post('/sources', { preserveScroll: true })
@@ -86,12 +73,11 @@ onMounted(() => (document.documentElement.style.scrollPaddingBottom = '72px'))
 onBeforeUnmount(() => (document.documentElement.style.scrollPaddingBottom = ''))
 
 // ─── États déclarés (captures et contrôles, développement seulement : lib/sourcesStates.js) ──────────────────
-// « erreurs » : envoi réel d'un formulaire sans nom et avec une ligne sans Provider · Company ; la validation du serveur le
-// refuse avant tout enregistrement, ses messages s'affichent sous les champs et dans le pied.
+// « erreurs » : envoi réel d'un formulaire sans nom ; la validation du serveur le refuse avant tout enregistrement, ses messages
+// s'affichent sous les champs et dans le pied.
 declareStates({
     erreurs: async () => {
         form.name = ''
-        add()
         // Les erreurs passent par la session : des captures parallèles du même utilisateur peuvent les prendre ; on renvoie
         for (let i = 0; i < 4 && !Object.keys(form.errors).length; i++) {
             submit()
@@ -101,7 +87,6 @@ declareStates({
         await until(() => Object.keys(form.errors).length, 2000)
     },
     enregistrement: () => { form.processing = true },
-    'ligne-ajoutee': () => add(),
     visiteur: () => { form.fingerprint = !form.fingerprint },
     'dedies-seuls': () => { form.only_dedicated_phonenumber = !form.only_dedicated_phonenumber },
     raccourci: () => { form.display_duration_minutes = '240' },
@@ -114,7 +99,7 @@ declareStates({
         <div class="ui-page">
             <div class="ui-head">
                 <div class="ttl">
-                    <Link :href="editing ? `/sources/${s.id}` : '/sources'" class="ui-more"><ChevronLeft :size="14" :stroke-width="2" />{{ editing ? s.name : 'Sources' }}</Link>
+                    <Link :href="editing ? `/sources/${s.id}` : '/sources'" class="ui-more"><ChevronLeft :size="14" :stroke-width="2" /><span v-if="editing" data-entity="source"><i class="ui-sw" :class="`c-${s.color}`" />{{ s.name }}</span><template v-else>Sources</template></Link>
                     <h1 class="ui-h1">{{ editing ? `Modifier ${s.name}` : 'Nouvelle source' }}</h1>
                 </div>
             </div>
@@ -162,41 +147,6 @@ declareStates({
                     </div>
                 </section>
 
-                <section class="ui-block">
-                    <div class="ui-sec">
-                        <h2 class="ui-h2">Répartition des numéros</h2>
-                        <span class="ui-sec-sub">tirage par poids entre ses Provider · Company</span>
-                    </div>
-                    <div class="ui-card">
-                        <div class="ui-tscroll">
-                            <table class="ui-table rep-t">
-                                <thead>
-                                    <tr>
-                                        <th class="l">Provider · Company</th>
-                                        <th title="Ordre d'essai pondéré : un Provider · Company sans numéro libre passe au suivant (1 au moins)">Poids</th>
-                                        <th title="Poids / somme des poids">Part</th>
-                                        <th title="Numéros libres de ce Provider · Company (ni attribués, ni dédiés à une autre source) ; « avec … » : les mêmes numéros servent aussi une source d'un autre partenaire">Libres</th>
-                                        <th title="Notre chiffre d'affaires par heure de communication sur ce Provider · Company, pour cette source ; vide : celui du Provider · Company, puis du Provider. Sans effet sur le reverse versé à la source">Tarif CA</th>
-                                        <th v-if="form.associations.length" class="x" />
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr v-if="!form.associations.length"><td colspan="5" class="l empty">Aucun Provider · Company : la source ne recevra pas de numéro.</td></tr>
-                                    <tr v-for="(a, i) in form.associations" :key="i" class="r-plain">
-                                        <td class="l"><SelectField v-model="a.providers_companies_id" :options="pcOptions(i)" placeholder="Choisir" label="Provider · Company" :invalid="!!err(`associations.${i}.providers_companies_id`)" /></td>
-                                        <td class="num"><TextField v-model="a.weight" label="Poids" inputmode="numeric" width="72px" :invalid="!!err(`associations.${i}.weight`)" /></td>
-                                        <td class="ro"><div class="v">{{ totalWeight && Number(a.weight) > 0 ? `${nf((Number(a.weight) / totalWeight) * 100, 0)} %` : '—' }}</div></td>
-                                        <td class="ro" :class="freeOf(a) === 0 && 'zero'" :title="shared(a) ? `Partagés avec ${pcById[a.providers_companies_id].shared.join(', ')}` : undefined"><div class="v">{{ a.providers_companies_id ? nf(freeOf(a)) : '—' }}</div></td>
-                                        <td><TextField v-model="a.payout" label="Tarif CA par heure" inputmode="decimal" suffix="€/h" width="120px" :placeholder="pcById[a.providers_companies_id]?.payout != null ? nf(pcById[a.providers_companies_id].payout, 2) : ''" /></td>
-                                        <td class="x"><button type="button" class="ui-btn" :aria-label="`Retirer la ligne ${i + 1}`" @click="form.associations.splice(i, 1)">Retirer</button></td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
-                        <div class="add"><button type="button" class="ui-btn" @click="add"><Plus :size="14" :stroke-width="2" />Ajouter un Provider · Company</button></div>
-                    </div>
-                </section>
-
                 <div class="foot">
                     <p v-if="firstError" class="ferr" role="alert">{{ firstError }}</p>
                     <Link :href="editing ? `/sources/${s.id}` : '/sources'" class="ui-btn">Annuler</Link>
@@ -218,16 +168,6 @@ declareStates({
 .dur-s { display: flex; flex-wrap: wrap; gap: 6px; }
 /* Raccourcis : .ui-btn et son état .on du thème, seulement plus étroits (revue D5, finition 3) */
 .chip { padding: 0 9px; }
-.rep-t td { vertical-align: middle; padding-top: 7px; padding-bottom: 7px; }
-.rep-t td.l { min-width: 260px; }
-.rep-t td.ro .v { line-height: 30px; }
-/* « avec … » : dans l'infobulle du nombre seulement ; une rangée de champs reste sur une ligne, chiffre sur la ligne de base des
-   champs (T7). Écrit à côté, il avait une autre forme que dans la liste et la fiche ; dessous, il décalait le chiffre de 7 px
-   (revue N5, finition 2) */
-/* Poids : chiffre aligné à droite, comme l'en-tête et la colonne Part (revue D11) */
-.rep-t td.num :deep(input) { text-align: right; }
-.rep-t td.x { width: 1%; }
-.add { padding: 12px 20px; border-top: 1px solid var(--line); }
 /* Pied d'actions collant : Annuler / Enregistrer visibles sans descendre au bas d'un formulaire de ~1 300 px (revue D11) */
 .foot { position: sticky; bottom: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: -32px; padding: 12px 0; border-top: 1px solid var(--line); background: var(--bg); }
 .frm .off-lim :deep(input) { color: var(--tx-4); }

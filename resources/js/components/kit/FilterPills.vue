@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ChevronDown, X } from 'lucide-vue-next'
+import { colorOf } from '@/lib/entityColor'
 
 /**
  * Filtres de page : une pastille par filtre, toutes visibles.
@@ -18,6 +19,10 @@ const props = defineProps({
     duration: { type: Boolean, default: true },
 })
 
+// Sources, providers, companies : chaque choix porte le carré de sa couleur (fd.entity, sinon d'après la liste d'options)
+const ENTITY = { sources: 'source', providers: 'provider', companies: 'company' }
+const entityOf = (fd) => fd.entity ?? ENTITY[fd.opt] ?? null
+const swOf = (fd, label) => colorOf(entityOf(fd), label)
 const optsOf = (fd) => (fd.fixed ?? props.options[fd.opt] ?? []).map((o) => (typeof o === 'object' ? o : { value: o, label: o }))
 const labelOf = (fd, v) => optsOf(fd).find((o) => o.value === v)?.label ?? v
 const summary = (fd) => {
@@ -79,7 +84,7 @@ function resetAll() {
         <div v-for="fd in fields" :key="fd.k" class="pill" :class="filters[fd.k].length && 'act'" data-pop>
             <button type="button" class="pb" :aria-expanded="open === fd.k" @click="toggleOpen(fd.k)">
                 <span class="pl">{{ fd.label }}</span>
-                <template v-if="filters[fd.k].length"><span class="psep" /><span class="pv">{{ summary(fd) }}</span></template>
+                <template v-if="filters[fd.k].length"><span class="psep" /><span class="pv"><i v-if="entityOf(fd)" class="ui-sw" :class="swOf(fd, labelOf(fd, filters[fd.k][0])) && `c-${swOf(fd, labelOf(fd, filters[fd.k][0]))}`" />{{ summary(fd) }}</span></template>
                 <ChevronDown v-else :size="13" :stroke-width="2" class="chev" />
             </button>
             <button v-if="filters[fd.k].length" type="button" class="px" :aria-label="`Effacer le filtre ${fd.label}`" @click="filters[fd.k] = []"><X :size="12" :stroke-width="2.2" /></button>
@@ -92,7 +97,8 @@ function resetAll() {
                 <div class="ui-pop-l">
                     <label v-for="o in shownOpts(fd)" :key="o.value" class="ui-opt">
                         <input :type="fd.single ? 'radio' : 'checkbox'" :checked="filters[fd.k].includes(o.value)" @change="toggleValue(fd, o.value)" />
-                        <span>{{ o.label }}</span>
+                        <span v-if="entityOf(fd)" class="ui-ent" :data-entity="entityOf(fd)"><i class="ui-sw" :class="swOf(fd, o.label) && `c-${swOf(fd, o.label)}`" />{{ o.label }}</span>
+                        <span v-else>{{ o.label }}</span>
                     </label>
                     <div v-if="!shownOpts(fd).length" class="ui-opt empty">Aucun résultat</div>
                 </div>

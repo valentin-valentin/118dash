@@ -4,7 +4,8 @@ import { getCurrentInstance, onBeforeUnmount, watch } from 'vue'
 /**
  * Fenêtre ouverte dans l'adresse : l'objet montré par une fenêtre (appel, numéro, agent…) prend un paramètre (?appel=123),
  * pour partager ou recharger la page sur la même fenêtre. Même nom partout pour un même objet :
- *   appel (id d'appel) · numero (parc : id ; liste noire : numéro) · routage · agent · source · marque · demande · jour · provider, company.
+ *   appel (id d'appel) · numero (parc : id ; liste noire : numéro) · routage · agent · source · marque · demande · jour · provider, company
+ *   · repartition (id de la source : éditeur de répartition) · verifier (vérification du solde, fiche d'une source).
  *
  * - À l'ouverture le paramètre est posé, à la fermeture il disparaît ; l'entrée d'historique est remplacée (replaceState),
  *   jamais empilée : Retour quitte la page, pas la fenêtre. L'état d'Inertia (history.state) est gardé.

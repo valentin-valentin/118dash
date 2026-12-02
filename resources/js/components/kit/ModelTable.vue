@@ -9,6 +9,9 @@
  *   tw : largeur du tableau (px) ; les colonnes de chiffres se partagent ce qui reste après lw (tableaux d'une même fenêtre),
  *   slot « label » (facultatif, { r }) : contenu de la 1re case d'une rangée (pastilles colorées…), à la place du libellé.
  *   rows : [{ key, cls, label, sub, lcls, ltip, strong, now, link, cells: [{ v, c, dir, tip, cls, span, key }] }], empty
+ *   Noms de sources, providers, companies : sub (rangée) ou v (case) en liste [[kind, nom], …] ; chacun porte le carré de sa
+ *   couleur (EntityName), séparés par « · ». Libellé d'une rangée : ent [kind, nom] (carré de couleur) ou pc
+ *   { company, provider } (pastilles d'une paire, Provider · Company : PcTags).
  * }
  * En-tête : un libellé d'un ou deux mots ne passe jamais à la ligne ; un libellé plus long ne se coupe qu'à l'endroit marqué
  * « \n », et chaque morceau reste sur une ligne. La sous-ligne d'en-tête (sub) n'existe que si une colonne en a une.
@@ -21,6 +24,9 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { NIL } from './table'
+import EntityName from './EntityName.vue'
+import PcTags from '@/components/sources/PcTags.vue'
+import { ent as entOf } from '@/lib/entityColor'
 
 const props = defineProps({ t: { type: Object, required: true } })
 const emit = defineEmits(['row', 'cell'])
@@ -97,13 +103,15 @@ const w2 = computed(() => props.t.w2 !== false || props.t.cols.some((c) => Strin
                         <td v-if="r.grp" class="l ui-grp-row" :colspan="t.cols.length + 1">{{ r.label }}</td>
                         <template v-else>
                             <td class="l" :class="[r.lcls, t.groups && 'ge']" :title="r.ltip ?? r.label">
-                                <slot name="label" :r="r"><div v-if="r.strong || r.sub" class="lbl">{{ r.label }}</div>
+                                <slot name="label" :r="r"><PcTags v-if="r.pc" :p="{ company: entOf('company', r.pc.company), provider: entOf('provider', r.pc.provider) }" />
+                                <div v-else-if="r.strong || r.sub" class="lbl"><EntityName v-if="r.ent" :kind="r.ent[0]" :name="r.ent[1]" /><template v-else>{{ r.label }}</template></div>
+                                <EntityName v-else-if="r.ent" :kind="r.ent[0]" :name="r.ent[1]" />
                                 <template v-else>{{ r.label }}</template></slot>
-                                <div v-if="r.sub" class="sub">{{ r.sub }}</div>
+                                <div v-if="Array.isArray(r.sub) ? r.sub.length : r.sub" class="sub"><template v-if="Array.isArray(r.sub)"><template v-for="([k, n], j) in r.sub" :key="j">{{ j ? ' · ' : '' }}<EntityName :kind="k" :name="n" /></template></template><template v-else>{{ r.sub }}</template></div>
                                 <span v-if="r.now" class="ui-now">{{ r.now }}</span>
                             </td>
                             <td v-for="(c, i) in r.cells" :key="i" :colspan="c.span" :class="[cellCls(c), ...sepCls(t, i)]" :title="c.tip" @click="c.key && (emit('cell', c.key), $event.stopPropagation())">
-                                <div class="v">{{ c.v }}</div>
+                                <div class="v"><template v-if="Array.isArray(c.v)"><template v-for="([k, n], j) in c.v" :key="j">{{ j ? ' · ' : '' }}<EntityName :kind="k" :name="n" /></template></template><template v-else>{{ c.v }}</template></div>
                                 <div v-if="hasD" class="d" :class="[c.dir, dOf(c, i) === '—' && 'nil']">{{ dOf(c, i) }}</div>
                             </td>
                         </template>

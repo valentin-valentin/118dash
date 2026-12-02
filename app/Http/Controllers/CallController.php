@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Helpers\CarrierHelper;
 use App\Models\Call;
+use App\Support\Agents;
 use App\Support\PhoneNumber;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -67,6 +68,8 @@ class CallController extends Controller
         return Inertia::render('Calls', [
             'centers' => $this->centersForDisplay(),
             'today' => Carbon::now(self::TZ)->toDateString(),
+            // Prénom de chaque agent (« dedi031 Léontine », même source qu'Alertes agents)
+            'agentNames' => Agents::names(),
         ]);
     }
 
@@ -549,8 +552,16 @@ class CallController extends Controller
 
         $perPage = max(1, min((int) $request->input('per_page', 50), 1000));
 
+        // Fiche ouverte par un lien (?appel=) : la page de la liste qui contient l'appel, dans le tri et les filtres courants
+        // (le jour de l'appel : au plus 15 000 identifiants). Appel hors des filtres : la page demandée
+        $page = null;
+        if ($hasFilters && ctype_digit((string) $request->input('locate'))) {
+            $pos = (clone $query)->toBase()->select('calls.id')->pluck('id')->search((int) $request->input('locate'));
+            $page = $pos === false ? null : intdiv($pos, $perPage) + 1;
+        }
+
         // Sans filtre (ni période) : pas de COUNT() sur toute la table
-        $paginator = $hasFilters ? $query->paginate($perPage) : $query->simplePaginate($perPage);
+        $paginator = $hasFilters ? $query->paginate($perPage, ['*'], 'page', $page) : $query->simplePaginate($perPage);
 
         return response()->json([
             'items' => collect($paginator->items())->map(fn ($c) => $this->row($c)),
@@ -663,6 +674,8 @@ class CallController extends Controller
         'platform' => 'Plateforme',
         'voxnode_id' => 'Identifiant de la plateforme',
         'who_hangup' => 'Raccroché par',
+        'remark' => "Remarque de l'agent",
+        'remark_reason' => 'Motif',
         'caller' => 'Appelant',
         'carrier' => 'Opérateur',
         'blacklist' => 'Liste noire',
@@ -772,6 +785,8 @@ class CallController extends Controller
                         'wait' => self::outcome($call) === 'pending' || self::noTotal($call) ? null : max(0, (int) $call->total_duration - (int) $call->duration_agent - (int) $call->duration_transfer),
                         'total_duration' => self::outcome($call) === 'pending' || self::noTotal($call) ? null : $call->total_duration,
                         'who_hangup' => self::hangupLabel($call),
+                        'remark' => implode(', ', array_column(self::remarks($call), 0)) ?: null,
+                        'remark_reason' => self::remarkReasons($call),
                         'audio_quality' => $call->audio_quality === null ? null : str_replace('.', ',', (string) $call->audio_quality),
                         default => $call->{$c},
                     }, $columns), ';', '"', '');
@@ -784,6 +799,33 @@ class CallController extends Controller
         }, $filename, [
             'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
+    }
+
+    /**
+     * Remarques de l'agent d'un appel, mêmes mots que le filtre « Remarque de l'agent » : [libellé, motif écrit par l'agent].
+     * Motifs du signalement : codes du poste agent, avec les libellés du poste (comme À vérifier) ; les autres tels quels.
+     */
+    private static function remarks(Call $c): array
+    {
+        $reported = ['client_is_suspect' => 'Le client est suspicieux', 'client_is_insulting' => 'Le client est insultant'];
+        $reason = fn ($v) => ($v = trim((string) $v)) === '' ? null : $v;
+
+        return array_values(array_filter([
+            $c->phone_agent_hangup ? ["Raccroché par l'agent", $reason($c->phone_agent_hangup_reason)] : null,
+            $c->phone_reported_by_agent ? ["Signalé par l'agent", $reason($reported[$c->phone_reported_by_agent_reason] ?? $c->phone_reported_by_agent_reason)] : null,
+            $c->phone_cant_provide_service ? ['Service impossible à rendre', $reason($c->phone_cant_provide_service_reason)] : null,
+        ]));
+    }
+
+    /** Motif de chaque remarque ; plusieurs remarques (37 appels en base) : chaque motif précédé de sa remarque. */
+    private static function remarkReasons(Call $c): ?string
+    {
+        $r = array_filter(self::remarks($c), fn ($x) => $x[1] !== null);
+        if (!$r) {
+            return null;
+        }
+
+        return count(self::remarks($c)) > 1 ? implode(' ; ', array_map(fn ($x) => "{$x[0]} : {$x[1]}", $r)) : reset($r)[1];
     }
 
     /**

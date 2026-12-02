@@ -50,34 +50,28 @@ class SourceController extends Controller
         return Inertia::render('SourceForm', $this->formProps($source));
     }
 
+    /**
+     * Création et modification : la source seule, jamais sa répartition (décision du propriétaire, 02/12 : elle ne se modifie
+     * que dans la fenêtre de répartition, updateSplit). Une source se crée sans répartition (elle ne reçoit alors aucun
+     * numéro) : la fiche s'ouvre avec la fenêtre de répartition (?repartition=1).
+     */
     public function store(Request $request): RedirectResponse
     {
-        $validated = $this->validated($request, null);
-        $source = DB::transaction(function () use ($validated) {
-            $source = Source::create($this->attributes($validated));
-            $this->saveAssociations($source, $validated['associations'] ?? []);
+        $source = Source::create($this->attributes($this->validated($request, null)));
 
-            return $source;
-        });
-
-        return redirect("/sources/{$source->id}");
+        return redirect("/sources/{$source->id}?repartition=1");
     }
 
     public function update(Request $request, Source $source): RedirectResponse
     {
-        $validated = $this->validated($request, $source);
-        DB::transaction(function () use ($validated, $source) {
-            $source->update($this->attributes($validated));
-            $source->sourceProviderCompanies()->delete();
-            $this->saveAssociations($source, $validated['associations'] ?? []);
-        });
+        $source->update($this->attributes($this->validated($request, $source)));
 
         return redirect("/sources/{$source->id}");
     }
 
     /**
      * Répartition seule (éditeur rapide de la liste et de la fiche ; retour du propriétaire, 01/12) : la liste complète des
-     * Provider · Company de la source, avec leur poids et leur tarif CA. Mêmes règles que le formulaire ; tout ou rien
+     * Provider · Company de la source, avec leur poids et leur tarif CA. Tout ou rien
      * (transaction). Les lignes gardées sont mises à jour (même id), les retirées supprimées, les nouvelles créées.
      */
     public function updateSplit(Request $request, Source $source): JsonResponse
@@ -159,6 +153,7 @@ class SourceController extends Controller
             'items' => $items,
             'partners' => $partners,
             'pcs' => $this->pcCatalog(),
+            'server' => $this->ourServer(),
             'defaults' => $defaults,
             'now' => $now->toIso8601ZuluString(),
         ]);
@@ -219,6 +214,7 @@ class SourceController extends Controller
             'last_call_at' => $this->lastCalls([$source->id], $now)[$source->id] ?? null,
             'split' => $split,
             'pcs' => $this->pcCatalog(),
+            'server' => $this->ourServer(),
             'payout_call' => $source->payout_call !== null ? (float) $source->payout_call : null,
             'payout_minute' => $source->payout_minute !== null ? (float) $source->payout_minute : null,
             'display_duration_minutes' => $source->display_duration_minutes,
@@ -498,7 +494,7 @@ class SourceController extends Controller
                 'id' => $spc->id,
                 'pc_id' => $pc->id,
                 'label' => "{$pc->provider->name} · {$pc->company->name}",
-                'provider' => ['name' => $pc->provider->name, 'color' => $pc->provider->color],
+                'provider' => $this->providerOf($pc->provider),
                 'company' => ['name' => $pc->company->name, 'color' => $pc->company->color],
                 'weight' => (int) $spc->weight,
                 'share' => $weights ? $spc->weight / $weights * 100 : null,
@@ -528,7 +524,7 @@ class SourceController extends Controller
             return [
                 'id' => $pc->id,
                 'label' => "{$pc->provider->name} · {$pc->company->name}",
-                'provider' => ['name' => $pc->provider->name, 'color' => $pc->provider->color],
+                'provider' => $this->providerOf($pc->provider),
                 'company' => ['name' => $pc->company->name, 'color' => $pc->company->color],
                 'payout' => $pc->payout !== null ? (float) $pc->payout : null,
                 'free' => (int) $c->whereNull('only_source_id')->sum('n'),
@@ -537,30 +533,41 @@ class SourceController extends Controller
         })->sortBy('label', SORT_NATURAL | SORT_FLAG_CASE)->values()->all();
     }
 
+    /**
+     * Provider d'une ligne de répartition : nom, couleur, et static_routing (providers.config.static_routing) : ses numéros ne
+     * passent que par notre serveur (règle de voxnode118, validée par le propriétaire, 02/12 ; jamais déduit du nom).
+     */
+    private function providerOf($provider): array
+    {
+        return ['name' => $provider->name, 'color' => $provider->color, 'static_routing' => (bool) ($provider->config['static_routing'] ?? false)];
+    }
+
+    /**
+     * Notre serveur peut-il prendre les appels en ce moment (règle de voxnode118, PlatformState, validée par le propriétaire,
+     * 02/12) : réglages de la table settings lus tels quels (valeurs JSON), avec les défauts de voxnode118. Sinon, une source
+     * dont toute la répartition est static_routing n'affiche aucun numéro (l'API d'attribution répond 503).
+     *   reason : disabled (selfhosted_enabled faux), manual_off (selfhosted_manual_off), down (pbx_failover_mode « active »
+     *   et pbx_health_state « down ») ; null : utilisable.
+     */
+    private function ourServer(): array
+    {
+        $s = DB::table('settings')->whereIn('key', ['selfhosted_enabled', 'selfhosted_manual_off', 'pbx_failover_mode', 'pbx_health_state'])
+            ->pluck('value', 'key')->map(fn ($v) => json_decode((string) $v, true));
+        $reason = match (true) {
+            ! ($s['selfhosted_enabled'] ?? false) => 'disabled',
+            (bool) ($s['selfhosted_manual_off'] ?? false) => 'manual_off',
+            ($s['pbx_failover_mode'] ?? 'active') === 'active' && ($s['pbx_health_state'] ?? 'up') === 'down' => 'down',
+            default => null,
+        };
+
+        return ['usable' => $reason === null, 'reason' => $reason];
+    }
+
     // ─── Formulaire ──────────────────────────────────────────────────────────
 
+    // Sans répartition : elle ne se modifie que dans la fenêtre de répartition (décision du propriétaire, 02/12)
     private function formProps(?Source $source): array
     {
-        $all = Source::with('sourceProviderCompanies')->get();
-        // Libres, même règle que la fiche (freeNumbers) : sans dédiés (free) et dédiés à cette source (free_dedicated, si
-        // « Seulement ses numéros dédiés » est coché dans le formulaire)
-        $free = $this->attributable()
-            ->selectRaw('provider_id, company_id, SUM(only_source_id IS NULL) n, SUM(only_source_id = ?) d', [$source?->id ?? 0])
-            ->groupBy('provider_id', 'company_id')->get()
-            ->mapWithKeys(fn ($r) => ["{$r->provider_id}-{$r->company_id}" => ['n' => (int) $r->n, 'd' => (int) $r->d]]);
-        // « avec … » : partenaires (ou sources seules) d'une autre famille qui utilisent ce Provider · Company, comme la fiche (revue O9)
-        $family = fn ($name) => $this->partnerOf($name, $all) ?? "#{$name}";
-        $mine = $source ? $family($source->name) : null;
-        $users = [];
-        foreach ($all as $o) {
-            if ($family($o->name) === $mine) {
-                continue;
-            }
-            foreach ($o->sourceProviderCompanies as $spc) {
-                $users[$spc->providers_companies_id][$family($o->name)] = $this->partnerOf($o->name, $all) ?? $o->name;
-            }
-        }
-
         return [
             'source' => $source ? [
                 'id' => $source->id,
@@ -574,19 +581,9 @@ class SourceController extends Controller
                 'payout_minute' => $source->payout_minute,
                 'display_duration_minutes' => $source->display_duration_minutes,
                 'real_duration_minutes' => $source->real_duration_minutes,
-                'associations' => $source->sourceProviderCompanies()->orderByDesc('weight')->get(['providers_companies_id', 'weight', 'payout'])
-                    ->map(fn ($a) => ['providers_companies_id' => $a->providers_companies_id, 'weight' => $a->weight, 'payout' => $a->payout]),
             ] : null,
-            'pcs' => ProviderCompany::with(['provider', 'company'])->get()->map(fn ($pc) => [
-                'id' => $pc->id,
-                'label' => "{$pc->provider->name} · {$pc->company->name}",
-                'payout' => $pc->payout,
-                'free' => $free["{$pc->provider_id}-{$pc->company_id}"]['n'] ?? 0,
-                'free_dedicated' => $free["{$pc->provider_id}-{$pc->company_id}"]['d'] ?? 0,
-                'shared' => collect($users[$pc->id] ?? [])->sort()->values(),
-            ])->sortBy('label')->values(),
             'defaults' => $this->assignmentDefaults(),
-            'names' => $all->pluck('name'),
+            'names' => Source::pluck('name'),
         ];
     }
 
@@ -603,8 +600,7 @@ class SourceController extends Controller
             'payout_minute' => 'nullable|numeric',
             'display_duration_minutes' => 'nullable|integer|min:1',
             'real_duration_minutes' => 'nullable|integer|min:1',
-            'associations' => 'nullable|array',
-        ] + self::SPLIT_RULES, self::SPLIT_MESSAGES + [
+        ], [
             // Messages en français pour tout ce que le formulaire peut envoyer de faux (la langue de l'application est l'anglais)
             'name.required' => 'Nom : obligatoire.',
             'name.max' => 'Nom : 255 caractères au plus.',
@@ -636,17 +632,5 @@ class SourceController extends Controller
             'display_duration_minutes' => $v['display_duration_minutes'] ?? null,
             'real_duration_minutes' => $v['real_duration_minutes'] ?? null,
         ];
-    }
-
-    private function saveAssociations(Source $source, array $associations): void
-    {
-        foreach ($associations as $a) {
-            SourceProviderCompany::create([
-                'source_id' => $source->id,
-                'providers_companies_id' => $a['providers_companies_id'],
-                'weight' => $a['weight'],
-                'payout' => $a['payout'] ?? null,
-            ]);
-        }
     }
 }

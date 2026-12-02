@@ -50,7 +50,7 @@ class SupplierController extends Controller
     {
         $providers = Provider::orderBy('name')->get();
         $companies = Company::orderBy('name')->get();
-        $links = ProviderCompany::with('sourceProviderCompanies.source:id,name')->get();
+        $links = ProviderCompany::with('sourceProviderCompanies.source:id,name,color')->get();
 
         // Numéros non supprimés, par provider et company (une requête groupée). Les colonnes forment une partition du Total :
         // Libres + Affichés maintenant + À supprimer + autres (unregistered + ended) = Total (revue A3).
@@ -74,8 +74,8 @@ class SupplierController extends Controller
         // Réservés : à quelle source (« dont 3 réservés à Mehdi » dans la fiche)
         $reservedBy = DB::table('phonenumbers AS n')->join('sources AS s', 's.id', '=', 'n.only_source_id')
             ->whereNull('n.deleted_at')->whereNull('n.assigned_at')->where('n.will_be_deleted', 0)->where('n.sip_registered', 1)
-            ->selectRaw('n.provider_id, n.company_id, s.id, s.name, COUNT(*) AS n')
-            ->groupBy('n.provider_id', 'n.company_id', 's.id', 's.name')->orderByDesc('n')->get()
+            ->selectRaw('n.provider_id, n.company_id, s.id, s.name, s.color, COUNT(*) AS n')
+            ->groupBy('n.provider_id', 'n.company_id', 's.id', 's.name', 's.color')->orderByDesc('n')->get()
             ->groupBy(fn ($r) => "{$r->provider_id}-{$r->company_id}");
 
         // Assignations (journal assignment_history, numéros supprimés compris) : la dernière, les 7 derniers jours et les 7 d'avant
@@ -154,7 +154,7 @@ class SupplierController extends Controller
                     'shown' => $int($n?->shown),
                     'free' => $int($n?->free),
                     'reserved' => $int($n?->reserved),
-                    'reserved_by' => ($reservedBy[$k] ?? collect())->map(fn ($r) => ['id' => (int) $r->id, 'name' => $r->name, 'n' => (int) $r->n])->values(),
+                    'reserved_by' => ($reservedBy[$k] ?? collect())->map(fn ($r) => ['id' => (int) $r->id, 'name' => $r->name, 'color' => $r->color, 'n' => (int) $r->n])->values(),
                     'unregistered' => $int($n?->unregistered),
                     'shown_to_delete' => $int($n?->shown_to_delete),
                     // Affichage fini (fin réelle passée) mais assigned_at encore rempli : ni libre, ni affiché, ni à supprimer
@@ -171,6 +171,7 @@ class SupplierController extends Controller
                         ->map(fn ($s) => [
                             'id' => $s->source_id,
                             'name' => $s->source?->name ?? "#{$s->source_id}",
+                            'color' => $s->source?->color,
                             'weight' => (int) $s->weight,
                             'weight_total' => (int) ($sourceWeight[$s->source_id] ?? $s->weight),
                             'payout' => $s->payout !== null ? (float) $s->payout : null,

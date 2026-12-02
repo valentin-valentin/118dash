@@ -517,18 +517,25 @@ class CallcenterController extends Controller
     }
 
     /**
-     * Coût du centre sur la période : le coût du mois pour un mois entier, au prorata des jours du calendrier sinon (estimé).
+     * Coût du centre sur la période : le coût du mois pour un mois entier ; sinon, au prorata du temps de la période dans le mois
+     * (jours du calendrier, et part écoulée du dernier jour quand la période en cours s'arrête à maintenant, comme le CA ; la
+     * période comparée, coupée au même jour et à la même heure, suit la même règle). parts : le calcul, pour l'infobulle.
      * null si aucun coût n'est renseigné pour un des mois.
      */
     private function allocatedCost(array $costs, Carbon $from, Carbon $to): ?array
     {
         ksort($costs);
         $start = $from->copy()->tz(self::TZ)->startOfDay();
-        $end = $to->copy()->tz(self::TZ)->startOfDay();
+        // Fin exclue : minuit suivant pour une période finie (fin de journée), l'instant de la coupe pour une période en cours
+        $end = $to->copy()->tz(self::TZ);
+        if ($end->format('H:i:s') === '23:59:59') {
+            $end = $end->startOfDay()->addDay();
+        }
         $amount = 0;
         $estimated = false;
+        $parts = [];
         $month = $start->copy()->startOfMonth();
-        while ($month <= $end) {
+        while ($month < $end) {
             $monthly = null;
             foreach ($costs as $effective => $value) {
                 if ($effective <= $month->format('Y-m')) {
@@ -538,17 +545,21 @@ class CallcenterController extends Controller
             if ($monthly === null) {
                 return null;
             }
+            $next = $month->copy()->addMonth();
             $first = max($start, $month);
-            $last = min($end, $month->copy()->endOfMonth()->startOfDay());
-            $days = (int) $first->diffInDays($last) + 1;
-            if ($days < $month->daysInMonth) {
+            $last = min($end, $next);
+            $midnight = $last->copy()->startOfDay();
+            // Jours entiers, puis part écoulée du jour en cours (heure de Paris)
+            $days = (int) round($first->diffInDays($midnight)) + $midnight->diffInSeconds($last) / 86400;
+            if (abs($days - $month->daysInMonth) > 1e-6) {
                 $estimated = true;
             }
             $amount += $monthly * $days / $month->daysInMonth;
-            $month->addMonth();
+            $parts[] = ['monthly' => $monthly, 'days' => round($days, 1), 'month_days' => $month->daysInMonth];
+            $month = $next;
         }
 
-        return ['amount' => round($amount, 2), 'estimated' => $estimated];
+        return ['amount' => round($amount, 2), 'estimated' => $estimated, 'parts' => $parts];
     }
 
     // ─── Temps ────────────────────────────────────────────────────────────────

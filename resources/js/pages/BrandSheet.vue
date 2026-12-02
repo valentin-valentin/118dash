@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Head, Link, useForm, usePage } from '@inertiajs/vue3'
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3'
 import { ChevronLeft, Phone } from 'lucide-vue-next'
 import AppLayout from '@/layouts/AppLayout.vue'
 import ConfirmDialog from '@/components/kit/ConfirmDialog.vue'
@@ -35,11 +35,14 @@ const editing = computed(() => !!props.brand)
 const b = props.brand ?? {}
 
 // Numéro comparable : français normalisé (+33 9 chiffres), sinon au format international sans séparateurs (même règle que
-// BrandController::comparable) ; valide = BrandPhone::transferable
+// BrandController::comparable) ; valide = BrandPhone::transferable. Numéro court : formatPhone l'affiche sans « +33 »
+// (+333646 → « 3646 », +33901 → « 901 ») ; ces chiffres seuls (3 à 8, sans 0 devant) redeviennent exactement la valeur
+// stockée, sinon la fiche s'ouvrirait avec un numéro « non reconnu » et un faux changement de numéro
 const norm = (v) => {
     const t = String(v ?? '').trim()
     if (!t) return null
-    return normalizeFr(t) ?? toInternational(t).replace(/[\s.\-()]/g, '')
+    const raw = normalizeFr(t) ?? toInternational(t).replace(/[\s.\-()]/g, '')
+    return /^[1-9]\d{2,7}$/.test(raw) ? `+33${raw}` : raw
 }
 const valid = (n) => /^\+[1-9]\d{3,14}$/.test(n ?? '')
 const shown = (n) => (n ? formatPhone(norm(n)) : '')
@@ -165,6 +168,38 @@ const firstError = computed(() => {
     return e.length ? e[0] + (e.length > 1 ? ` (${e.length} erreurs)` : '') : ''
 })
 
+// ─── Sortie avec une saisie non enregistrée (« Annuler », « ‹ Marques », menu, onglet fermé) ─────────────────
+// Même garde que le Serveur SIP : une navigation de l'application demande « Abandonner les modifications ? » (ConfirmDialog du
+// kit) ; fermer ou recharger l'onglet, la confirmation du navigateur
+const dirty = computed(() => form.isDirty && !form.processing)
+const leaveTo = ref(null)
+const leaveAsk = computed({ get: () => !!leaveTo.value, set: (v) => !v && (leaveTo.value = null) })
+let leaveOk = false
+function leave() {
+    const url = leaveTo.value
+    leaveTo.value = null
+    leaveOk = true
+    router.visit(url)
+}
+const onUnload = (e) => {
+    if (!dirty.value) return
+    e.preventDefault()
+    e.returnValue = ''
+}
+let offRouter = null
+onMounted(() => {
+    window.addEventListener('beforeunload', onUnload)
+    offRouter = router.on('before', (e) => {
+        if (leaveOk || !dirty.value || e.detail.visit.method !== 'get') return
+        leaveTo.value = e.detail.visit.url.href
+        return false
+    })
+})
+onBeforeUnmount(() => {
+    window.removeEventListener('beforeunload', onUnload)
+    offRouter?.()
+})
+
 // Retour de l'envoi (session, une fois) : bandeau du kit en bas
 const done = ref(props.saved === 'created' ? 'Marque créée' : props.saved === 'updated' ? 'Marque enregistrée' : '')
 let doneTimer = null
@@ -214,6 +249,14 @@ if (import.meta.env.DEV) {
         },
         'jamais-backup': () => { nbShown.value = true },
         enregistree: () => { done.value = editing.value ? 'Marque enregistrée' : 'Marque créée' },
+        // Note modifiée puis « Annuler » : la garde de sortie s'ouvre (rien n'est envoyé, on reste sur la fiche)
+        'garde-sortie': async () => {
+            form.note = `${form.note}${form.note ? '\n' : ''}Note modifiée`
+            // isDirty est recalculé par un watch de useForm : attendre qu'il ait vu la modification
+            await until(() => form.isDirty)
+            router.visit('/brands')
+            await until(() => leaveTo.value)
+        },
         ...(editing.value ? {
             // Fenêtre de confirmation : nouveau numéro et nouveau nom (rien n'est envoyé tant qu'on ne confirme pas)
             'numero-change': () => {
@@ -347,6 +390,7 @@ if (import.meta.env.DEV) {
         </div>
 
         <ConfirmDialog v-model:open="confirming" title="Enregistrer ces changements ?" :text="changes" action="Enregistrer" cancel="Continuer la saisie" :busy="form.processing" @confirm="send" />
+        <ConfirmDialog v-model:open="leaveAsk" title="Abandonner les modifications ?" text="Les changements de cette fiche ne seront pas enregistrés." action="Abandonner" cancel="Continuer la saisie" danger @confirm="leave" />
         <UndoBar :text="done" lifted @close="done = ''" />
     </AppLayout>
 </template>

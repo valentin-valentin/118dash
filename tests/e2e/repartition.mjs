@@ -68,7 +68,12 @@ try {
     const focused = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))
     ok(/^Poids de NeoEditions · Next Tel$/.test(focused ?? ''), `le poids du Provider · Company cliqué a le focus (« ${focused} »)`)
     await type('5')
-    ok((await dlg.locator('tbody tr').first().innerText()).includes('83 %'), 'part recalculée en direct : 83 % (5 / 6)')
+    // Ligne Total en haut (convention de la fiche) : la 1re rangée de Provider · Company vient après elle
+    ok((await dlg.locator('tbody tr:not(.r-total)').first().innerText()).includes('83 %'), 'part recalculée en direct : 83 % (5 / 6)')
+    // Tab : du poids au poids suivant (Tarif CA et × après), changer deux poids tient en 5 gestes
+    await key('Tab')
+    const next = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))
+    ok(next === 'Poids de EvenMedia · Vantage Conseil', `Tab : poids suivant (« ${next} »)`)
     await key('Enter')
     await saved()
     await page.waitForFunction(() => [...document.querySelectorAll('.src-t .rp-l')].some((l) => l.innerText.includes('83 %')))

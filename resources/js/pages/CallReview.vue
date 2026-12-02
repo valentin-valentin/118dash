@@ -4,6 +4,7 @@ import { Head } from '@inertiajs/vue3'
 import { Check, ChevronLeft, ChevronRight, ExternalLink, Pause, Play } from 'lucide-vue-next'
 import AppLayout from '@/layouts/AppLayout.vue'
 import AudioBar from '@/components/kit/AudioBar.vue'
+import BlacklistEnroll from '@/components/calls/BlacklistEnroll.vue'
 import DayStepper from '@/components/kit/DayStepper.vue'
 import DetailDialog from '@/components/kit/DetailDialog.vue'
 import FilterPills from '@/components/kit/FilterPills.vue'
@@ -16,7 +17,7 @@ import { isNil } from '@/components/kit/table'
 import { useCallPlayer } from '@/composables/useCallPlayer'
 import { useFilters } from '@/composables/useFilters'
 import { useUrlParam } from '@/composables/useUrlParam'
-import { agentLabel, durationParts, formatDuration, formatPhone, longDateTime, parisDay } from '@/lib/calls'
+import { agentFull, agentLabel, durationParts, formatDuration, formatPhone, longDateTime, parisDay } from '@/lib/calls'
 
 /**
  * Appels à vérifier (plan docs/refonte/a-verifier/plan.md, §7) : quels appels réécouter, et quels agents reviennent.
@@ -90,7 +91,9 @@ function motif(c, call) {
 }
 
 // ─── Période et filtres (dans l'adresse) ──────────────────────────────────────
-const props = defineProps({ today: { type: String, required: true }, centers: { type: Array, default: () => [] } })
+const props = defineProps({ today: { type: String, required: true }, centers: { type: Array, default: () => [] }, agentNames: { type: Object, default: () => ({}) } })
+// Un agent partout de la même façon : identifiant et prénom (« dedi031 Léontine », table agents, comme Appels et Alertes agents)
+const ag = (a) => agentFull(a, props.agentNames)
 const today = ref(props.today)
 const thisYear = computed(() => Number(today.value.slice(0, 4)))
 const thisWeek = computed(() => isoWeek(today.value))
@@ -202,7 +205,7 @@ const D = computed(() => R.data)
 const avail = computed(() => D.value?.available ?? ['reported', 'hangup', 'blacklist', 'audio'])
 
 // ─── Filtres ─────────────────────────────────────────────────────────────────
-const options = computed(() => ({ agents: (D.value?.agents ?? f.agent).map((a) => ({ value: a, label: agentLabel(a) ?? a })) }))
+const options = computed(() => ({ agents: (D.value?.agents ?? f.agent).map((a) => ({ value: a, label: ag(a) ?? a })) }))
 const fields = computed(() => [
     { k: 'center', label: 'Centre', fixed: props.centers },
     { k: 'agent', label: 'Agent', opt: 'agents', search: true },
@@ -237,30 +240,35 @@ function ptf(x, dec, differ = false) {
 // Décimales d'une part et de son écart en points, la même règle dans le bloc Cas et dans Par agent : 1 (conventions, « +1,2 pt ») ;
 // 2 quand la part est sous 1 % sur l'une ou l'autre période (à 1 décimale, l'écart des parts de comportement se lirait « 0,0 pt »)
 const decOf = (a, b = a) => (Math.max(a, b) < 1 ? 2 : 1)
-// Part affichée : « 0,73 % » ; rien pour 0 appel (le 0 le dit) ni sans base
-function partOf(cur, prev, base, pbase) {
+// Part affichée : « 0,73 % » ; rien pour 0 appel (le 0 le dit) ni sans base. dec : décimales imposées (une rangée du bloc Cas)
+function partOf(cur, prev, base, pbase, dec = null) {
     if (!cur || !base) return ''
     const a = (cur / base) * 100
-    return `${nf(a, decOf(a, pbase ? (prev / pbase) * 100 : a))} %`
+    return `${nf(a, dec ?? decOf(a, pbase ? (prev / pbase) * 100 : a))} %`
 }
 // Comparaison d'un nombre de cas par sa part de la base (décrochés, ou mesurés en Audio) : l'écart en nombre change de signe
 // quand le volume change (19/10 : audio 166 (−64) alors que la part monte de 7,21 à 7,30 %) ; le nombre comparé reste dans
 // l'infobulle. p : la part, affichée entre le nombre et son écart (l'écart se rattache à un chiffre visible, comme dans Par agent)
-function cmpRate(cur, prev, base, pbase, { ok = true, why = '', of = 'décrochés' } = {}) {
-    if (cur == null) return { ...cnt(null), p: '' }
-    const p = partOf(cur, prev, base, pbase)
-    if (!ok || (!cur && !prev)) return { ...cnt(cur, prev, ok, why), p }
+// pv : la valeur brute de la période comparée (sous la part dans le bloc Cas, comme Alertes agents et le Dashboard) ; « — » quand
+// elle ne se compare pas, rien pour un cas pas encore enregistré. d : décimales imposées (une seule précision par rangée)
+function cmpRate(cur, prev, base, pbase, { ok = true, why = '', of = 'décrochés', d = null } = {}) {
+    if (cur == null) return { ...cnt(null), p: '', pv: '' }
+    const p = partOf(cur, prev, base, pbase, d)
+    if (!ok) return { ...cnt(cur, prev, ok, why), p, pv: '—' }
+    // 0 contre 0 : rien dessous (règle A14 de Service : pas de comparaison entre deux zéros)
+    if (!cur && !prev) return { ...cnt(cur, prev, ok, why), p, pv: '' }
     const n = cnt(cur, prev)
-    if (!base || !pbase) return { v: nf(cur), p, c: '—', tip: `Aucun appel ${of === 'mesurés' ? 'mesuré' : 'décroché'} ${base ? prevThe.value : 'sur la période'} : pas de part à comparer\n${n.tip}` }
+    if (!base || !pbase) return { v: nf(cur), p, pv: nf(prev), c: '—', tip: `Aucun appel ${of === 'mesurés' ? 'mesuré' : 'décroché'} ${base ? prevThe.value : 'sur la période'} : pas de part à comparer\n${n.tip}` }
     const a = (cur / base) * 100
     const b = (prev / pbase) * 100
-    const dec = decOf(a, b)
-    return { v: nf(cur), p, c: ptf(a - b, dec, cur !== prev), tip: `${nf(a, dec)} % des ${nf(base)} ${of}\nComparé : ${nf(prev)} (${n.c}), ${nf(b, dec)} % des ${nf(pbase)} ${of}` }
+    const dec = d ?? decOf(a, b)
+    const c = ptf(a - b, dec, cur !== prev)
+    return { v: nf(cur), p, pv: nf(prev), c, tip: `${nf(a, dec)} % des ${nf(base)} ${of}\nComparé : ${nf(prev)} (${n.c}), ${nf(b, dec)} % des ${nf(pbase)} ${of}\nÉcart de la part : ${c}` }
 }
 const dayLabel = (s) => { const d = parse(s); return `${dn(d.getDate())} ${MONTHS[d.getMonth()]}` }
 // Colonnes : À vérifier, puis deux groupes à filet (Comportement, Audio), chacun avec son total en tête (T2, P3)
 const caseCols = computed(() => [
-    { k: 'total', label: 'À vérifier', tip: "Appels distincts ayant au moins un cas : un appel à deux cas compte une fois. Dessous, dans chaque colonne : la part (des décrochés ; des mesurés pour l'audio), puis son écart avec la période comparée, en points", cls: 'strong ge' },
+    { k: 'total', label: 'À vérifier', tip: "Appels distincts ayant au moins un cas : un appel à deux cas compte une fois. Dessous, dans chaque colonne : la part (des décrochés ; des mesurés pour l'audio), puis le nombre de la période comparée ; l'écart de la part, en points, en survolant", cls: 'strong ge' },
     { k: 'behaviour', label: 'Total', tip: "Appels distincts ayant au moins un cas de comportement : ce que l'agent a fait, à écouter pour juger (la vue Comportement de la liste)", cls: 'strong gs' },
     ...BEHAVIOUR.map((k, i) => ({ k, label: CASES[k].short, tip: caseTip(k), cls: i === BEHAVIOUR.length - 1 ? 'ge' : '' })),
     { k: 'audio', label: 'Total', tip: "Appels au score audio inférieur à 3,6 sur 4,4 (technique : rien n'est reproché à l'agent ; la vue Audio de la liste)", cls: 'strong gs' },
@@ -290,11 +298,15 @@ const caseCells = computed(() => {
     const days = (a, b) => Math.round((parse(b) - parse(a)) / 86400000) + 1
     const partial = since.audio && r.from < since.audio && r.to >= since.audio ? `Audio mesuré depuis le ${dayLabel(since.audio)} : ${days(since.audio, r.to)} jours sur ${days(r.from, r.to)}` : ''
     // Base de la part : les mesurés pour l'audio, les décrochés pour le reste (À vérifier compris : un appel mesuré est décroché)
-    const rate = (k, ok, why) => (['audio', 'mediocre', 'degraded'].includes(k)
-        ? cmpRate(cur[k], prev[k], cur.measured, prev.measured, { ok, why, of: 'mesurés' })
-        : cmpRate(cur[k], prev[k], cur.answered, prev.answered, { ok, why }))
+    const isAudio = (k) => ['audio', 'mediocre', 'degraded'].includes(k)
+    // Une seule précision dans la rangée : 2 décimales dès qu'une part y est sous 1 % (sur l'une ou l'autre période), sinon 1
+    const pc = (n, b) => (n && b ? (n / b) * 100 : null)
+    const d = caseCols.value.some(({ k }) => [pc(cur[k], isAudio(k) ? cur.measured : cur.answered), pc(prev[k], isAudio(k) ? prev.measured : prev.answered)].some((x) => x != null && x < 1)) ? 2 : 1
+    const rate = (k, ok, why) => (isAudio(k)
+        ? cmpRate(cur[k], prev[k], cur.measured, prev.measured, { ok, why, of: 'mesurés', d })
+        : cmpRate(cur[k], prev[k], cur.answered, prev.answered, { ok, why, d }))
     return caseCols.value.map(({ k }) => {
-        if (BEHAVIOUR.includes(k)) return has(k) ? rate(k, okK(k), okK(k) ? '' : whyK(k)) : { ...cnt(null), p: '' }
+        if (BEHAVIOUR.includes(k)) return has(k) ? rate(k, okK(k), okK(k) ? '' : whyK(k)) : { ...cnt(null), p: '', pv: '' }
         const x = rate(k, parts[k].ok, parts[k].why)
         return partial && ['total', 'audio', 'mediocre', 'degraded'].includes(k) ? { ...x, tip: `${partial}\n${x.tip}` } : x
     })
@@ -369,7 +381,7 @@ const emptyText = computed(() => {
     if (f.q.trim()) return `Aucun appel ne correspond à « ${f.q.trim()} ».`
     const filtered = f.case.length || f.center.length || f.agent.length > 1
     if (filtered) return `${what} avec ces filtres.`
-    const who = f.agent.length === 1 ? ` pour ${agentLabel(f.agent[0])}` : ''
+    const who = f.agent.length === 1 ? ` pour ${ag(f.agent[0])}` : ''
     if (f.period !== 'day') return `${what}${who} sur cette période.`
     return `${what}${who} ${f.date === today.value ? "aujourd'hui" : 'ce jour-là'}.`
 })
@@ -419,7 +431,7 @@ function why(c) {
     const t = ['hangup', 'blacklist', 'reported'].includes(m.key) ? motif(m, c) : ''
     return t && t !== '—' ? `${CASES[m.key].one} · ${t}` : CASES[m.key].one
 }
-const forPlayer = (c) => ({ id: c.id, record_agent: c.record_agent, record_transfer: c.record_transfer, title: `${formatPhone(c.caller)} · ${agentLabel(c.agent) ?? '—'}`, sub: [dateTime(c.at), why(c)].filter(Boolean).join(' · ') })
+const forPlayer = (c) => ({ id: c.id, record_agent: c.record_agent, record_transfer: c.record_transfer, title: `${formatPhone(c.caller)} · ${ag(c.agent) ?? '—'}`, sub: [dateTime(c.at), why(c)].filter(Boolean).join(' · ') })
 const hasRecord = (c) => !!(c.record_agent || c.record_transfer)
 const listen = (c) => player.play(forPlayer(c), player.isCurrent(c.id) ? player.state.part : 'agent')
 
@@ -432,10 +444,10 @@ const listCols = computed(() => [
     { k: 'at', label: isDay.value ? 'Heure' : 'Date', l: true, w: isDay.value ? (narrow.value ? '136px' : '92px') : '148px', sort: audioView.value ? 'at' : undefined, sub: narrow.value,
         tip: audioView.value ? 'Du plus récent au plus ancien' : (avail.value.includes('reported') && !f.case.length) || f.case.includes('reported') ? "Signalés d'abord, puis du plus récent au plus ancien" : 'Du plus récent au plus ancien' },
     ...(narrow.value ? [] : [{ k: 'agent', label: 'Agent', l: true, w: '180px', sub: !oneCenter.value, tip: oneCenter.value ? undefined : 'Agent ; dessous, son centre (d\'après son nom)' }]),
-    // Téléphone : Cas a sa largeur (le tableau défile dans sa carte), sinon il ne garde que 120 px et le motif disparaît
+    // Téléphone : Cas prend le reste de l'écran (52 + 136 + 170 = 358 px à 390) ; le motif y passe à la ligne, en entier
     audioView.value
-        ? { k: 'case', label: 'Audio', l: true, w: narrow.value ? '240px' : undefined, sort: 'score', dir0: 'asc', tip: `${CASES.audio.tip}. Trier par score, le pire d'abord` }
-        : { k: 'case', label: 'Cas', l: true, w: narrow.value ? '240px' : undefined, tip: "Le cas et son motif ; à droite, les autres cas de l'appel" },
+        ? { k: 'case', label: 'Audio', l: true, w: narrow.value ? '170px' : undefined, sort: 'score', dir0: 'asc', tip: `${CASES.audio.tip}. Trier par score, le pire d'abord` }
+        : { k: 'case', label: 'Cas', l: true, w: narrow.value ? '170px' : undefined, sub: narrow.value, tip: "Le cas et son motif ; à droite, les autres cas de l'appel" },
     { k: 'caller', label: 'Appelant', l: true, w: '150px' },
     { k: 'brand', label: 'Marque', l: true, w: '160px' },
     { k: 'dur', label: "Avec l'agent", w: '112px', tip: "Durée de la conversation avec l'agent" },
@@ -444,7 +456,8 @@ const listSort = computed({
     get: () => (audioView.value ? (sortScore.value ? { k: 'score', dir: 'asc' } : { k: 'at', dir: 'desc' }) : null),
     set: (v) => (f.sort = v?.k === 'score' ? 'score' : ''),
 })
-const listPager = computed(() => (L.value ? { page: L.value.page, last_page: L.value.lastPage, total: L.value.total, per_page: L.value.perPage ?? f.per_page } : null))
+// Pied de liste : seulement au-delà du plus petit choix (50), comme Appels (sinon une page, rien à choisir)
+const listPager = computed(() => (L.value && L.value.total > 50 ? { page: L.value.page, last_page: L.value.lastPage, total: L.value.total, per_page: L.value.perPage ?? f.per_page } : null))
 const searchHint = computed(() => (audioView.value ? ['Appelant, agent ou marque', 'Rechercher un appelant, un agent ou une marque'] : ['Appelant, agent, marque ou motif', 'Rechercher un appelant, un agent, une marque ou un motif']))
 
 // ─── Par agent ───────────────────────────────────────────────────────────────
@@ -499,7 +512,7 @@ const agentQ = ref('')
 const ranking = computed(() => {
     const q = agentQ.value.trim().toLowerCase()
     const cols = agentCols.value
-    const list = (D.value?.ranking ?? []).filter((r) => !q || (agentLabel(r.agent) ?? r.agent).toLowerCase().includes(q))
+    const list = (D.value?.ranking ?? []).filter((r) => !q || (ag(r.agent) ?? r.agent).toLowerCase().includes(q))
         .map((r) => ({ id: r.agent, agent: r.agent, center: r.center, src: r, raw: Object.fromEntries(cols.map((c) => [c.k, c.v(r)])), ...Object.fromEntries(cols.map((c) => [c.k, c.f ? c.f(c.v(r), r) : nf(c.v(r))])) }))
     const { k, dir } = rankSort.value
     const val = (r) => (k === 'agent' ? r.agent : r.raw[k] ?? -1)
@@ -547,7 +560,7 @@ const urlCall = useUrlParam('appel', () => (dlg.open ? dlg.id : null), { aliases
 const C = computed(() => dlg.data?.call)
 const head = computed(() => C.value ?? dlg.row)
 // Date et heure de la fiche d'appel d'Appels (longDateTime : « lundi 19 octobre 2026, 20:26:42 ») ; le sujet reste l'agent
-const dlgTitle = computed(() => (head.value ? `${agentLabel(head.value.agent) ?? 'Sans agent'}, ${longDateTime(head.value.at)}` : 'Appel'))
+const dlgTitle = computed(() => (head.value ? `${ag(head.value.agent) ?? 'Sans agent'}, ${longDateTime(head.value.at)}` : 'Appel'))
 // Segments insécables, « · » collé au segment qui le précède : une ligne ne commence jamais par « · » (téléphone)
 const NBSP = (t) => t.replace(/ /g, '\u00a0')
 const dlgSub = computed(() => {
@@ -600,7 +613,7 @@ const hist = computed(() => {
     const all = h.length < 20 || c.at >= h[h.length - 1].at ? [...h, { ...c, self: true }].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0)) : h
     const day = (x) => { const p = paris(x.at); return `${p.y}-${p.m}-${p.d}` }
     const n = all.reduce((m, x) => m.set(day(x), (m.get(day(x)) ?? 0) + 1), new Map())
-    return all.map((x) => ({ ...x, when: dateTime(x.at, n.get(day(x)) > 1), agentL: agentLabel(x.agent) ?? '—' }))
+    return all.map((x) => ({ ...x, when: dateTime(x.at, n.get(day(x)) > 1), agentL: ag(x.agent) ?? '—' }))
 })
 // Largeurs fixes : Date, Agent, Marque à la mesure de leur contenu (Date : « 11 déc. 2023 15:42 », « 22 sept. 22:06:41 ») ;
 // Cas (les motifs) prend le reste
@@ -635,6 +648,19 @@ const isHangup = computed(() => !!C.value?.cases.some((x) => x.key === 'hangup')
 const flowRows = computed(() => (dlg.row?.cases?.some((x) => x.key === 'hangup') ? 4 : 5))
 // Squelette : barres de valeur à la largeur des valeurs réelles (« y a personne » 80 px, « 1 raccroché sur 65 décrochés » 182 px)
 const SK_W = [160, 120, 140, 90, 120]
+// Inscrire l'appelant sur place (BlacklistEnroll, comme la fiche d'Appels) : la fenêtre et l'écoute restent ; l'inscription est
+// ensuite relue en base (« Liste noire : depuis le … »)
+const enrolling = ref(false)
+async function onEnrolled() {
+    const id = dlg.id
+    try {
+        const r = await fetch(`/data/calls-to-review/${id}`, { headers: { Accept: 'application/json' } })
+        const j = r.ok ? await r.json().catch(() => null) : null
+        if (j?.call && dlg.id === id && dlg.data) dlg.data = { ...dlg.data, blacklist: j.blacklist }
+    } catch {
+        // la fenêtre garde « Inscrire » ; un rechargement montrera l'inscription
+    }
+}
 // Appelant sur liste noire : connu par la rangée cliquée, puis par l'appel chargé (même table, même numéro)
 const callerListed = computed(() => (C.value ? !!dlg.data?.blacklist : !!head.value?.callerBlacklisted))
 // Déroulé sans aucune valeur (durée totale, attente, avec l'agent, transfert, qui a raccroché) : une phrase à la place du cadre
@@ -644,6 +670,8 @@ const noFlow = computed(() => !!C.value && !C.value.total_duration && !parts.val
 function onKey(e) {
     const t = e.target
     if (e.metaKey || e.ctrlKey || e.altKey || t?.closest?.('input, textarea, select, [contenteditable]')) return
+    // Petite fenêtre posée sur la fiche (inscription à la liste noire) : la page ne change pas d'appel derrière elle
+    if (document.querySelector('[role=alertdialog]')) return
     const k = e.key
     if (dlg.open && (k === 'j' || k === 'J')) { e.preventDefault(); step(-1) }
     else if (dlg.open && (k === 'k' || k === 'K')) { e.preventDefault(); step(1) }
@@ -696,6 +724,8 @@ if (import.meta.env.DEV) {
         ecoutes: async () => { const s = new Set(heard.value); rows.value.slice(0, 3).forEach((r) => s.add(r.id)); heard.value = s },
         lecteur: async () => { const c = firstRec(); if (!c) throw new Error('aucun enregistrement'); listen(c); await later(1500) },
         'fenetre-chargement': async () => fakeDlg({}),
+        // Inscrire l'appelant à la liste noire depuis la fenêtre : la petite fenêtre ouverte, rien d'envoyé
+        'fenetre-inscrire': async () => { const r = rows.value.find((x) => !x.callerBlacklisted && x.caller); if (!r) throw new Error('aucun appelant hors liste noire'); await openCall(r.id); await until(() => dlg.data); enrolling.value = true },
         'fenetre-erreur': async () => fakeDlg({ error: true }),
         'fenetre-lien-copie': async () => { await openCall(rows.value[0].id); await until(() => dlg.data); const cb = navigator.clipboard; const w = cb?.writeText; if (cb) cb.writeText = () => Promise.resolve(); document.querySelector('[role=dialog] [data-copy-link]')?.click(); await later(100); if (cb) cb.writeText = w },
     }
@@ -763,9 +793,11 @@ if (import.meta.env.DEV) {
                                 <tr class="r-plain">
                                     <template v-if="caseCells">
                                         <td v-for="col in t.cols" :key="col.k" :class="[col.cls, isNil(caseCells[col.i].v) && 'zero']" :title="caseCells[col.i].tip">
+                                            <!-- Le nombre, sa part, puis la valeur brute de la période comparée (l'écart de la part : infobulle) ;
+                                                 chaque ligne garde sa hauteur, vide ou non : les trois lignes au même y dans toutes les colonnes -->
                                             <div class="v">{{ caseCells[col.i].v }}</div>
                                             <div class="sub">{{ caseCells[col.i].p || ' ' }}</div>
-                                            <div class="d" :class="caseCells[col.i].c === '—' && 'nil'">{{ caseCells[col.i].c }}</div>
+                                            <div class="d" :class="isNil(caseCells[col.i].pv) && 'nil'">{{ caseCells[col.i].pv || ' ' }}</div>
                                         </td>
                                     </template>
                                     <td v-for="col in t.cols" v-else :key="col.k" :class="col.cls"><div class="v"><div class="ui-sk sk-v" /></div><div class="sub">&nbsp;</div><div class="d" /></td>
@@ -813,14 +845,23 @@ if (import.meta.env.DEV) {
                         </template>
                         <template #c-at="{ r: c }">
                             <div class="v num" :title="heard.has(c.id) ? 'Écouté sur ce poste' : undefined">{{ when(c.at) }}<Check v-if="heard.has(c.id)" :size="12" :stroke-width="2.4" class="heard" aria-label="Écouté sur ce poste" /></div>
-                            <div v-if="narrow" class="sub cut" data-ui-ok :title="[agentLabel(c.agent), !oneCenter && c.agent ? centerName[c.center] : null].filter(Boolean).join(' · ') || undefined">{{ agentLabel(c.agent) ?? '—' }}<template v-if="!oneCenter && c.agent && centerName[c.center]"> · {{ centerName[c.center] }}</template></div>
+                            <!-- Téléphone : l'agent dessous, puis son centre sur sa ligne, jamais coupé (comme la colonne Agent) -->
+                            <template v-if="narrow">
+                                <div class="sub cut" data-ui-ok :title="ag(c.agent) || undefined">{{ ag(c.agent) ?? '—' }}</div>
+                                <div v-if="!oneCenter && c.agent && centerName[c.center]" class="sub">{{ centerName[c.center] }}</div>
+                            </template>
                         </template>
                         <template #c-agent="{ r: c }">
-                            <div class="v cut" data-ui-ok>{{ agentLabel(c.agent) ?? '—' }}</div>
+                            <div class="v cut" data-ui-ok>{{ ag(c.agent) ?? '—' }}</div>
                             <div v-if="!oneCenter && c.agent" class="sub cut" data-ui-ok>{{ centerName[c.center] ?? '' }}</div>
                         </template>
                         <template #c-case="{ r: c }">
-                            <div class="v" :title="[c.mc.main && c.mc.main.key !== 'audio' ? `${CASES[c.mc.main.key].label} : ${motif(c.mc.main, c)}` : '', c.mc.more].filter(Boolean).join('\n') || undefined"><span class="one"><span class="cut" data-ui-ok><span v-if="caseLine(c).k" class="ck">{{ caseLine(c).k }}</span><template v-if="caseLine(c).k && caseLine(c).m"> · </template>{{ caseLine(c).m }}</span><span v-if="c.others" class="oth cut" data-ui-ok>{{ narrow ? `+${c.others}` : `+ ${c.others}` }}</span></span></div>
+                            <!-- Téléphone : le cas (seulement s'il diffère du filtre) et les autres cas, puis le motif seul, en entier, dessous -->
+                            <template v-if="narrow">
+                                <div class="v wrap" :title="c.mc.more || undefined"><template v-if="caseLine(c).k"><span class="ck">{{ caseLine(c).k }}</span></template><template v-else>{{ caseLine(c).m || '—' }}</template><span v-if="c.others" class="oth-n"> +{{ c.others }}</span></div>
+                                <div v-if="caseLine(c).k && caseLine(c).m" class="sub wrap">{{ caseLine(c).m }}</div>
+                            </template>
+                            <div v-else class="v" :title="[c.mc.main && c.mc.main.key !== 'audio' ? `${CASES[c.mc.main.key].label} : ${motif(c.mc.main, c)}` : '', c.mc.more].filter(Boolean).join('\n') || undefined"><span class="one"><span class="cut" data-ui-ok><span v-if="caseLine(c).k" class="ck">{{ caseLine(c).k }}</span><template v-if="caseLine(c).k && caseLine(c).m"> · </template>{{ caseLine(c).m }}</span><span v-if="c.others" class="oth cut" data-ui-ok>{{ narrow ? `+${c.others}` : `+ ${c.others}` }}</span></span></div>
                         </template>
                         <template #c-caller="{ r: c }">
                             <div class="v num cut" data-ui-ok :title="c.callerBlacklisted ? 'Inscrit sur la liste noire aujourd\'hui' : undefined">{{ formatPhone(c.caller) }}<span v-if="c.callerBlacklisted" class="ui-muted"> · liste noire</span></div>
@@ -836,9 +877,9 @@ if (import.meta.env.DEV) {
 
                 <!-- Classement des agents : pleine largeur, comme la liste (le bloc ne change pas de largeur à la bascule) -->
                 <div v-else class="ui-card">
-                    <ListTable v-model:sort="rankSort" :cols="rankCols" :rows="D ? ranking : null" fixed link :busy="R.loading" :empty="rankEmpty" :skeleton="8" :row-tip="(r) => `Voir les appels de ${agentLabel(r.agent)}`" @row="pickAgent($event.agent)">
+                    <ListTable v-model:sort="rankSort" :cols="rankCols" :rows="D ? ranking : null" fixed link :busy="R.loading" :empty="rankEmpty" :skeleton="8" :row-tip="(r) => `Voir les appels de ${ag(r.agent)}`" @row="pickAgent($event.agent)">
                         <template #c-agent="{ r }">
-                            <div class="v cut" data-ui-ok>{{ agentLabel(r.agent) }}</div>
+                            <div class="v cut" data-ui-ok>{{ ag(r.agent) }}</div>
                             <div v-if="!oneCenter" class="sub cut" data-ui-ok>{{ centerName[r.center] ?? '' }}</div>
                         </template>
                         <template #c-part="{ r }">
@@ -887,7 +928,7 @@ if (import.meta.env.DEV) {
                             <template v-if="x.key === 'recall'">
                                 <dt>Appel précédent</dt>
                                 <dd v-if="dlg.data.previous" class="prev">
-                                    <span>{{ dateTime(dlg.data.previous.at) }} · {{ agentLabel(dlg.data.previous.agent) ?? '—' }}</span>
+                                    <span>{{ dateTime(dlg.data.previous.at) }} · {{ ag(dlg.data.previous.agent) ?? '—' }}</span>
                                     <button v-if="hasRecord(dlg.data.previous)" type="button" class="ui-btn icon sm" :class="player.isCurrent(dlg.data.previous.id) && 'on'" title="Écouter" @click="listen(dlg.data.previous)"><Pause v-if="player.isPlaying(dlg.data.previous.id)" :size="13" :stroke-width="2.4" /><Play v-else :size="13" :stroke-width="2.4" /></button>
                                 </dd>
                                 <dd v-else class="ui-muted">Aucun appel de ce numéro pour cette marque dans les 48 h</dd>
@@ -899,7 +940,7 @@ if (import.meta.env.DEV) {
                             </template>
                         </template>
                         <template v-if="agentDay.length">
-                            <dt>{{ agentLabel(C.agent) }} ce jour‑là</dt>
+                            <dt>{{ ag(C.agent) }} ce jour‑là</dt>
                             <dd><template v-for="(t, i) in agentDay" :key="i"><br v-if="i" />{{ t }}</template></dd>
                         </template>
                     </dl>
@@ -932,7 +973,7 @@ if (import.meta.env.DEV) {
                         <span v-if="head?.caller" class="links">
                             <a class="ui-more" :href="`/calls?caller=${enc(head.caller)}`">Tous ses appels<ChevronRight :size="14" :stroke-width="2" /></a>
                             <a v-if="callerListed" class="ui-more" :href="`/blacklists?q=${enc(head.caller)}`" target="_blank" rel="noopener">Liste noire<ChevronRight :size="14" :stroke-width="2" /></a>
-                            <a v-else class="ui-more" :href="`/blacklists?inscrire=${enc(head.caller)}`" target="_blank" rel="noopener">Inscrire à la liste noire<ChevronRight :size="14" :stroke-width="2" /></a>
+                            <button v-else-if="C" type="button" class="ui-more" @click="enrolling = true">Inscrire à la liste noire<ChevronRight :size="14" :stroke-width="2" /></button>
                         </span>
                     </h4>
                     <template v-if="C">
@@ -960,6 +1001,7 @@ if (import.meta.env.DEV) {
                 </div>
             </div>
         </DetailDialog>
+        <BlacklistEnroll v-if="C?.caller" v-model:open="enrolling" :number="C.caller" @enrolled="onEnrolled" />
 
         <AudioBar>
             <template #actions>
@@ -997,6 +1039,9 @@ if (import.meta.env.DEV) {
 .one { display: inline-flex; justify-content: space-between; gap: 12px; width: 100%; }
 .one > .cut { flex: 0 1 auto; min-width: 0; }
 .one > .oth { flex: none; max-width: 70%; color: var(--tx-3); }
+/* Téléphone : cas et motif en entier, sur autant de lignes qu'il faut (fixcols coupe sinon par « … ») */
+.ui-card :deep(td .v.wrap), .ui-card :deep(td .sub.wrap) { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.oth-n { color: var(--tx-3); }
 /* Écouté sur ce poste : une coche après l'heure, dans le gris des repères (l'heure garde sa couleur) */
 .heard { display: inline; margin-left: 4px; vertical-align: -1px; color: var(--tx-3); }
 :deep(td .v:has(> .heard)) { white-space: nowrap; }

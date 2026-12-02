@@ -177,7 +177,7 @@ export function variation(cur, prev, kind) {
     return `${flat ? '' : diff > 0 ? '+' : '−'}${nf(Math.abs(diff), dec)}${kind === 'pt' ? ' pt' : kind === 'pct' ? ' %' : ''}`
 }
 // Montant dont la base est négative ou nulle (Bénéfice de Sans centre, Après coût…), ou qui change de signe (base positive,
-// valeur négative : « −105,1 % » ne se lit pas, N5 du tour 3) : l'écart est donné en euros avec son signe (« −10 091 € ») ;
+// valeur négative : « −105,1 % » ne se lit pas, N5 du tour 3) : l'écart en euros avec son signe (« −10 091 € »), dans l'infobulle ;
 // rien pour 0 contre 0 (T16)
 function euroGap(v, p) {
     if (v == null || p == null || !Number.isFinite(v) || !Number.isFinite(p) || (p > 0 && v >= 0) || (v === 0 && p === 0)) return null
@@ -210,10 +210,14 @@ export function cellOf(col, x, y, mode, base = 'Comparé', same = false) {
     // et l'infobulle dit pourquoi ; rien n'est estimé (O1, tour 3 : sans comparaison, la période en cours ne répondait jamais)
     const wait = same ? '' : waitTxt(x, col) || waitTxt(y, col)
     const money = col.kind === 'pct' && col.f === eur
-    const vr = (money ? euroGap(v, p) : null) ?? variation(v, p, col.kind) ?? (v === 0 && p === 0 ? '—' : null)
+    // Écart en euros (base négative ou nulle, changement de signe) : « — » dans la colonne d'écarts en %, l'écart en euros dans
+    // l'infobulle (un montant au milieu de pourcentages se lisait comme un %, relecture du 2/12)
+    const eg = money ? euroGap(v, p) : null
+    const vr = eg ? '—' : variation(v, p, col.kind) ?? (v === 0 && p === 0 ? '—' : null)
     const approx = wait && vr && vr !== '—' ? `≈\u00a0${vr}` : vr
     const c = mode === 'prev' ? fmt(p) : approx ?? ''
-    const tip = p != null ? `${base} : ${fmt(p)}${vr && vr !== '—' ? ` (${vr})` : ''}` : undefined
+    const gap = eg ? `écart ${eg}` : vr && vr !== '—' ? vr : ''
+    const tip = p != null ? `${base} : ${fmt(p)}${gap ? ` (${gap})` : ''}` : undefined
     return { v: fmt(v), c, tip: wait ? `${tip ? `${tip} · ` : ''}montant incomplet, ${wait}` : tip }
 }
 
@@ -226,7 +230,7 @@ export const B1 = [
     { k: 'caPerCall', label: 'CA par\nappel', f: eur2, kind: 'pct', money: true, opt: true, tip: 'CA / appels' },
     { k: 'reverse', label: 'Reverse', f: eur, kind: 'pct', money: true, rev: true, tip: 'Reversé aux sources des numéros, dû par appel, décroché ou non' },
     { k: 'benefit', label: 'Bénéfice', f: eur, kind: 'pct', money: true, rev: true, tip: 'CA moins le reverse, comme au Dashboard' },
-    { k: 'cost', label: 'Coût du\ncentre', f: eur, kind: 'value', money: true, tip: 'Coût mensuel du contrat ; sur une partie de mois, au prorata des jours du calendrier, travaillés ou non' },
+    { k: 'cost', label: 'Coût du\ncentre', f: eur, kind: 'value', money: true, tip: 'Coût mensuel du contrat ; sur une partie de mois, au prorata du temps de la période (jours du calendrier, travaillés ou non, et part écoulée du jour en cours)' },
     { k: 'costPerCall', label: 'Coût par\nappel', f: eur2, kind: 'pct', money: true, opt: true, tip: 'Coût du centre / appels' },
     { k: 'caOverCost', label: 'CA pour 1 €\nde coût', f: eur2, kind: 'pct', money: true, opt: true, tip: 'CA / coût du centre : combien d\'euros de CA pour 1 € de coût du centre' },
     { k: 'after', label: 'Après coût\ndu centre', f: eur, kind: 'pct', money: true, rev: true, strong: true, tip: 'Bénéfice moins le coût du centre' },

@@ -85,6 +85,28 @@ try {
     const jobs = []
     for (const p of paths) for (const w of WIDTHS) for (const t of THEMES) if (!ONLY || name(p, w, t).includes(ONLY)) jobs.push({ p, w, t })
 
+    // Capture pleine page : le pied collant d'un formulaire (sticky en bas, ou fixed dans un formulaire) resterait au bas de la
+    // fenêtre du navigateur et recouvrirait des champs ; il est remis à sa place dans la page le temps de la capture, puis rétabli
+    const fullShot = async (page, path) => {
+        await page.evaluate(() => {
+            for (const el of document.querySelectorAll('body *')) {
+                const cs = getComputedStyle(el)
+                const foot = (cs.position === 'sticky' && cs.top === 'auto' && cs.bottom !== 'auto') || (cs.position === 'fixed' && cs.bottom !== 'auto' && el.closest('form') && !el.closest('[role=dialog]'))
+                if (!foot) continue
+                el.dataset.shotPos = el.style.position
+                el.style.position = 'static'
+            }
+        })
+        try {
+            await page.screenshot({ path, fullPage: true })
+        } finally {
+            await page.evaluate(() => document.querySelectorAll('[data-shot-pos]').forEach((el) => {
+                el.style.position = el.dataset.shotPos
+                delete el.dataset.shotPos
+            })).catch(() => {})
+        }
+    }
+
     const run = async ({ p, w, t }) => {
         const n = name(p, w, t)
         const ctx = await browser.newContext({ viewport: { width: w, height: 900 }, deviceScaleFactor: 2, storageState })
@@ -93,7 +115,7 @@ try {
         try {
             await page.goto(BASE + p)
             await ready(page)
-            await page.screenshot({ path: `${OUT}/${n}-full.png`, fullPage: true })
+            await fullShot(page, `${OUT}/${n}-full.png`)
             const cards = await page.$$('main .ui-card')
             for (let i = 0; i < cards.length; i++) await cards[i].screenshot({ path: `${OUT}/${n}-card${i}.png` })
             if (DIALOGS) {
@@ -126,7 +148,7 @@ try {
                     await ready(page)
                     await page.evaluate((x) => window.__uiSetState(x), st)
                     await page.waitForTimeout(600)
-                    await page.screenshot({ path: `${OUT}/${n}-state-${st}.png`, fullPage: true })
+                    await fullShot(page, `${OUT}/${n}-state-${st}.png`)
                 } catch (e) {
                     failed++
                     console.log(`  ✗ ${n} : état « ${st} » : ${e.message.split('\n')[0]}`)

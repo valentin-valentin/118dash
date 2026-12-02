@@ -1,5 +1,5 @@
 import { nextTick, onBeforeUnmount, onMounted, watchEffect } from 'vue'
-import { de, httpMessage, nf, sendFailure } from './sources'
+import { de, httpMessage, nf, sendFailure, serverOnly } from './sources'
 
 /**
  * États déclarés des pages Sources pour les contrôles et les captures (npm run ui:check, ui:shots ; développement seulement) :
@@ -152,7 +152,7 @@ export function movementDialogStates(dlg, openDlg, srcs) {
             const d = await opened('payment')
             if (d.src == null) d.src = payee().id
             d.amount = amount(d.byId[d.src])
-            d.error = sendFailure('le paiement', ERR500)
+            d.error = sendFailure('le débit', ERR500)
         },
         // Après un transfert : la fenêtre propose le paiement de la source qui a reçu (soldes calculés, rien n'est envoyé).
         // Vers : la dernière destination de la source de départ, comme le préremplissage réel (règle O11 ; revue O3, finition 1)
@@ -232,5 +232,44 @@ export function splitStates(ed, openEd) {
             e.open = false
             e.flash({ text: `Répartition ${de(e.src.name)} enregistrée`, undo: { s: e.src, before: [], prev: [] } })
         },
+    }
+}
+
+/**
+ * Notre serveur seulement (liste Sources) : état du serveur posé dans les données de la page (rien n'est écrit), sur une source
+ * dont toute la répartition est static_routing (Interne et Test 3 dans la copie de la base ; sinon la première source qui a une
+ * répartition est simulée ainsi). Tableau : serveur utilisable, désactivé, coupé à la main, en panne ; fenêtre de répartition
+ * avec l'avertissement, serveur utilisable et en panne.
+ *   ready() : données chargées ; data() : réponse de /data/sources ; openSplit(source) : ouvre l'éditeur ; ed : ref de SplitEditor.
+ */
+export function serverStates(ready, data, openSplit, ed) {
+    const exposed = () => {
+        const list = data().items
+        let s = list.find((x) => serverOnly(x.split))
+        if (!s) {
+            s = list.find((x) => x.split.length)
+            s.split = s.split.map((p) => ({ ...p, provider: { ...p.provider, static_routing: true } }))
+        }
+        return s
+    }
+    const server = async (reason) => {
+        await ready()
+        data().server = reason ? { usable: false, reason } : { usable: true, reason: null }
+        return exposed()
+    }
+    const editor = async (reason) => {
+        const s = await server(reason)
+        await until(() => ed.value)
+        openSplit(s)
+        await nextTick()
+        await until(() => ed.value.open)
+    }
+    return {
+        'serveur-seulement': () => server(null),
+        'serveur-desactive': () => server('disabled'),
+        'serveur-coupe': () => server('manual_off'),
+        'serveur-en-panne': () => server('down'),
+        'repartition-serveur-seulement': () => editor(null),
+        'repartition-serveur-en-panne': () => editor('down'),
     }
 }

@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { Head, Link, usePage } from '@inertiajs/vue3'
-import { Check, ChevronLeft, ChevronRight, Pause, Phone, Play, RotateCcw } from 'lucide-vue-next'
+import { Check, ChevronLeft, ExternalLink, Pause, Phone, Play, RotateCcw } from 'lucide-vue-next'
 import { useMediaQuery } from '@vueuse/core'
 import AppLayout from '@/layouts/AppLayout.vue'
 import AudioBar from '@/components/kit/AudioBar.vue'
@@ -9,6 +9,7 @@ import DetailDialog from '@/components/kit/DetailDialog.vue'
 import ListTable from '@/components/kit/ListTable.vue'
 import Notice from '@/components/kit/Notice.vue'
 import SelectField from '@/components/kit/SelectField.vue'
+import Toggle from '@/components/kit/Toggle.vue'
 import UndoBar from '@/components/kit/UndoBar.vue'
 import { isOn, play as playItem, player } from '@/composables/useAudioPlayer'
 import { useFilters } from '@/composables/useFilters'
@@ -166,6 +167,30 @@ async function setChecked(b, checked, undo = false) {
         Object.assign(UB, { text: `${brandName(b)} : impossible d'enregistrer (${errText(e.message)})`, action: '', tone: 'error', act: null })
     } finally {
         busyKey.value = null
+    }
+}
+
+// ─── Transfert de la fiche (PATCH /data/brands/{id}/flags, BrandController::flags), comme le tableau Marques ─────────
+// Mise à jour optimiste ; refus du serveur : la valeur revient et le message s'affiche en bas. Ne passe à oui qu'avec un numéro
+// de transfert valide ; peut toujours repasser à non
+const flagBusy = ref(null)
+const transferTip = (b) => (!b.can_transfer && !b.transferable ? 'Pas de numéro de transfert valide : Transfert ne peut pas passer à oui'
+    : b.can_transfer && !b.transferable ? "Réglé à oui, mais la fiche n'a pas de numéro de transfert valide : l'appel ne peut pas être transféré"
+        : "L'agent peut transférer l'appel à la marque")
+async function setTransfer(b, v) {
+    if (flagBusy.value) return
+    const old = b.can_transfer
+    b.can_transfer = v
+    flagBusy.value = b.key
+    try {
+        const j = await api(`/data/brands/${b.brand_id}/flags`, 'PATCH', { can_transfer: v })
+        b.can_transfer = j.brand.can_transfer
+        Object.assign(UB, { text: `${brandName(b)} : Transfert ${b.can_transfer ? 'oui' : 'non'}`, action: '', tone: 'ok', act: null })
+    } catch (e) {
+        b.can_transfer = old
+        Object.assign(UB, { text: `${brandName(b)} : Transfert non modifié. ${errText(e.message)}`, action: '', tone: 'error', act: null })
+    } finally {
+        flagBusy.value = null
     }
 }
 
@@ -369,8 +394,11 @@ load()
 
         <DetailDialog v-model:open="dlg.open" link :title="brandName(dlg.b)" :sub="dlg.b?.phonenumber ? `Numéro de transfert ${phoneText(dlg.b.phonenumber)}` : ''" fit wide>
             <template #actions>
+                <!-- Transfert de la fiche, comme l'interrupteur du tableau Marques : couper un numéro qui ne mène plus à la marque
+                     sans quitter la vérification (enregistré tout de suite) -->
+                <span v-if="dlg.b?.brand_id" :title="transferTip(dlg.b)"><Toggle :model-value="dlg.b.can_transfer" :disabled="(!dlg.b.can_transfer && !dlg.b.transferable) || flagBusy === dlg.b.key" :idle="dlg.b.can_transfer && !dlg.b.transferable" aria-label="Transfert" @update:model-value="(v) => setTransfer(dlg.b, v)">Transfert</Toggle></span>
                 <button v-if="dlg.b && callable(dlg.b.phonenumber)" type="button" class="ui-btn" @click="callNumber(dlg.b.phonenumber)"><Phone :size="14" :stroke-width="2" />Appeler</button>
-                <a v-if="dlg.b?.brand_id" :href="`/brands/${dlg.b.brand_id}/edit`" class="ui-more">Fiche de la marque<ChevronRight :size="14" :stroke-width="2" /></a>
+                <a v-if="dlg.b?.brand_id" :href="`/brands/${dlg.b.brand_id}/edit`" target="_blank" class="ui-more" title="Ouvrir la fiche dans un nouvel onglet">Fiche de la marque<ExternalLink :size="12" :stroke-width="2" /></a>
             </template>
             <div v-if="dlg.b" class="ui-dlg-flat tc-dlg">
                 <dl class="ui-facts" style="--facts-lw: 150px">

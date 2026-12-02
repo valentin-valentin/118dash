@@ -4,8 +4,10 @@ import { Plus, X } from 'lucide-vue-next'
 import DetailDialog from '@/components/kit/DetailDialog.vue'
 import ConfirmDialog from '@/components/kit/ConfirmDialog.vue'
 import UndoBar from '@/components/kit/UndoBar.vue'
+import Notice from '@/components/kit/Notice.vue'
 import PcTags from '@/components/sources/PcTags.vue'
-import { de, nf, pcFree, pcTagWidths, send, sendFailure } from '@/lib/sources'
+import { useScrollFade } from '@/composables/useScrollFade'
+import { de, nf, pcFree, pcTagWidths, send, sendFailure, serverDown, serverOnly } from '@/lib/sources'
 
 /**
  * Éditeur rapide de la répartition d'une source (retour du propriétaire, 01/12 : geste de tous les jours), ouvert depuis la
@@ -17,9 +19,12 @@ import { de, nf, pcFree, pcTagWidths, send, sendFailure } from '@/lib/sources'
  * rien) ; Échap : annule. Après l'enregistrement : fenêtre fermée, la page met sa répartition à jour (« saved »), UndoBar
  * « Annuler » qui remet la répartition d'avant.
  *   openFor(source, split, focusPc) ; source : { id, name, only_dedicated_phonenumber } ; split : lignes de la répartition
- *   (SourceController::splitOf) ; pcs : catalogue de tous les Provider · Company (pcCatalog).
+ *   (SourceController::splitOf) ; pcs : catalogue de tous les Provider · Company (pcCatalog) ; server : état de notre serveur
+ *   (SourceController::ourServer).
+ * Répartition en cours d'édition faite seulement de Provider static_routing : avertissement en haut, mis à jour à chaque ajout
+ * ou retrait ; il n'empêche pas d'enregistrer (décision du propriétaire, 02/12).
  */
-const props = defineProps({ pcs: { type: Array, default: () => [] } })
+const props = defineProps({ pcs: { type: Array, default: () => [] }, server: { type: Object, default: null } })
 const emit = defineEmits(['saved'])
 
 const open = ref(false)
@@ -73,7 +78,11 @@ const invalid = computed(() => rows.value.some((r) => badW(r) || badP(r)))
 const total = computed(() => rows.value.reduce((a, r) => a + (badW(r) ? 0 : toInt(r.weight)), 0))
 const share = (r) => (!badW(r) && total.value ? `${nf((toInt(r.weight) / total.value) * 100, 0)} %` : '—')
 const dirty = computed(() => key(assoc(rows.value)) !== key(initial))
+const only = computed(() => serverOnly(rows.value))
+const down = computed(() => serverDown(props.server))
 const widths = computed(() => pcTagWidths([...rows.value, ...props.pcs]))
+// Téléphone : le tableau défile dans la fenêtre, les colonnes hors de l'écran sont signalées par le fondu du kit
+const { box, table, more } = useScrollFade()
 // « avec … » dans l'infobulle seulement : une rangée de champs reste sur une ligne (comme le formulaire, revue N5, finition 2)
 const tipFree = (r) => (r.shared_with.length ? `Partagés avec ${r.shared_with.join(', ')}` : undefined)
 const status = computed(() => {
@@ -84,8 +93,17 @@ const status = computed(() => {
 })
 
 // ─── Clavier ─────────────────────────────────────────────────────────────────
+// Tab : d'un poids au poids suivant (Maj : au précédent) ; après le dernier, l'ordre de la page (tarif CA, retrait). Changer
+// deux poids : clic, chiffre, Tab, chiffre, Entrée (5 gestes ; relecture nuit 2)
 function weightKey(e, r) {
-    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    if (e.key === 'Tab') {
+        const i = rows.value.indexOf(r) + (e.shiftKey ? -1 : 1)
+        const next = rows.value[i] && wRefs.value[rows.value[i].pc_id]
+        if (next) {
+            e.preventDefault()
+            next.focus()
+        }
+    } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault()
         const step = (e.shiftKey ? 10 : 1) * (e.key === 'ArrowUp' ? 1 : -1)
         r.weight = String(Math.max(1, (toInt(r.weight) ?? 0) + step))
@@ -217,15 +235,21 @@ defineExpose({ openFor, src, rows, error, confirmRow, bar, q, searchOpen, open, 
 </script>
 
 <template>
-    <DetailDialog v-model:open="open" :title="src ? `Répartition ${de(src.name)}` : 'Répartition'" fit :on-key="onKey">
+    <DetailDialog v-model:open="open" :title="src ? `Répartition ${de(src.name)}` : 'Répartition'" fit link :on-key="onKey">
         <div v-if="src" class="se" :style="widths">
-            <div class="ui-tscroll">
-                <table class="ui-table se-t">
+            <div v-if="only" class="warn">
+                <Notice tone="warn" :closable="false">
+                    Aucun numéro ne sera affiché si notre serveur est désactivé ou en panne. Ajoutez un fournisseur qui passe par Voxnode.
+                    <span v-if="down" class="now">{{ down[0].toUpperCase() + down.slice(1) }} en ce moment : cette source n'affiche aucun numéro.</span>
+                </Notice>
+            </div>
+            <div class="ui-twrap" :class="more && 'more'"><div ref="box" class="ui-tscroll">
+                <table ref="table" class="ui-table se-t">
                     <thead>
                         <tr>
                             <th class="l">Provider · Company</th>
-                            <th title="Ordre d'essai : les Provider · Company sont essayés dans un ordre tiré au hasard selon leur poids ; un Provider · Company sans numéro libre passe au suivant. Le poids n'est pas une exclusivité. ↑ ↓ : plus ou moins 1 (Maj : 10)">Poids</th>
-                            <th title="Poids / somme des poids de la source : part des tirages où ce Provider · Company est essayé en premier">Part</th>
+                            <th class="w" title="Ordre d'essai : les Provider · Company sont essayés dans un ordre tiré au hasard selon leur poids ; un Provider · Company sans numéro libre passe au suivant. Le poids n'est pas une exclusivité. ↑ ↓ : plus ou moins 1 (Maj : 10)">Poids<span class="sh ph hd">&nbsp;· Part</span></th>
+                            <th class="sh" title="Poids / somme des poids de la source : part des tirages où ce Provider · Company est essayé en premier">Part</th>
                             <th title="Numéros de ce Provider · Company que la source détient en ce moment">Attribués</th>
                             <th title="Numéros libres de ce Provider · Company (ni attribués, ni dédiés à une autre source) ; « avec … » : les mêmes numéros servent aussi une source d'un autre partenaire">Libres</th>
                             <th class="ca" title="Notre chiffre d'affaires par heure de communication sur ce Provider · Company, pour cette source ; vide : celui du Provider · Company. Sans effet sur le reverse versé à la source">Tarif CA</th>
@@ -233,25 +257,26 @@ defineExpose({ openFor, src, rows, error, confirmRow, bar, q, searchOpen, open, 
                     </thead>
                     <tbody>
                         <tr v-if="!rows.length"><td colspan="6" class="l empty">Aucun Provider · Company : la source ne recevra pas de numéro.</td></tr>
-                        <tr v-for="r in rows" :key="r.pc_id" class="r-plain" :class="r.added && 'r-new'">
-                            <td class="l"><div class="pc v"><PcTags :p="r" /><button type="button" class="ui-btn icon sm" :title="`Retirer ${r.provider.name} · ${r.company.name}`" :aria-label="`Retirer ${r.provider.name} · ${r.company.name}`" @click="remove(r)"><X :size="14" :stroke-width="2" /></button></div></td>
-                            <td class="w"><span class="ui-field num" :class="badW(r) && 'bad'"><input :ref="(el) => (wRefs[r.pc_id] = el)" v-model="r.weight" inputmode="numeric" autocomplete="off" :aria-label="`Poids de ${r.provider.name} · ${r.company.name}`" @keydown="weightKey($event, r)" @focus="$event.target.select()" /></span></td>
-                            <td class="ro" :class="share(r) === '—' && 'zero'"><span class="v">{{ share(r) }}</span></td>
-                            <td class="ro" :class="!r.assigned && 'zero'"><span class="v">{{ nf(r.assigned) }}</span></td>
-                            <td class="ro" :class="!r.free && 'zero'" :title="tipFree(r)"><span class="v">{{ nf(r.free) }}</span></td>
-                            <td class="ca"><span class="ui-field num" :class="badP(r) && 'bad'"><input v-model="r.payout" inputmode="decimal" autocomplete="off" :placeholder="r.ca_rate_pc != null ? nf(r.ca_rate_pc, 2) : ''" :aria-label="`Tarif CA de ${r.provider.name} · ${r.company.name}`" @keydown.enter.prevent="save" /><span class="sfx">€/h</span></span></td>
-                        </tr>
+                        <!-- Total en haut, part « — » (la somme des parts vaut toujours 100 %) : la convention de la fiche -->
                         <tr v-if="rows.length > 1" class="r-total">
                             <td class="l"><span class="lbl">Total</span></td>
-                            <td class="ro tw"><span class="v">{{ nf(total) }}</span></td>
-                            <td class="ro"><span class="v">{{ total ? '100 %' : '—' }}</span></td>
+                            <td class="ro tw"><span class="v">{{ nf(total) }}</span><span class="sh ph zero">—</span></td>
+                            <td class="ro zero sh"><span class="v">—</span></td>
                             <td class="ro" :class="!rows.reduce((a, r) => a + r.assigned, 0) && 'zero'"><span class="v">{{ nf(rows.reduce((a, r) => a + r.assigned, 0)) }}</span></td>
                             <td class="ro"><span class="v">{{ nf(rows.reduce((a, r) => a + r.free, 0)) }}</span></td>
                             <td class="ro zero"><span class="v">—</span></td>
                         </tr>
+                        <tr v-for="r in rows" :key="r.pc_id" class="r-plain" :class="r.added && 'r-new'">
+                            <td class="l"><div class="pc v"><PcTags :p="r" /><button type="button" class="ui-btn icon sm" :title="`Retirer ${r.provider.name} · ${r.company.name}`" :aria-label="`Retirer ${r.provider.name} · ${r.company.name}`" @click="remove(r)"><X :size="14" :stroke-width="2" /></button></div></td>
+                            <td class="w"><span class="ui-field num" :class="badW(r) && 'bad'"><input :ref="(el) => (wRefs[r.pc_id] = el)" v-model="r.weight" inputmode="numeric" autocomplete="off" :aria-label="`Poids de ${r.provider.name} · ${r.company.name}`" @keydown="weightKey($event, r)" @focus="$event.target.select()" /></span><span class="sh ph" :class="share(r) === '—' && 'zero'">{{ share(r) }}</span></td>
+                            <td class="ro sh" :class="share(r) === '—' && 'zero'"><span class="v">{{ share(r) }}</span></td>
+                            <td class="ro" :class="!r.assigned && 'zero'"><span class="v">{{ nf(r.assigned) }}</span></td>
+                            <td class="ro" :class="!r.free && 'zero'" :title="tipFree(r)"><span class="v">{{ nf(r.free) }}</span></td>
+                            <td class="ca"><span class="ui-field num" :class="badP(r) && 'bad'"><input v-model="r.payout" inputmode="decimal" autocomplete="off" :placeholder="r.ca_rate_pc != null ? nf(r.ca_rate_pc, 2) : ''" :aria-label="`Tarif CA de ${r.provider.name} · ${r.company.name}`" @keydown.enter.prevent="save" /><span class="sfx">€/h</span></span></td>
+                        </tr>
                     </tbody>
                 </table>
-            </div>
+            </div></div>
             <div class="add">
                 <label class="ui-find full"><Plus :size="14" :stroke-width="2" /><input ref="searchEl" v-model="q" type="search" placeholder="Ajouter un Provider · Company" aria-label="Ajouter un Provider · Company" autocomplete="off" @keydown="searchKey" @focus="searchOpen = true" @click="searchOpen = true" @blur="searchOpen = false" /></label>
                 <div v-if="searchOpen && (q || options.length)" class="opts" role="listbox" aria-label="Provider · Company">
@@ -283,6 +308,9 @@ defineExpose({ openFor, src, rows, error, confirmRow, bar, q, searchOpen, open, 
 
 <style scoped>
 .se { min-width: 640px; }
+/* Avertissement « notre serveur seulement » en haut de la fenêtre, aux marges du contenu (20 px, 14 sur téléphone) */
+.warn { padding: 16px 20px 4px; }
+.warn .now { display: block; margin-top: 2px; color: var(--neg); font-weight: 500; }
 .se-t td { vertical-align: middle; padding-top: 6px; padding-bottom: 6px; }
 .se-t td.ro .v { line-height: 30px; }
 .se-t td.w .ui-field { width: 72px; }
@@ -302,8 +330,23 @@ defineExpose({ openFor, src, rows, error, confirmRow, bar, q, searchOpen, open, 
 .opts .of.nil { color: var(--tx-4); }
 .opts .none { margin: 0; padding: 8px 9px; color: var(--tx-3); font-size: 13px; }
 .st { flex: 1 1 0; min-width: 0; font-size: 12.5px; }
+/* Part dans la case du poids : téléphone seulement (la colonne Part y est masquée) */
+.se-t .sh.ph { display: none; }
+@media (max-width: 600px) {
+    /* Pastilles à la largeur de leurs noms (pas celle du catalogue) : Provider · Company, poids et part tiennent à 390 px */
+    .se { --pc-pw: 0px !important; --pc-cw: 0px !important; }
+    .se-t .pc .ui-btn { margin-left: 6px; }
+    .se-t td.w { white-space: nowrap; padding-left: 4px; }
+    .se-t th.w, .se-t td.w { padding-right: 14px; }
+    .se-t td.w .ui-field { width: 48px; }
+    .se-t .sh.ph { display: inline-block; min-width: 34px; margin-left: 6px; text-align: right; line-height: 30px; font-variant-numeric: tabular-nums; }
+    .se-t .sh.ph.zero { color: var(--tx-4); }
+    .se-t th .sh.ph.hd { min-width: 0; margin-left: 0; line-height: inherit; }
+    .se-t th.sh, .se-t td.sh { display: none; }
+}
 @media (max-width: 900px) {
     .se { min-width: 0; }
     .add { padding: 12px 14px 14px; }
+    .warn { padding: 14px 14px 4px; }
 }
 </style>

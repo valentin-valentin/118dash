@@ -10,6 +10,7 @@
  *   - retours à la ligne dans les lignes flex-wrap (chacun doit être voulu) ;
  *   - éléments qui débordent de leur bloc ou dont le texte est coupé, zones qui défilent horizontalement ;
  *   - nombre de boutons principaux (noirs) visibles : un seul attendu ;
+ *   - feuilles de rapport (.sheet, taille fixe, overflow: hidden) dont le contenu dépasse : rangées perdues dans le PDF ;
  *   - erreurs JavaScript ;
  *   - inventaire des styles (scripts/ui-styles.js : couleurs hors thème, tailles ou graisses isolées, retraits disparates, titres de blocs non alignés) ;
  *   - les mêmes contrôles à 390 px (téléphone) : débordements, textes coupés, boutons écrasés, tableaux ;
@@ -69,7 +70,15 @@ function audit() {
     }).map(label)
     // Boutons principaux : les interrupteurs (role=switch) ont aussi la couleur primaire, ce ne sont pas des boutons d'action
     const primary = [...document.querySelectorAll('button.bg-primary:not([role=switch]), a.bg-primary')].filter(inScope).map(label)
-    return { pageOverflow: document.documentElement.scrollWidth > window.innerWidth, wraps, overflow: [...new Set(overflow)].slice(0, 15), primary }
+    // Feuilles de taille fixe (rapport A4, .sheet) : leur contenu ne doit jamais dépasser la feuille, coupé par overflow: hidden
+    // (rangées perdues sans le dire dans le PDF) ; le bas utile s'arrête au retrait du bas (pied de page)
+    const sheets = [...document.querySelectorAll('.sheet')].filter((el) => el.offsetParent !== null).map((el, i) => {
+        const r = el.getBoundingClientRect()
+        const limit = r.top + el.clientHeight - parseFloat(getComputedStyle(el).paddingBottom)
+        const last = [...el.querySelectorAll('*')].filter((x) => getComputedStyle(x).position !== 'absolute').reduce((m, x) => Math.max(m, x.getBoundingClientRect().bottom), 0)
+        return el.scrollHeight > el.clientHeight + 1 || last > limit + 1 ? `feuille ${i + 1} (« ${label(el.querySelector('h2') || el)} ») : contenu coupé, ${Math.round(Math.max(el.scrollHeight - el.clientHeight, last - limit))} px de trop` : null
+    }).filter(Boolean)
+    return { pageOverflow: document.documentElement.scrollWidth > window.innerWidth, wraps, overflow: [...new Set(overflow)].slice(0, 15), primary, sheets }
 }
 
 let failed = false
@@ -121,6 +130,9 @@ try {
         for (let ti = 0; ti < tableCount; ti++) {
             const row = await page.$(`main table.ui-table >> nth=${ti} >> tbody tr >> nth=1`)
             if (!row || !(await row.isVisible())) continue
+            // Tableau de la page sous une fenêtre ouverte (adresse d'une fiche, ?appel=…) : la souris ne peut pas l'atteindre ;
+            // les tableaux de la fenêtre, eux, sont contrôlés
+            if (await row.evaluate((r) => !!document.querySelector('[aria-modal=true]') && !r.closest('[aria-modal=true]'))) continue
             const before = await row.$$eval('td', (tds) => tds.map((td) => getComputedStyle(td).backgroundImage + '|' + getComputedStyle(td).backgroundColor))
             await row.hover().catch(() => {})
             await page.waitForTimeout(120)
@@ -190,6 +202,7 @@ try {
             r.pageOverflow && 'La page déborde horizontalement',
             ...r.wraps.map((t) => `Retour à la ligne (voulu ?) : « ${t} »`),
             ...r.overflow.map((t) => `Contenu qui déborde ou texte coupé : « ${t} »`),
+            ...r.sheets.map((t) => `Feuille de rapport qui déborde : ${t}`),
             r.primary.length > 1 && `${r.primary.length} boutons principaux (noirs) : ${r.primary.map((t) => `« ${t} »`).join(', ')}`,
             ...styles.map((m) => `Styles : ${m}`),
             ...tablesLight.map((m) => `Tableau : ${m}`),

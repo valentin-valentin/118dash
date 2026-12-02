@@ -35,7 +35,9 @@ onMounted(() => root.value?.querySelector<HTMLInputElement>('[autofocus]')?.focu
 </template>
 
 <style>
-.auth { min-height: 100svh; box-sizing: border-box; display: flex; align-items: center; justify-content: center; padding: 48px 16px 12vh; background: var(--bg-side); color: var(--tx); font-family: var(--ui-font); font-size: 13.5px; line-height: 1.45; font-feature-settings: 'cv11' 1; }
+/* Carte ancrée en haut, à une hauteur fixe : un message d'erreur qui apparaît la grandit vers le bas, sans la faire bouger
+   (centrée, elle remontait de 15 px, relecture du 2/12) */
+.auth { min-height: 100svh; box-sizing: border-box; display: flex; align-items: flex-start; justify-content: center; padding: max(48px, 16vh) 16px 48px; background: var(--bg-side); color: var(--tx); font-family: var(--ui-font); font-size: 13.5px; line-height: 1.45; font-feature-settings: 'cv11' 1; }
 .auth-col { width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 24px; }
 /* Logo du menu (AppLayout .brand / .logo), un cran plus grand */
 .auth-brand { align-self: center; display: flex; align-items: center; gap: 10px; color: var(--tx); font-weight: 600; font-size: 16px; letter-spacing: -0.01em; }

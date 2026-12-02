@@ -70,10 +70,21 @@ const NB = (x) => x.replace(/ /g, '\u00a0') // insécable : un groupe de mots qu
 const upTo = (u) => (u ? `, jusqu'à\u00a0${u}` : '')
 const PF = { server: 'Notre serveur', voxnode: 'Voxnode', both: 'Tout le centre' }
 const PFL = { server: 'notre serveur', voxnode: 'Voxnode' }
+// Notre serveur : la plateforme d'un appel (calls.platform) est écrite depuis le 3/11 (avant : vide, compté chez Voxnode ; seuls
+// quelques appels de test les 19, 20 et 24/10). L'API ne donne pas cette date (coverage dit 0 jour avec appels, comme un vrai 0) :
+// avant, « — » et non 0. Les autres débuts de mesure viennent de l'API : pertes de Voxnode (lossMeasured, 9/11), liste de
+// Voxnode (listDays, 18/11)
+const SERVER_SINCE = '2026-11-03'
+const SRV_NONE = "Notre serveur n'est pas mesuré avant le 3/11"
+const srvNone = (p, to) => p === 'server' && !!to && to < SERVER_SINCE
+const srvDash = (cells) => cells.map((c) => ({ ...c, v: '—', c: c.c === '' ? '' : '—', tip: SRV_NONE, cls: (c.cls ?? '').replace(/\bzero\b/, '').trim() }))
 
 // ─── Période (dans l'adresse) ─────────────────────────────────────────────────
 // Le jour vient du serveur (heure de Paris), jamais de l'horloge du navigateur ; il avance si la page reste ouverte après minuit
-const props = defineProps({ today: { type: String, required: true } })
+const props = defineProps({ today: { type: String, required: true }, hours: { type: Object, default: null } })
+// Heure d'ouverture d'un jour : le réglage (settings.opening_hours, comme Live), à défaut la première demi-heure ouverte
+const DAY_KEYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
+const openOf = (date, slot) => props.hours?.[DAY_KEYS[parse(date).getDay()]]?.open ?? slot
 const today = ref(props.today)
 const thisWeek = computed(() => isoWeek(today.value))
 const lastDoneWeek = computed(() => isoWeek(addDays(today.value, -((parse(today.value).getDay() + 6) % 7) - 1)))
@@ -162,7 +173,7 @@ const V = computed(() => {
     const closed = kind === 'day' && !cur.open
     // Aucune demi-heure commencée (aujourd'hui avant l'ouverture, semaine pas encore ouverte) : un message, pas de tableaux de zéros
     const notYet = !closed && (cur.rows ?? []).every((r) => r.cells.every((c) => c.state !== 'open'))
-    const opens = notYet ? cur.rows?.[0]?.cells.find((c) => c.state !== 'closed')?.slot ?? null : null
+    const opens = notYet ? openOf(cur.from, cur.rows?.[0]?.cells.find((c) => c.state !== 'closed')?.slot ?? null) : null
     return { kind, cur, prev: R.prev, date: cur.from, today: cur.period === 'today', until: R.until, closed, notYet, opens }
 })
 
@@ -198,15 +209,18 @@ const qcFree = (qc) => {
 const NOT_ND = (when) => `agent libre, non distribué : non mesuré ${when}`
 // Liste de Voxnode déclarée lue un jour où des appels mis en file n'ont pas pu être classés faute de liste (30/11 : listDays 1,
 // 384 Agents non mesurés, 0 non distribué) : le jour compte comme non relevé, dans le jour, ses demi-heures et la période (O1, A2,
-// tour 7). Chez Voxnode, Agents non mesurés vaut 0 tout jour où la liste est lue (vérifié du 18/11 au 28/11). listGap : ces appels
+// tour 7). listGap : ces appels. Un jour non relevé se reconnaît à « non distribué » à 0 avec des Agents non mesurés : le 1/12
+// (483 non distribués, 1 non mesuré) est un jour relevé ; le compter comme non relevé retirait ses 483 non distribués de la
+// semaine sans les reporter, et les causes ne faisaient plus le Total (2 245 sur 2 728, relecture nuit 2). Aucun appel n'est
+// retiré d'une cause : seuls les jours de liste lue (listDays, listQueued) changent, la colonne fait toujours son Total
 function fixVoxList(d) {
     if (!d) return d
     const gaps = new Map()
     for (const day of d.days ?? []) {
         const q = qcObj(day.voxnode)
         const nm = q?.not_measured?.calls ?? 0
-        if (q && q.listDays > 0 && nm > 0) {
-            gaps.set(day.date, { nm, queued: day.voxnode.queued ?? 0, nd: q.not_distributed ?? { calls: 0, lost: 0 } })
+        if (q && q.listDays > 0 && nm > 0 && !(q.not_distributed?.calls > 0)) {
+            gaps.set(day.date, { nm, queued: day.voxnode.queued ?? 0 })
             Object.assign(q, { listDays: 0, listQueued: 0, listGap: nm })
         }
     }
@@ -221,7 +235,6 @@ function fixVoxList(d) {
             const sum = (fn) => g.reduce((a, x) => a + fn(x), 0)
             q.listDays = Math.max(0, q.listDays - gaps.size)
             if (q.listQueued != null) q.listQueued = Math.max(0, q.listQueued - sum((x) => x.queued))
-            if (q.not_distributed) q.not_distributed = { calls: q.not_distributed.calls - sum((x) => x.nd.calls ?? 0), lost: (q.not_distributed.lost ?? 0) - sum((x) => x.nd.lost ?? 0) }
             q.listGap = sum((x) => x.nm)
         }
     }
@@ -446,7 +459,8 @@ const block1 = computed(() => {
     const cols = b1Cols()
     for (const [p, label] of [['server', 'Notre serveur'], ['voxnode', 'Voxnode'], ['all', 'Total']]) {
         const x = periodFacts(v.cur, p)
-        const y = v.prev ? periodFacts(v.prev, p) : null
+        // Période comparée d'avant le 3/11 : notre serveur n'y est pas mesuré, pas de valeur comparée (pas un 0)
+        const y = v.prev && !srvNone(p, v.prev.to) ? periodFacts(v.prev, p) : null
         if (x) x.fast = fast(p)
         // O4, finition 2 : moment inconnu raccroché en moins de 30 s (tranches de Détail des appels)
         if (x && H?.buckets) { const u30 = (q) => H.buckets.reduce((a, b, i) => a + (b.to != null && b.to <= 30 ? H[q][i]?.unknown ?? 0 : 0), 0); x.unk30 = p === 'all' ? u30('server') + u30('voxnode') : u30(p) }
@@ -462,6 +476,10 @@ const block1 = computed(() => {
         // Total : son % des mis en file ne porte que sur les jours où les deux plateformes sont mesurées ; dit sur la rangée,
         // comme la couverture des plateformes (A3, finition 1)
         const allPart = p === 'all' && v.kind !== 'day' && x?.pctDays != null && C && x.pctDays < C.days
+        if (srvNone(p, v.cur.to)) {
+            rows[p] = { key: p, label, strong: true, cls: 'r-plain', ltip: SRV_NONE, cells: [...srvDash(b1Cells(x, null, cmp.b1, p, { out: comps[p] }, null, cols)), ...(v.kind === 'day' ? [] : [{ ...plain('—', 'gs'), tip: 'Hors horaires : tout le centre seulement (rangée Total)' }])] }
+            continue
+        }
         rows[p] = {
             key: p, label, strong: true, cls: p === 'all' ? 'r-total' : 'r-plain',
             // « 23 j sur 24 » sur une ligne (D4, N4) ; le sens est dans l'infobulle
@@ -537,6 +555,7 @@ const block2 = computed(() => {
     const ohN = v.cur.days?.[0]?.outsideHours ?? oh?.calls ?? 0
     const outNote = ohN ? `Hors horaires, tout le centre : ${nf(ohN)} appel${ohN > 1 ? 's' : ''}${oh ? `, dont ${nf(oh.answered)} décroché${oh.answered > 1 ? 's' : ''} et ${nf(oh.lost)} perdu${oh.lost > 1 ? 's' : ''}` : ''}.` : ''
     // Plateforme choisie sans aucun appel ni relevé ce jour-là : une note, pas 24 rangées de « — » (D4, P5, tour 6)
+    if (srvNone(p, v.cur.to)) return { sub, outNote, t: null, none: `${SRV_NONE}.`, legends: [] }
     if (!v.cur.fate?.[p]?.calls && !row.cells.some((z) => z.state === 'open' && z.live?.[p])) return { sub, outNote, t: null, none: `Aucun appel sur ${PFL[p]} ${v.today ? "pour l'instant" : 'ce jour-là'}.`, legends: [] }
     // Colonnes « Client resté en file » : seulement si le classement existe pour la plateforme
     const cols0 = B2_COLS.filter((c) => !c.res || row.cells.some((z) => z.state === 'open' && qcObj(z[p])))
@@ -611,7 +630,8 @@ const blockDays = computed(() => {
             // Aujourd'hui : « en cours », comparé à J-7 coupé à la même heure
             const live = d.date === today.value && !!v.until
             const j7 = byDate[addDays(d.date, -7)]
-            return { key: d.date, label: `${WD[date.getDay()]} ${date.getDate()}`, now: live ? 'en cours' : null, link: { period: 'day', date: d.date }, cells: [...b1Cells(x, dayFacts(j7, p), mode, p, undefined, null, cols), outCell(d.outsideHours ?? 0, j7 && !j7.closed ? j7.outsideHours ?? 0 : null, j7?.closed ? 'Jour fermé la semaine précédente' : undefined)] }
+            const b1 = b1Cells(x, srvNone(p, j7?.date) ? null : dayFacts(j7, p), mode, p, undefined, null, cols)
+            return { key: d.date, label: `${WD[date.getDay()]} ${date.getDate()}`, now: live ? 'en cours' : null, link: { period: 'day', date: d.date }, cells: [...(srvNone(p, d.date) ? srvDash(b1) : b1), outCell(d.outsideHours ?? 0, j7 && !j7.closed ? j7.outsideHours ?? 0 : null, j7?.closed ? 'Jour fermé la semaine précédente' : undefined)] }
         })
         notes = v.cur.days.filter((d) => d.closed).map((d) => `${cap(longDate(d.date))} : fermé, ${nf(d.outsideHours)} appels hors heures d'ouverture.`)
         // Un seul jour commencé : sa rangée répète le bloc Le service au chiffre près (O3, tour 6)
@@ -628,8 +648,9 @@ const blockDays = computed(() => {
             // « 5 j sur 6 » sur une ligne (D4, N4) ; le sens est dans l'infobulle
             const pw = all.find((z) => z.from === addDays(w.from, -7))
             // Semaine comparée : même nombre de jours ouverts (règle des autres colonnes)
+            const b1 = b1Cells(x, srvNone(p, pw?.to) ? null : weekFacts(pw, p), mode, p, undefined, null, cols)
             const out = !pw ? outCell(outOf(w.from, w.to), null) : pw.openDays !== o ? outCell(outOf(w.from, w.to), null, `${o} jours ouverts contre ${pw.openDays} : pas d'écart`) : outCell(outOf(w.from, w.to), outOf(pw.from, pw.to))
-            return { key: w.from, label: `Semaine ${weekNo(w.from)}`, strong: true, sub: cov ? `${range} · ${NB(`${Math.min(dd.calls, dd.loss)} j sur ${o}`)}` : range, ltip: cov ? `${PF[p]} : ${cov} sur ${o} ; les perdus des jours non mesurés sont comptés en moment inconnu` : undefined, link: { period: 'week', week: isoWeek(w.from) }, cells: [...b1Cells(x, weekFacts(pw, p), mode, p, undefined, null, cols), out] }
+            return { key: w.from, label: `Semaine ${weekNo(w.from)}`, strong: true, sub: cov ? `${range} · ${NB(`${Math.min(dd.calls, dd.loss)} j sur ${o}`)}` : range, ltip: cov ? `${PF[p]} : ${cov} sur ${o} ; les perdus des jours non mesurés sont comptés en moment inconnu` : undefined, link: { period: 'week', week: isoWeek(w.from) }, cells: [...(srvNone(p, w.to) ? srvDash(b1) : b1), out] }
         })
     }
     return {
@@ -691,11 +712,11 @@ const gridCols = computed(() => {
     const v = V.value
     if (!v || v.kind === 'day') return []
     if (v.kind === 'week') {
-        // Semaine en cours : une colonne par jour ouvré de la semaine, les jours à venir à « — » (décision 5)
+        // Une colonne par jour ouvert commencé : ni les jours à venir, ni aujourd'hui avant sa première demi-heure (relecture nuit 2)
         const mon = v.cur.from
         return Array.from({ length: 7 }, (_, i) => addDays(mon, i)).filter((date) => {
             const d = v.cur.days.find((x) => x.date === date)
-            return d ? !d.closed : parse(date).getDay() !== 0
+            return d && !d.closed && !!v.cur.rows.find((r) => r.key === date)?.cells.some((c) => c.state === 'open')
         }).map((date) => {
             const dt = parse(date)
             return { key: date, head: `${WD[dt.getDay()]} ${dt.getDate()}`, row: v.cur.rows.find((r) => r.key === date), title: longDate(date), days: 1, future: !v.cur.days.some((x) => x.date === date) }
@@ -719,6 +740,7 @@ const block3grid = computed(() => {
             const c = col.row?.cells.find((x) => x.slot === s)
             if (col.future || (c && c.state !== 'open' && c.state !== 'closed') || (c && v.until && col.key === v.cur.to && s >= v.until)) return { v: '—', c: '', cls: 'c out', tip: 'Pas encore' }
             if (!c || c.state === 'closed') return { v: '—', c: '', cls: 'c out', tip: "Hors heures d'ouverture" }
+            if (v.kind === 'week' && m.scope !== 'team' && srvNone(sel, col.key)) return { v: '—', c: '', cls: 'c out', tip: SRV_NONE }
             if (noData(c)) return { v: '—', c: '', cls: 'c out', tip: 'Aucun appel ni relevé des téléphones sur cette demi-heure' }
             const x = m.get(c, sel)
             if (x == null) return { v: '—', c: '', cls: 'c', key: `${col.key}|${s}`, tip: m.none?.(c, sel) || undefined }
@@ -744,7 +766,8 @@ const block3grid = computed(() => {
     return {
         title: v.kind === 'week' ? 'Demi-heure par demi-heure' : 'Semaine type', sub, subTip,
         // Colonnes de jour à largeur fixe, la carte suit son contenu (D3, finition 2 ; comme Le service en Semaine et 4 semaines)
-        t: any ? { cls: 'ui-heat dense pin', first: 'Heure', w2: true, widths: ['92px', ...cols.map(() => '96px')], cols: headCols, groups: null, rows } : null,
+        // Semaine commencée (moins de six jours) : la carte garde la largeur d'une semaine pleine, ses colonnes s'élargissent
+        t: any ? { cls: 'ui-heat dense pin', first: 'Heure', w2: true, widths: ['92px', ...cols.map(() => `${v.kind === 'week' ? Math.max(96, Math.floor(576 / cols.length)) : 96}px`)], cols: headCols, groups: null, rows } : null,
         none: `${m.full} : non mesuré sur cette période.`,
         legend: inked ? binLabels(m.bins, m.f, m.int) : null,
     }
@@ -1083,8 +1106,8 @@ const RV = computed(() => {
 // Filtres Source, Company, Provider du bloc (ids séparés par des virgules ; le numéro les porte, RejectedCallAnalyzer)
 const RJ_FIELDS = [
     { k: 'source_id', label: 'Source', opt: 'sources', groups: true },
-    { k: 'company_id', label: 'Company', opt: 'companies' },
     { k: 'provider_id', label: 'Provider', opt: 'providers' },
+    { k: 'company_id', label: 'Company', opt: 'companies' },
 ]
 const rjOptions = reactive({ sources: [], companies: [], providers: [] })
 onMounted(async () => {
@@ -1201,7 +1224,7 @@ function rjModel(list, inDlg) {
         const oth = n.other_ends?.length ? ` · autre${n.other_ends.length > 1 ? 's' : ''} fin${n.other_ends.length > 1 ? 's' : ''} qui date${n.other_ends.length > 1 ? 'nt' : ''} des rejets de ce numéro : ${n.other_ends.map(endLong).join(', ')}` : ''
         const who = [n.company, n.source].filter(Boolean).join(' · ')
         rows.push({
-            key: n.key, label: phone(n.phonenumber ?? n.to), sub: who || '—', strong: true, link: `rj:${n.key}`,
+            key: n.key, label: phone(n.phonenumber ?? n.to), sub: who ? [['company', n.company], ['source', n.source]].filter(([, x]) => x) : '—', strong: true, link: `rj:${n.key}`,
             ltip: n.id ? `${phone(n.phonenumber)}${who ? ` · ${who}` : ''}` : `${phone(n.to)} · numéro inconnu de 118dash`,
             cells: [
                 withCls(tot, 'strong'),
@@ -1220,8 +1243,10 @@ const blockRj = computed(() => {
     const v = RV.value
     const d = RJ.data
     // Jour fermé ou pas encore ouvert : le bloc seulement si la base a des rejets, ou s'il montre les mois ou des filtres
-    if ((v.closed || v.notYet) && !d?.cur.total.total && rjView.value !== 'mois' && !rjFiltered.value) return null
+    // Avant l'ouverture (aujourd'hui) : le bloc reste, avec le dernier rejet enregistré en base (relecture nuit 2)
+    if (v.closed && !d?.cur.total.total && rjView.value !== 'mois' && !rjFiltered.value) return null
     if (RJ.error || !d) return { sub: rjSub(v, false), t: null }
+    if (!d.cur.total.total && v.notYet && v.kind === 'day') return { sub: 'sur un numéro inactif, de 08:00 à 20:00', t: null, none: `Rejets comptés de 08:00 à 20:00 : aucun avant l'ouverture.${d.last_at ? ` Dernier rejet enregistré : ${endLong(d.last_at)}.` : ''}` }
     if (!d.cur.total.total) {
         // N9 : aucun rejet enregistré depuis avant la période → le relevé est arrêté, ce n'est pas « aucun rejet »
         const none = d.last_at && d.last_at.slice(0, 10) < v.cur.from ? `Aucun rejet enregistré depuis le ${endLong(d.last_at)}.` // date en toutes lettres dans une phrase (D5, finition 2)
@@ -1460,7 +1485,7 @@ const rjList = computed(() => {
                 : x.delay_minutes == null ? { ...plain('—'), tip: "Sans assignation : aucune assignation du numéro terminée avant l'appel" }
                 : { v: delayTxt(x.delay_minutes), c: '', cls: '', tip: [x.delay_minutes >= 1440 ? `Délai exact : ${delayExact(x.delay_minutes)}` : '', x.ended_at ? `Fin de l'assignation : ${endLong(x.ended_at)}` : ''].filter(Boolean).join(' · ') || undefined },
             plain(x.existing_caller ? dayYr(x.first_call_at) : 'Nouveau', 'txt'),
-            ...(all ? [plain(phone(x.phonenumber || x.to), 'txt'), plain([x.company, x.source].filter(Boolean).join(' · ') || '—', 'txt')] : []),
+            ...(all ? [plain(phone(x.phonenumber || x.to), 'txt'), plain(x.company || x.source ? [['company', x.company], ['source', x.source]].filter(([, y]) => y) : '—', 'txt')] : []),
             plain(nf(x.retries)),
         ],
     }))
@@ -1879,7 +1904,7 @@ if (import.meta.env.DEV) {
                     </div>
                     <p v-if="V.closed" class="ui-note">Service fermé ce jour-là : {{ nf(V.cur.days[0]?.outsideHours ?? V.cur.fate.outsideHours.calls) }} appels hors heures d'ouverture.</p>
                     <!-- N7, finition 1 : le bilan de la veille à un clic (même effet que la flèche ‹) -->
-                    <p v-else-if="V.notYet" class="ui-note">{{ V.kind === 'day' ? `Service pas encore ouvert${V.opens ? ` : ouverture à ${V.opens}` : ''}.` : 'Aucune demi-heure commencée sur cette période.' }}<button v-if="V.kind === 'day'" type="button" class="ui-more prev-day" @click="f.date = addDays(V.date, -1)">Jour précédent</button></p>
+                    <p v-else-if="V.notYet" class="ui-note">{{ V.kind === 'day' ? `Service pas encore ouvert${V.opens ? ` : ouverture à ${V.opens}` : ''}.` : 'Aucune demi-heure commencée sur cette période.' }}<button v-if="V.kind === 'day'" type="button" class="ui-more prev-day" @click="f.date = addDays(V.date, -1)">{{ V.today ? cap(NB(longDate(addDays(V.date, -1)))) : 'Jour précédent' }}<ChevronRight :size="14" :stroke-width="2" /></button></p>
                     <p v-else-if="block1.none" class="ui-note">{{ block1.none }}</p>
                     <div v-else class="ui-card"><ModelTable :t="block1.t" /></div>
                 </section>

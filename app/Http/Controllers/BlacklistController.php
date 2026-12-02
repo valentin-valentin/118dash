@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Blacklist;
 use App\Models\Call;
+use App\Support\Agents;
 use App\Services\RejectedCallAnalyzer;
 use App\Support\PhoneNumber;
 use Carbon\Carbon;
@@ -41,6 +42,9 @@ class BlacklistController extends Controller
     {
         return Inertia::render('Blacklist', [
             'today' => now('Europe/Paris')->toDateString(),
+            // Fiche d'un appel (CallSheet) : centres et prénoms des agents, comme la page Appels
+            'centers' => collect(config('callcenters'))->map(fn ($c, $key) => ['key' => $key, 'label' => $c['label'], 'agents' => $c['agents'] ?? [], 'prefixes' => $c['prefixes'] ?? [], 'optional' => (bool) ($c['optional'] ?? false)])->values()->all(),
+            'agentNames' => Agents::names(),
         ]);
     }
 
@@ -191,7 +195,7 @@ class BlacklistController extends Controller
             ->selectRaw('COUNT(*) n, SUM(called_at >= ?) since, MIN(called_at) first', [$since])
             ->first();
         $calls = Call::where('caller', $number)->orderByDesc('called_at')->limit(10)
-            ->get(['id', 'called_at', 'called', 'agent_name', 'brand_name', 'brand_phonenumber', 'duration_agent', 'duration_transfer', 'total_duration', 'record_agent', 'record_transfer'])
+            ->get(['id', 'called_at', 'called', 'agent_name', 'brand_name', 'brand_phonenumber', 'duration_agent', 'duration_transfer', 'total_duration', 'phone_answered_at', 'record_agent', 'record_transfer'])
             ->map(fn ($c) => [
                 'id' => $c->id,
                 'called_at' => Carbon::parse($c->called_at)->toIso8601String(),
@@ -204,6 +208,9 @@ class BlacklistController extends Controller
                 'transfer_to' => $c->duration_transfer > 0 && $c->brand_phonenumber
                     ? (str_ends_with($c->brand_phonenumber, self::BACKUP_NUMBER) ? 'backup' : 'brand')
                     : null,
+                // Résultat de l'appel, la règle de la page Appels (CallController::outcome, mêmes mots dans la page)
+                'outcome' => CallController::outcome($c),
+                'no_total' => CallController::noTotal($c),
                 'duration_agent' => $c->duration_agent,
                 'duration_transfer' => $c->duration_transfer,
                 'total_duration' => $c->total_duration,

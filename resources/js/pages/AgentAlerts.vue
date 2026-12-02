@@ -13,6 +13,7 @@ import ScrollBox from '@/components/kit/ScrollBox.vue'
 import { isNil } from '@/components/kit/table'
 import WeekStepper from '@/components/kit/WeekStepper.vue'
 import { useFilters } from '@/composables/useFilters'
+import { firstName } from '@/lib/calls'
 
 /**
  * Alertes agents : qui pose problème et de quelle façon (Par agent), est-ce plus ou moins qu'avant (Par type d'alerte),
@@ -103,7 +104,7 @@ const KINDS = {
         { k: 'closed', label: 'Page fermée ou deuxième page', short: 'Page\nfermée', tip: "Onglet fermé en travail ou sur l'écran PIN, déconnexion sur l'écran PIN, ou deuxième page ouverte" },
         { k: 'phone', label: 'Téléphone laissé éteint', short: 'Téléphone\néteint', tip: "Page ouverte et téléphone éteint 2 min ou plus aux heures d'ouverture, hors pause" },
         { k: 'pin', label: 'PIN pas retapé', short: 'PIN pas\nretapé', tip: "Resté 2 min ou plus sur l'écran PIN aux heures d'ouverture, sans recevoir d'appel" },
-        { k: 'hangup', label: "Raccroché par l'agent", short: 'Raccrochés', tip: "L'agent a raccroché lui-même, avec la raison qu'il a donnée" },
+        { k: 'hangup', label: "Raccroché par l'agent", short: 'Raccrochés', tip: "L'agent a raccroché lui-même, avec la raison qu'il a donnée ; les raccrochés de chaque appel sont dans À vérifier" },
         { k: 'transfer', label: 'Transfert dans les 10 s', short: 'Transferts\n< 10 s', tip: 'Appel transféré moins de 10 s après le décroché' },
         { k: 'hold', label: 'Attente de 20 min', short: 'Attentes\n20 min', tip: 'Client laissé 20 min en attente, raccroché par la page' },
         { k: 'other', label: 'Autre', short: 'Autre', tip: "Autre fait de comportement ; nom de l'événement dans le détail" },
@@ -192,9 +193,13 @@ const props = defineProps({
 const thisWeek = isoWeek(props.today)
 const lastDoneWeek = isoWeek(addDays(props.today, -((parse(props.today).getDay() + 6) % 7) - 1))
 const { filters: f } = useFilters({ period: 'day', date: props.today, week: thisWeek, end: lastDoneWeek, family: 'behaviour', centers: [], agents: [], kinds: [], agent: '', page: 1, per_page: 50 }, () => load())
+// Un agent partout de la même façon : identifiant et prénom, « dedi031 Léontine » (table agents ; comme Appels et À vérifier)
+const full = (agent, name) => { const n = firstName(agent, name); return n ? `${agent} ${n}` : agent }
+const nameById = computed(() => Object.fromEntries(props.agents.map((a) => [a.value, a.name])))
+const agentOpts = computed(() => props.agents.map((a) => ({ value: a.value, label: full(a.value, a.name) })))
 const FIELDS = computed(() => [
     { k: 'centers', label: 'Centre', fixed: props.centers },
-    { k: 'agents', label: 'Agent', fixed: props.agents, search: true },
+    { k: 'agents', label: 'Agent', fixed: agentOpts.value, search: true },
     { k: 'kinds', label: 'Alerte', fixed: KINDS[f.family].map((x) => ({ value: x.k, label: x.label })) },
 ])
 // Changer de famille vide le filtre Alerte ; changer un filtre ramène la liste à sa première page
@@ -422,14 +427,16 @@ const centerRows = computed(() => {
 // 0 contre 0 : rien dessous (règle A14 de Service : pas de comparaison entre deux zéros)
 const centerSub = (c) => (!MV.value?.comparable || c.cmp == null ? '—' : !c.total && !c.cmp ? '' : nf(c.cmp))
 const centerTip = (col, c) => (col.cmp && MV.value?.comparable && c.cmp != null ? `Total ${cmpWord.value} du centre : ${nf(c.cmp)}${variation(c.total, c.cmp) ? ` (${variation(c.total, c.cmp)})` : ''}` : undefined)
-const totalTip = (c) => (c.cmp ? `Somme des agents du tableau ; toutes les alertes ${famWord.value} de la page et leur comparaison : Par type d'alerte` : undefined)
+const totalTip = (c) => (!c.cmp ? undefined : f.kinds.length ? `Somme des agents du tableau ; toutes les alertes ${famWord.value} de la page et leur comparaison : Par type d'alerte` : `Toutes les alertes ${famWord.value} de la page ; dessous : ${M.value?.comparable ? cmpText.value : 'pas de comparaison possible'}${M.value?.comparable && R.d && variation(R.d.families[fam.value].n, R.d.families[fam.value].cmp) ? ` (${variation(R.d.families[fam.value].n, R.d.families[fam.value].cmp)})` : ''}`)
 const cellTip = (c, r) => {
     if (c.cmp && M.value?.comparable) return r.cmp != null ? `Total ${cmpWord.value} : ${nf(r.cmp)}${variation(r[fam.value], r.cmp) ? ` (${variation(r[fam.value], r.cmp)})` : ''}` : `Pas de valeur ${cmpWord.value} : il n'a pas travaillé sur la période comparée`
     return c.val(r) == null ? NM.value : undefined
 }
 // Sous le Total d'un agent : sa valeur de la période comparée (forme « Valeur comparée » du Dashboard), brute ;
 // « — » s'il n'a pas travaillé sur la période comparée (un 0 y laisserait croire qu'il a fait mieux ; revue A6)
-const subOf = (c, r) => (!c.cmp || !r ? '' : !M.value?.comparable || r.cmp == null ? '—' : nf(r.cmp))
+// Ligne Total (sans r) : la valeur comparée de toute la page, celle de Par type d'alerte (la ligne Total est alors la somme de
+// toutes les alertes de la famille) ; avec le filtre Alerte, la ligne ne compte que les agents de ces types : rien dessous
+const subOf = (c, r) => (!c.cmp ? '' : !r ? (f.kinds.length || !R.d ? '' : !M.value?.comparable ? '—' : nf(R.d.families[fam.value].cmp)) : !M.value?.comparable || r.cmp == null ? '—' : nf(r.cmp))
 // Ligne Total : « N sur M avec alerte » ; avec le filtre Alerte, les agents qui ont ce type (revue A5)
 const rankWho = computed(() => (f.kinds.length === 1 ? 'avec ce type' : f.kinds.length ? 'avec ces types' : 'avec alerte'))
 const rankWhoTip = computed(() => {
@@ -437,10 +444,7 @@ const rankWhoTip = computed(() => {
     const what = f.kinds.length ? `au moins une alerte ${f.kinds.map((k) => `« ${KIND[k]?.label} »`).join(' ou ')}` : `au moins une alerte ${famWord.value}`
     return `${n} agents avec ${what}, sur ${w} ayant travaillé sur la période (ou eu une alerte)`
 })
-const agentSub = (r) => [r.name, centerLabel(r.center)].filter(Boolean).join(' · ')
-// Nom affiché sous l'identifiant : pas quand agents.name répète l'identifiant (prepose966) ou est un code de poste
-// (« CC5-3 », « CC6-12 » : poste n du centre, pas un prénom) ; le nom reste dans l'infobulle
-const nameOf = (agent, name) => (!name || name.trim().toLowerCase() === String(agent).toLowerCase() || /^CC\d+-\d+$/i.test(name.trim()) ? '' : name)
+const agentSub = (r) => [full(r.agent, r.name), centerLabel(r.center)].filter(Boolean).join(' · ')
 const sepCls = (cols, i) => [(i === 0 || cols[i].gs) && 'gs', cols[i + 1]?.gs && 'ge']
 
 // ─── Par type d'alerte ────────────────────────────────────────────────────────
@@ -512,8 +516,8 @@ const listCols = computed(() => [
     ...(hasDet.value ? [{ k: 'det', label: 'Détail', l: true, cls: 'det', cellCls: (a) => !detailOf(a) && 'zero' }] : []),
     ...(hasCall.value ? [{ k: 'call', label: 'Appel' }] : []),
 ])
-// Agent dans la liste : identifiant, puis prénom et centre en gris (« dedi038 Tahiana · Madagascar » ; revue O2)
-const agentLine = (a) => [nameOf(a.agent, a.name), centerLabel(a.center)].filter(Boolean).join(' · ')
+// Agent dans la liste : identifiant et prénom, puis le centre en gris (« dedi038 Tahiana · Madagascar » ; revue O2)
+const agentLine = (a) => centerLabel(a.center)
 
 // ─── Fenêtre d'un agent ──────────────────────────────────────────────────────
 const A = reactive({ d: null, error: false, loading: false, day: '', feed: 'all', key: '', focus: '', flash: '' })
@@ -563,7 +567,7 @@ watch(() => [f.period, f.date, f.week, f.end], () => { A.day = ''; loadAgent() }
 watch(() => A.day, () => loadAgent())
 
 const AD = computed(() => A.d)
-const agentTitle = computed(() => (f.agent ? [f.agent, nameOf(f.agent, AD.value?.name ?? props.agents.find((a) => a.value === f.agent)?.label.split(' · ')[1])].filter(Boolean).join(' · ') : ''))
+const agentTitle = computed(() => (f.agent ? full(f.agent, AD.value?.name ?? nameById.value[f.agent]) : ''))
 // Centre : celui de la fenêtre chargée, sinon celui de la ligne cliquée (même sous-titre en chargement et en erreur ; revue O6)
 const agentCenter = computed(() => AD.value?.center ?? (R.d?.ranking ?? []).concat(R.d?.items ?? []).find((r) => r.agent === f.agent)?.center)
 const agentSubT = computed(() => [centerLabel(agentCenter.value), periodText.value].filter(Boolean).join(' · '))
@@ -620,6 +624,8 @@ const daysSk = computed(() => {
     const n = (f.period === 'weeks' ? 28 : 7) + 1
     return { cls: 'dense pin', first: 'Jour', cols: daysCols(ks), groups: daysGroups(ks), rows: Array.from({ length: n }, (_, i) => ({ key: `sk${i}`, label: '', cells: daysCols(ks).map(() => ({ v: '' })) })) }
 })
+// Jour sans travail (aucune période de travail ni appel décroché), samedi et dimanche compris : grisé (.sun du thème)
+const noWorkDay = (y) => !(Number(y.workSec) > 0) && !(Number(y.answered) > 0)
 const daysTable = computed(() => {
     const d = AD.value
     if (!d?.days?.length) return null
@@ -638,7 +644,7 @@ const daysTable = computed(() => {
     const sum = (k) => d.days.reduce((a, y) => a + (y[k] ?? 0), 0)
     const rows = [
         { key: 'total', label: 'Total', strong: true, cls: 'r-total', cells: cellsOf(tot, sum('answered'), sum('workSec'), sum('breakSec'), true) },
-        ...d.days.map((y) => ({ key: y.date, label: dayCell(y.date), ltip: cap(longDate(y.date)), cls: parse(y.date).getDay() === 0 ? 'sun' : '', link: y.date, cells: cellsOf(y.counts, y.answered, y.workSec, y.breakSec) })),
+        ...d.days.map((y) => ({ key: y.date, label: dayCell(y.date), ltip: cap(longDate(y.date)), cls: noWorkDay(y) ? 'sun' : '', link: y.date, cells: cellsOf(y.counts, y.answered, y.workSec, y.breakSec) })),
     ]
     return { cls: 'dense pin', first: 'Jour', cols, groups: daysGroups(ks), rows }
 })
@@ -836,7 +842,7 @@ if (import.meta.env.DEV) {
                                             <td v-for="(col, i) in rankCols" :key="col.k" :class="[...sepCls(rankCols, i), col.strong && 'strong', isNil(c.cells[i]) && 'zero']" :title="centerTip(col, c)"><div class="v">{{ c.cells[i] }}</div><div class="d" :class="col.cmp && isNil(centerSub(c)) && 'nil'">{{ col.cmp ? centerSub(c) : '' }}</div></td>
                                         </tr>
                                         <tr v-for="r in rankRows" :key="r.agent" class="r-link r-ag" @click="openAgent(r.agent)">
-                                            <td class="l ge" :title="agentSub(r)"><div class="lbl">{{ r.agent }}</div><div class="sub">{{ nameOf(r.agent, r.name) || '\u00a0' }}</div></td>
+                                            <td class="l ge" :title="agentSub(r)"><div class="lbl">{{ full(r.agent, r.name) }}</div><div class="sub">{{ f.centers.length === 1 ? '\u00a0' : centerLabel(r.center) || '\u00a0' }}</div></td>
                                             <td v-for="(c, i) in rankCols" :key="c.k" :class="[...sepCls(rankCols, i), c.strong && 'strong', isNil(c.f(c.val(r))) && 'zero']" :title="cellTip(c, r)"><div class="v">{{ c.f(c.val(r)) }}</div><div class="d" :class="subOf(c, r) && isNil(subOf(c, r)) && 'nil'">{{ subOf(c, r) }}</div></td>
                                         </tr>
                                     </template>
@@ -866,7 +872,7 @@ if (import.meta.env.DEV) {
                     <div class="ui-card alist" :class="[!hasDet && !hasCall && 'bounded', multiDay && 'multi']" data-shot="alerte" data-shot-click="tbody tr.r-link >> nth=0">
                         <ListTable :cols="listCols" :rows="R.d?.items ?? null" :skeleton="6" :pager="listPager" :busy="R.loading && !!R.d" :empty="emptyText" link @row="openAlert" @page="goPage" @per-page="(n) => (f.per_page = n)">
                             <template #c-at="{ r: a }"><div class="v" :title="narrow && !multiDay ? hms(a.at) : undefined">{{ narrow && !multiDay ? hmn(a.at) : when(a.at) }}</div></template>
-                            <template #c-agent="{ r: a }"><div class="v" :title="agentLine(a) || undefined"><span class="lbl">{{ a.agent }}</span><span v-if="agentLine(a)" class="ag-n">{{ agentLine(a) }}</span></div></template>
+                            <template #c-agent="{ r: a }"><div class="v" :title="agentSub(a)"><span class="lbl">{{ full(a.agent, a.name) }}</span><span v-if="agentLine(a)" class="ag-n">{{ agentLine(a) }}</span></div></template>
                             <template #c-kind="{ r: a }"><div class="v" :title="narrow ? KIND[a.kind]?.label : undefined">{{ KIND[a.kind] ? kindName(KIND[a.kind]) : a.kind }}</div></template>
                             <template #c-det="{ r: a }"><div class="v">{{ detailOf(a) || '—' }}</div></template>
                             <template #c-call="{ r: a }"><div class="v"><a v-if="a.callId" class="ui-more" :href="`/calls?appel=${a.callId}`" target="_blank" rel="noopener" @click.stop>Voir l'appel<ChevronRight :size="14" :stroke-width="2" /></a><template v-else>—</template></div></template>
@@ -890,7 +896,7 @@ if (import.meta.env.DEV) {
                     <div class="links"><div class="ui-sk l" /><div class="ui-sk l" /></div>
                 </div>
                 <div v-if="multiDay" class="full">
-                    <h4 class="ui-dlg-h4">Jour par jour<span class="ui-dlg-sub">clic sur un jour : son déroulé</span></h4>
+                    <h4 class="ui-dlg-h4">Jour par jour</h4>
                     <div class="ui-tbox sk-t" data-ui-ok><ModelTable :t="daysSk" /></div>
                 </div>
                 <div v-else class="full">
@@ -920,7 +926,7 @@ if (import.meta.env.DEV) {
                     </div>
                 </div>
                 <div v-if="daysTable" class="full">
-                    <h4 class="ui-dlg-h4">Jour par jour<span class="ui-dlg-sub">clic sur un jour : son déroulé</span></h4>
+                    <h4 class="ui-dlg-h4">Jour par jour</h4>
                     <!-- data-ui-ok : jusqu'à 14 colonnes, mêmes colonnes que le classement (revue D9) ; le tableau défile, colonne Jour figée -->
                     <div class="ui-tbox" data-ui-ok><ModelTable :t="daysTable" @row="(d) => (A.day = d)" /></div>
                 </div>

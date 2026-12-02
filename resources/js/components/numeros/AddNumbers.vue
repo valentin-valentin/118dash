@@ -92,7 +92,7 @@ async function submit() {
                             <li v-for="(l, i) in check.unreadable.slice(0, 50)" :key="`u${i}`"><span class="k ui-neg">illisible</span><span class="t">{{ l }}</span></li>
                             <li v-for="(n, i) in (check.duplicates ?? []).slice(0, 50)" :key="`d${i}`"><span class="k ui-muted">en double</span><span class="t">{{ fmtNum(n) }}</span></li>
                             <!-- Déjà présent : sa company et son provider (une erreur d'import se voit), le numéro ouvre sa fiche -->
-                            <li v-for="e in check.existing.slice(0, 50)" :key="e.number"><span class="k ui-muted">{{ e.deleted ? 'supprimé du parc' : 'déjà dans le parc' }}</span><span class="t"><button v-if="e.id" type="button" class="ui-lnk" :title="`Fiche de ${fmtNum(e.number)}`" @click="act.openSheet(e.id)">{{ fmtNum(e.number) }}</button><template v-else>{{ fmtNum(e.number) }}</template><span v-if="e.company || e.provider" class="ui-muted"> · {{ e.company ?? '—' }} · {{ e.provider ?? '—' }}</span></span></li>
+                            <li v-for="e in check.existing.slice(0, 50)" :key="e.number"><span class="k ui-muted">{{ e.deleted ? 'supprimé du parc' : 'déjà dans le parc' }}</span><span class="t"><button v-if="e.id" type="button" class="ui-lnk" :title="`Fiche de ${fmtNum(e.number)}`" @click="act.openSheet(e.id)">{{ fmtNum(e.number) }}</button><template v-else>{{ fmtNum(e.number) }}</template><span v-if="e.company || e.provider" class="ui-muted"> · {{ e.provider ?? '—' }} · {{ e.company ?? '—' }}</span></span></li>
                         </ul>
                     </template>
                     <p v-else class="ui-muted">Lecture de la liste…</p>

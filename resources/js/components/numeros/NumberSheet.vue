@@ -4,7 +4,7 @@
  * Actions toujours dans le même ordre (Appeler, Router, Modifier, Vérifier au RSVA, Supprimer) : on clique à l'endroit habituel.
  * Router passe en principal s'il est à corriger, sans changer de place ; sinon aucune action principale (un numéro correct n'a
  * pas de décision en attente). « … » seulement quand il y a deux suppressions possibles (annuler, maintenant).
- * Sous-titre : company · provider ; l'affichage et la suppression sont dans les faits (rien n'est dit deux fois).
+ * Sous-titre : les pastilles Provider · Company (PcTags, comme partout) ; l'affichage et la suppression sont dans les faits (rien n'est dit deux fois).
  * Gabarit des fenêtres du kit (revues D3, N1, finition 3) : la fiche porte sa DetailDialog ; les actions sont dans #actions (à droite
  * du titre, sous le titre au téléphone), elles restent en vue quand les tableaux défilent, comme Fournisseurs et Liste noire.
  * Largeur ajustée (fit, 820 px) : les deux tableaux tiennent sans trou au milieu des rangées (revue D1, finition 3).
@@ -18,6 +18,9 @@ import ScrollBox from '@/components/kit/ScrollBox.vue'
 import { isNil } from '@/components/kit/table'
 import { hm as hdur, plural } from '@/lib/format'
 import { PF_CLS, PLATFORMS, REASON_TIP, dt, endAt, fmtNum, getJson, hm, issueCase, issueText, minutes, nf, reason, since, span } from '@/lib/numeros'
+import EntityName from '@/components/kit/EntityName.vue'
+import PcTags from '@/components/sources/PcTags.vue'
+import { ent } from '@/lib/entityColor'
 
 const open = defineModel('open', { type: Boolean, default: false })
 const props = defineProps({ id: { type: Number, required: true }, verify: { type: Boolean, default: false } })
@@ -34,7 +37,7 @@ async function load() {
         s.missing = false
         const d = s.data
         title.value = fmtNum(d.number)
-        sub.value = [d.company ?? '—', d.provider ?? '—'].join(' · ')
+        sub.value = [d.provider ?? '—', d.company ?? '—'].join(' · ')
         const x = relaunch[d.id]
         if (x?.state === 'wait' && d.last_log && new Date(d.last_log.at) >= new Date(x.at) - 1000) Object.assign(x, { state: d.last_log.ok ? 'ok' : 'fail', log: d.last_log })
     } catch (e) {
@@ -96,6 +99,7 @@ const msgTip = (l) => (l.ok ? null : [l.cause, l.message !== l.cause ? l.message
 
 <template>
     <DetailDialog v-model:open="open" :title="title" :sub="sub" fit link>
+        <template v-if="s.data" #sub><PcTags :p="{ provider: ent('provider', s.data.provider), company: ent('company', s.data.company) }" /></template>
         <template v-if="d && !s.error && !s.missing" #actions>
             <template v-if="!d.deleted_at">
                 <button v-if="act.softphone.value" type="button" class="ui-btn" @click="act.call(d.number)">Appeler</button>
@@ -123,7 +127,7 @@ const msgTip = (l) => (l.ok ? null : [l.cause, l.message !== l.cause ? l.message
                     <div v-if="rl"><dt>Relance du routage</dt><dd><span :class="rl.state === 'fail' && 'ui-neg'">{{ rl.state === 'wait' ? `relancé à ${hm(rl.at)}, en attente du résultat…` : rl.state === 'ok' ? `réussie à ${hm(rl.log?.at ?? rl.at)}` : `échec : ${rl.log?.cause ?? rl.log?.message ?? ''}` }}</span></dd></div>
                     <div><dt>Plateforme</dt><dd><i v-if="PF_CLS[d.platform.current]" class="ui-pf" :class="PF_CLS[d.platform.current]" />{{ PLATFORMS[d.platform.current] }}<span class="ui-muted"> · {{ d.endpoint ?? 'aucune adresse' }}</span><template v-if="d.platform.switching_to"> · bascule vers {{ PLATFORMS[d.platform.switching_to] }}</template></dd></div>
                     <div><dt>Routage</dt><dd :class="!d.issue && d.deleted_at && 'nil'" :title="issueCase(d.issue, d.provider)?.tip"><span :class="d.issue && 'ui-neg'">{{ d.issue ? `À corriger depuis ${since(d.issue.since, now)} : ${issueText(d.issue, d.provider)}` : d.deleted_at ? '—' : 'Correct' }}</span><span v-if="d.issue?.unknown" class="ui-muted"> · à voir avec le provider, ou supprimer le numéro</span></dd></div>
-                    <div><dt>Affiché à</dt><dd :class="!d.source && 'nil'"><template v-if="d.source">{{ d.source }} depuis {{ hm(d.assigned_at) }}, jusqu'à {{ hm(d.display_end) }} · appels jusqu'à {{ hm(d.real_end) }}</template><template v-else>—</template></dd></div>
+                    <div><dt>Affiché à</dt><dd :class="!d.source && 'nil'"><template v-if="d.source"><EntityName kind="source" :name="d.source" /> depuis {{ hm(d.assigned_at) }}, jusqu'à {{ hm(d.display_end) }} · appels jusqu'à {{ hm(d.real_end) }}</template><template v-else>—</template></dd></div>
                     <div><dt>Source dédiée</dt><dd :class="!d.dedicated && 'nil'">{{ d.dedicated ?? '—' }}</dd></div>
                     <div><dt>Assignations</dt><dd>{{ nf(d.assign_30) }} ces 30 derniers jours · {{ nf(d.total_assignments) }} depuis la création</dd></div>
                     <div><dt>Appels</dt><dd title="Appels reçus par le numéro et leur durée totale (compteurs du numéro)">{{ plural(d.total_calls ?? 0, 'appel') }} · {{ hdur(d.total_duration) }} · <a class="ui-lnk" :href="`/calls?called=${encodeURIComponent(d.number)}`">voir ses appels</a></dd></div>
@@ -147,7 +151,7 @@ const msgTip = (l) => (l.ok ? null : [l.cause, l.message !== l.cause ? l.message
                                         <td class="l"><div class="v">{{ dt(a.start) }}</div></td>
                                         <td class="l"><div class="v"><span v-if="a.ongoing" class="ui-now">en cours</span><span v-else-if="!a.end" class="ui-muted" title="Aucune fin enregistrée, et le numéro n'est plus affiché à cette source">fin inconnue</span><template v-else>{{ endAt(a.start, a.end) }}</template></div></td>
                                         <td :class="nil(a.end && !a.ongoing ? span(minutes(a.start, a.end) * 60) : '—') && 'zero'"><div class="v">{{ a.end && !a.ongoing ? span(minutes(a.start, a.end) * 60) : '—' }}</div></td>
-                                        <td class="l" :class="!a.source && 'zero'"><div class="v">{{ a.source ?? '—' }}</div></td>
+                                        <td class="l" :class="!a.source && 'zero'"><div class="v"><EntityName kind="source" :name="a.source" /></div></td>
                                     </tr>
                                 </tbody>
                             </table>

@@ -97,6 +97,14 @@ function numberOf(c) {
     return { text: phone(s) }
 }
 
+// Numéro composé (appel du testeur : le numéro appelé), pour le lien « Appels vers ce numéro » de la fenêtre, comme la recherche
+function dialed(c) {
+    const s = String(c.number ?? '').trim()
+    const m = s.match(/^\+33\d{9}(\+?\d+)$/)
+    return m ? m[1] : s
+}
+const callsTo = (c) => `/calls?q=${encodeURIComponent(dialed(c))}&period=all`
+
 // Résultat (dial_status du serveur SIP) ; rouge = l'appel n'a pas pu aboutir
 const RESULT = {
     ANSWER: { label: 'Répondu' },
@@ -355,6 +363,7 @@ if (import.meta.env.DEV) {
                 <div>
                     <h4 class="ui-dlg-h4">Déroulé</h4>
                     <dl class="ui-facts stack" style="--facts-lw: 170px">
+                        <div><dt>Numéro composé</dt><dd v-if="dialed(cur)"><a v-if="dialed(cur).replace(/\D/g, '').length >= 9" :href="callsTo(cur)" class="ui-lnk" title="Appels vers ce numéro, toutes dates">{{ phone(dialed(cur)) }}</a><template v-else>{{ phone(dialed(cur)) }}</template><template v-if="cur.brand"> · <a :href="`/brands/${cur.brand.id}/edit`" class="ui-lnk" title="Fiche de la marque">{{ cur.brand.name }}</a></template></dd><dd v-else class="nil">—</dd></div>
                         <div><dt>Fin</dt><dd :class="!cur.ended_at && 'nil'">{{ when(cur.ended_at) }}</dd></div>
                         <div><dt>Résultat</dt><dd :class="result(cur).bad && 'ui-neg'">{{ result(cur).label }}<span v-if="result(cur).tip" class="ui-muted"> · {{ result(cur).tip.toLowerCase() }}</span></dd></div>
                         <div><dt>Réponse de l'opérateur</dt><dd :class="!cur.operator_cause && 'nil'">{{ cur.operator_cause || '—' }}</dd></div>

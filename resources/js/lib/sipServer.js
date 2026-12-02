@@ -58,6 +58,8 @@ export function ago(v, now = Date.now()) {
     const ms = toMs(v)
     if (ms == null) return '—'
     const s = Math.max(0, Math.round((now - ms) / 1000))
+    // 0 s : « à l'instant », pas « il y a 0 s » (relecture du 2/12)
+    if (s < 1) return 'à l\'instant'
     if (s < 60) return `il y a ${s} s`
     if (s < 3600) return `il y a ${Math.floor(s / 60)} min`
     return `il y a ${span(s)}`

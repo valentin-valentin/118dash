@@ -1,11 +1,13 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { ChevronRight, Download, Pause, Play } from 'lucide-vue-next'
+import BlacklistEnroll from '@/components/calls/BlacklistEnroll.vue'
 import CopyButton from '@/components/kit/CopyButton.vue'
+import EntityName from '@/components/kit/EntityName.vue'
 import Notice from '@/components/kit/Notice.vue'
 import { isNil } from '@/components/kit/table'
 import { isOn, play } from '@/composables/useAudioPlayer'
-import { OUTCOMES, agentLabel, carrierName, centerOf, formatDuration, formatPhone, isMasked, longDateTime, parisDay, platformLabel, shortDateTime } from '@/lib/calls'
+import { OUTCOMES, agentFull, carrierName, centerOf, formatDuration, formatPhone, isMasked, longDateTime, parisDay, platformLabel, shortDateTime } from '@/lib/calls'
 
 /**
  * Fiche d'un appel (fenêtre de la page Appels, ouverte par ?appel= ; /calls/{id} y redirige) : déroulé et écoute, l'appel (appelant, numéro appelé,
@@ -16,11 +18,15 @@ const props = defineProps({
     id: { type: Number, required: true },
     centers: { type: Array, default: () => [] },
     today: { type: String, required: true },
+    // Prénom de chaque agent (« dedi031 Léontine »), comme la page Appels
+    agentNames: { type: Object, default: () => ({}) },
 })
 const emit = defineEmits(['loaded', 'open'])
 
 const D = ref(null)
 const error = ref(null)
+// Inscrire l'appelant sur place (BlacklistEnroll) : la fiche et l'écoute restent ; l'inscription est ensuite relue en base
+const enrolling = ref(false)
 const missing = ref(false)
 let seq = 0
 async function load(id) {
@@ -47,6 +53,8 @@ watch(() => props.id, (id) => id && load(id), { immediate: true })
 // États pour les captures et les contrôles (ui:shots, ui:check), hors production : la page Appels les déclare (fiche-…)
 defineExpose(import.meta.env.DEV ? {
     uiState(name) {
+        // Fenêtre d'inscription à la liste noire ouverte, rien d'envoyé
+        if (name === 'inscrire') return (enrolling.value = true)
         seq++
         D.value = null
         error.value = name === 'erreur' ? 'HTTP 500' : null
@@ -130,7 +138,7 @@ const realTransfer = computed(() => {
 })
 
 // Écoute : une seule barre de lecture pour la page
-const title = computed(() => (c.value ? `${masked.value ? 'Numéro masqué' : formatPhone(c.value.caller)} · ${agentLabel(c.value.agent_name) ?? ''}` : ''))
+const title = computed(() => (c.value ? `${masked.value ? 'Numéro masqué' : formatPhone(c.value.caller)} · ${agentFull(c.value.agent_name, props.agentNames) ?? ''}` : ''))
 function item(part) {
     const x = c.value
     // L'enregistrement de la partie agent ne contient pas la mise en attente (n° 1788317 : 2:22 avec l'agent, fichier de 1:05)
@@ -190,7 +198,6 @@ const links = computed(() => {
     const d = day.value
     return {
         blacklist: `/blacklists?q=${enc(x.caller)}`,
-        enroll: `/blacklists?inscrire=${enc(x.caller)}`,
         // La fiche du numéro s'ouvre par son identifiant ; un numéro inconnu de 118dash : cherché dans le parc
         number: x.phonenumber?.id ? `/phonenumbers?numero=${x.phonenumber.id}` : `/phonenumbers?q=${enc(x.called)}`,
         agentDay: `/calls?agent_name=${enc(x.agent_name)}&period=day&date=${d}`,
@@ -218,9 +225,24 @@ const rating = computed(() => {
     return RATING[x.ratings_note] ?? null
 })
 const isZero = (v) => v != null && Number(v) === 0
-const calledSub = computed(() => join(source.value && nb(`source ${source.value}`), c.value?.phonenumber?.company?.name && nb(`company ${c.value.phonenumber.company.name}`), c.value?.phonenumber?.provider?.name && nb(`provider ${c.value.phonenumber.provider.name}`)))
+// Source, provider et company du numéro (ordre « Provider · Company » de toute l'application) : un fait par ligne, chacun avec le carré de sa couleur (comme les autres faits)
+const NUMBER_FACTS = [['source', 'Source'], ['provider', 'Provider'], ['company', 'Company']]
+const numberFacts = computed(() => {
+    const n = { source: source.value, company: c.value?.phonenumber?.company?.name, provider: c.value?.phonenumber?.provider?.name }
+    return NUMBER_FACTS.map(([k, label]) => ({ k, label, name: n[k] ?? null }))
+})
+async function onEnrolled() {
+    const id = props.id
+    try {
+        const res = await fetch(`/data/calls/${id}/detail`, { headers: { Accept: 'application/json' } })
+        const data = res.ok ? await res.json() : null
+        if (data && D.value && props.id === id) D.value.blacklist = data.blacklist
+    } catch {
+        // la fiche garde « Inscrire » ; un rechargement montrera l'inscription
+    }
+}
 function listenOther(o) {
-    play({ key: `${o.id}-agent`, url: o.record_agent, title: `${formatPhone(c.value.caller)} · ${agentLabel(o.agent_name) ?? ''}`, sub: `${o.when} · avec l'agent`, callId: o.id })
+    play({ key: `${o.id}-agent`, url: o.record_agent, title: `${formatPhone(c.value.caller)} · ${agentFull(o.agent_name, props.agentNames) ?? ''}`, sub: `${o.when} · avec l'agent`, callId: o.id })
 }
 </script>
 
@@ -321,7 +343,7 @@ function listenOther(o) {
                             <div v-if="D.blacklist" class="sub">{{ blText }}</div>
                             <div v-if="!masked" class="lnk">
                                 <a v-if="D.blacklist" :href="links.blacklist" class="ui-more sm">Liste noire<ChevronRight :size="12" :stroke-width="2" /></a>
-                                <a v-else :href="links.enroll" class="ui-more sm">Inscrire à la liste noire<ChevronRight :size="12" :stroke-width="2" /></a>
+                                <button v-else type="button" class="ui-more sm" @click="enrolling = true">Inscrire à la liste noire<ChevronRight :size="12" :stroke-width="2" /></button>
                             </div>
                         </dd>
                     </div>
@@ -329,13 +351,17 @@ function listenOther(o) {
                         <dt>Numéro appelé</dt>
                         <dd>
                             {{ formatPhone(c.called) }}
-                            <div v-if="calledSub" class="sub">{{ calledSub }}</div>
                             <div v-if="c.called" class="lnk"><a :href="links.number" class="ui-more sm">Ce numéro<ChevronRight :size="12" :stroke-width="2" /></a></div>
                         </dd>
                     </div>
+                    <div v-for="x in numberFacts" :key="x.k">
+                        <dt>{{ x.label }}</dt>
+                        <dd v-if="x.name"><EntityName :kind="x.k" :name="x.name" /></dd>
+                        <dd v-else class="nil">—</dd>
+                    </div>
                     <div>
                         <dt>Agent</dt>
-                        <dd v-if="c.agent_name">{{ agentLabel(c.agent_name) }}
+                        <dd v-if="c.agent_name">{{ agentFull(c.agent_name, agentNames) }}
                             <div v-if="center" class="sub">{{ center.label }}</div>
                             <div class="lnk"><a :href="links.agentDay" class="ui-more sm">Ses appels de ce jour<ChevronRight :size="12" :stroke-width="2" /></a><a :href="links.agentQuality" class="ui-more sm">Sa qualité audio<ChevronRight :size="12" :stroke-width="2" /></a></div>
                         </dd>
@@ -399,7 +425,7 @@ function listenOther(o) {
                                 <td class="l nw">{{ o.when }}</td>
                                 <td class="l">{{ o.result }}</td>
                                 <td class="l" :class="!o.brand_name && 'zero'"><span class="cut" :title="o.brand_name || undefined" data-ui-ok>{{ o.brand_name || '—' }}</span></td>
-                                <td class="l" :class="!o.agent_name && 'zero'" :title="!o.agent_name && answered(o.outcome, o.duration_agent) ? NO_AGENT_TIP : undefined">{{ agentLabel(o.agent_name) ?? (answered(o.outcome, o.duration_agent) ? 'Nom non reçu' : '—') }}</td>
+                                <td class="l" :class="!o.agent_name && 'zero'" :title="!o.agent_name && answered(o.outcome, o.duration_agent) ? NO_AGENT_TIP : undefined">{{ agentFull(o.agent_name, agentNames) ?? (answered(o.outcome, o.duration_agent) ? 'Nom non reçu' : '—') }}</td>
                                 <td :class="!(Number(o.duration_agent) > 0) && 'zero'"><span class="rec r">
                                     <button v-if="o.record_agent && Number(o.duration_agent) > 0" type="button" class="ui-btn icon sm" :class="isOn(`${o.id}-agent`) && 'on'" :aria-label="isOn(`${o.id}-agent`) ? 'Pause' : 'Écouter la partie agent'" @click.stop="listenOther(o)"><Pause v-if="isOn(`${o.id}-agent`)" :size="13" :stroke-width="2.4" /><Play v-else :size="13" :stroke-width="2.4" /></button><span class="n">{{ Number(o.duration_agent) > 0 ? clock(o.duration_agent) : '—' }}</span></span></td>
                                 <td :class="isNil(o.total == null ? '—' : clock(o.total)) && 'zero'" :title="o.no_total ? NO_TOTAL_TIP : undefined">{{ o.total == null ? '—' : clock(o.total) }}</td>
@@ -409,6 +435,7 @@ function listenOther(o) {
                 </div>
             </div>
         </section>
+        <BlacklistEnroll v-model:open="enrolling" :number="c.caller" @enrolled="onEnrolled" />
     </div>
 </template>
 
@@ -417,7 +444,7 @@ function listenOther(o) {
 /* Deux colonnes de 560 px au plus : la droite ne part pas au bout d'une grande fenêtre */
 /* Troisième piste (le reste de la largeur) : vide pour les faits ; « Appels de ce numéro » (.wide, 1 / -1) la prend, il va
    jusqu'au bord de la fenêtre (finition 3, N2) */
-/* 480 px : le texte le plus long d'une colonne (« source · company · provider », détail des durées) tient sur une ou deux
+/* 480 px : le texte le plus long d'une colonne (« source · provider · company », détail des durées) tient sur une ou deux
    lignes, sans grand vide au milieu de la fenêtre (N5) */
 .sheet { grid-template-columns: repeat(2, minmax(0, 480px)) minmax(0, 1fr); justify-content: start; }
 .ui-tag.bl { height: 20px; margin-left: 4px; }
@@ -427,6 +454,7 @@ function listenOther(o) {
 .sheet .ui-facts > div { gap: 12px; }
 .sheet .ui-facts dd { min-height: 20px; }
 .sub { font-size: 12px; line-height: 17px; color: var(--tx-3); }
+.sub .nw { white-space: nowrap; }
 .sub.wrap { white-space: pre-line; margin-top: 2px; }
 /* Valeur et durée avec leurs boutons (lecture, fichier) : sur la ligne de base de la rangée */
 .rec { display: inline-flex; align-items: center; gap: 6px; height: 20px; vertical-align: top; }

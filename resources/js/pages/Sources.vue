@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
 import { ArrowLeftRight, ChevronDown, Link2, Plus } from 'lucide-vue-next'
 import { useMediaQuery } from '@vueuse/core'
@@ -13,8 +13,10 @@ import PcTags from '@/components/sources/PcTags.vue'
 import SplitEditor from '@/components/sources/SplitEditor.vue'
 import { useFilters } from '@/composables/useFilters'
 import { useScrollFade } from '@/composables/useScrollFade'
-import { day, de, eur0, eur2, getJson, minutes, nf, optionsParts, pcTagWidths, sharedWith, variation } from '@/lib/sources'
-import { CHARGE_AT, ERR, declareStates, linkStates, movementDialogStates, movementStates, splitStates, until, wait } from '@/lib/sourcesStates'
+import { useUrlParam } from '@/composables/useUrlParam'
+import { pushKeys } from '@/components/kit/keys'
+import { day, de, eur0, eur2, getJson, minutes, nf, optionsParts, pcTagWidths, serverNote, sharedWith, SOLDE_TIP, variation } from '@/lib/sources'
+import { CHARGE_AT, ERR, declareStates, linkStates, movementDialogStates, movementStates, serverStates, splitStates, until, wait } from '@/lib/sourcesStates'
 
 /**
  * Sources : combien doit-on à chaque partenaire, quand l'a-t-on payé, à quel rythme le montant monte (bloc Soldes), et tous
@@ -44,9 +46,19 @@ async function load() {
         loading.value = false
     }
 }
+// « / » met le curseur dans la recherche, comme sur Numéros (pas sous une fenêtre ouverte : pile du kit)
+const search = ref(null)
+const offKeys = pushKeys((e) => {
+    if (e.key !== '/' || /input|textarea|select/i.test(e.target.tagName) || e.metaKey || e.ctrlKey) return false
+    search.value?.focus()
+    return true
+})
+onBeforeUnmount(offKeys)
 onMounted(async () => {
     await load()
     if (location.hash === '#mouvements') nextTick(() => document.getElementById('mouvements')?.scrollIntoView())
+    const s = urlSplit && data.value?.items.find((x) => x.id === Number(urlSplit))
+    if (s) nextTick(() => openSplit(s))
 })
 
 // ─── Colonnes ────────────────────────────────────────────────────────────────
@@ -58,12 +70,12 @@ const GROUPS = [
     { label: '', span: 1 },
 ]
 const COLS = [
-    { k: 'solde', label: 'Solde', sk: 116, sort: true, strong: true, gs: true, tip: 'Montant dû à la source : reverse de ses appels, plus les ajouts et les transferts reçus, moins les paiements et les transferts envoyés ; négatif : avance versée' },
+    { k: 'solde', label: 'Solde', sk: 116, sort: true, strong: true, gs: true, tip: SOLDE_TIP },
     { k: 'last_payment', label: 'Dernier paiement', sk: 54, sort: true, w: true, tip: 'Dernier paiement versé, hors transferts entre sources' },
     { k: 'reverse', label: 'Reverse 7\u00a0jours', sk: 60, sort: true, ge: true, w: true, tip: 'Reverse des appels de la source sur 7 jours, jusqu\'à il y a 50 min (le reverse des appels plus récents n\'est pas encore calculé), comparé aux 7 jours d\'avant' },
     // Répartition visible d'un coup d'œil, par les couleurs des Provider et des companies, et modifiable d'un clic (retour du
     // propriétaire, 01/12 : « ESSENTIEL », geste de tous les jours)
-    { k: 'split', label: 'Répartition', sk: 250, gs: true, l: true, tip: 'Provider · Company de la source, avec leur part (poids / somme des poids) et leurs numéros libres. Le poids règle l\'ordre d\'essai, pas une exclusivité. Cliquer pour modifier' },
+    { k: 'split', label: 'Répartition', sk: 250, gs: true, l: true, tip: 'Provider · Company de la source, avec leur part (poids / somme des poids) et, à partir de deux, leurs numéros libres (un seul : colonne Libres). Le poids règle l\'ordre d\'essai, pas une exclusivité. Cliquer pour modifier' },
     { k: 'assigned', label: 'Attribués', sk: 17, tip: 'Numéros que la source détient en ce moment' },
     { k: 'free', label: 'Libres', sk: 87, ge: true, tip: 'Numéros libres chez ses Provider · Company (ni attribués, ni dédiés à une autre source) ; « avec … » : les mêmes numéros servent aussi une source d\'un autre partenaire' },
     { k: 'settings', label: 'Réglages', sk: 150, gs: true, l: true, tip: 'Reverse par appel · durée d\'affichage · durée réelle (défaut : réglage général de l\'API d\'attribution). Dessous, les options de l\'API : Visiteur exigé : un identifiant du visiteur (empreinte du navigateur ou adresse IP), un numéro par visiteur · N au plus : numéros affichés en même temps pour la source, sans effet si le visiteur n\'est pas exigé · Dédiés seuls : seulement les numéros qui lui sont dédiés' },
@@ -71,7 +83,7 @@ const COLS = [
 // La flèche et le premier mot restent ensemble : un en-tête coupé tient sur deux lignes (T5)
 const first = (l) => (l.includes(' ') ? l.slice(0, l.indexOf(' ')) : l)
 const rest = (l) => (l.includes(' ') ? l.slice(l.indexOf(' ')) : '')
-const colCls = (c) => [c.gs && 'gs', c.ge && 'ge', c.strong && 'strong']
+const colCls = (c) => [(c.gs || (phone.value && c.k === 'assigned')) && 'gs', c.ge && 'ge', c.strong && 'strong']
 // En-têtes longs : toujours sur deux lignes, coupés après le premier mot (T5 ; revue D6, finition 3). « Durée d'affichage » et
 // « Durée réelle » écrits de la même façon, comme dans la fiche (revue N4, finition 3). sk : largeur du squelette, celle des
 // valeurs mesurée sur la liste chargée, pour que les colonnes ne bougent pas à l'arrivée des données (revue D6, finition 3).
@@ -183,14 +195,18 @@ const table = computed(() => {
     const emit = (u) => (u.p ? [{ key: `p${u.p.name}`, cls: 'r-sub', label: u.p.name, sub: { pre: 'partenaire · ', t: `${u.list.length} sources` }, cells: partnerCells(u.list, u.p) }, ...sortList(u.list).map((s) => srcRow(s, true))] : [srcRow(u.list[0], false)])
     return { n: all.length, rows: sortList(units, (u) => u.list).flatMap(emit), empty: 'Aucune source.' }
 })
-// Sous-titre : le nombre de sources (trouvées, pendant une recherche), puis ce que montrent les colonnes
+// Sous-titre : le nombre de sources (trouvées, pendant une recherche) ; ce que montrent les colonnes est dans leurs infobulles
 const secSub = computed(() => {
     const t = table.value
-    const what = 'montant dû à chaque source ; reverse des 7 derniers jours, comparé aux 7 jours d\'avant'
-    if (!t) return what
+    if (!t) return ''
     const n = `${nf(t.n)}\u00a0source${t.n > 1 ? 's' : ''}`
-    return `${f.q.trim() ? (t.n ? `${n} trouvée${t.n > 1 ? 's' : ''} sur ${nf(data.value.items.length)}` : 'aucune source trouvée') : n} · ${what}`
+    return f.q.trim() ? (t.n ? `${n} trouvée${t.n > 1 ? 's' : ''} sur ${nf(data.value.items.length)}` : 'aucune source trouvée') : n
 })
+// Entrée dans la recherche : une seule source trouvée, son éditeur de répartition s'ouvre
+function enterSearch() {
+    const r = f.q.trim() && table.value?.rows
+    if (r?.length === 1) openSplit(r[0].src)
+}
 
 // Chargement : la colonne Source garde sa largeur de la liste pleine, les en-têtes ne sautent pas (revues N11, tour 3 ; D2,
 // finition 1). Recherche sans résultat : le message seul dans la carte, sans en-têtes (revue D9, finition 2). Premier chargement : 200 px, la largeur mesurée de la liste pleine (204 à 1 440, 200 à
@@ -216,7 +232,13 @@ const open = (r) => r.id && router.visit(`/sources/${r.id}`)
 const tagW = computed(() => pcTagWidths((data.value?.items ?? []).flatMap((s) => s.split)))
 const pct = (n) => (n == null ? '—' : `${nf(n, 0)} %`)
 const lineTip = (p) => [`${p.label} : poids ${nf(p.weight)}`, p.shared_with.length ? `libres partagés avec ${p.shared_with.join(', ')}` : ''].filter(Boolean).join(' ; ')
+// Notre serveur seulement : tous ses Provider ont static_routing (décision du propriétaire, 02/12) ; sous-ligne en rouge si
+// notre serveur n'est pas utilisable en ce moment, avec la raison (pas de bandeau en haut de page)
+// (serverNote, lib/sources.js : la même sous-ligne sur la fiche)
 const splitEd = ref(null)
+// Éditeur de répartition dans l'adresse (?repartition=<id de la source>, comme la fiche) : « Copier le lien », rechargement
+// sur la même fenêtre
+const urlSplit = useUrlParam('repartition', () => (splitEd.value?.open ? splitEd.value.src?.id : null))
 const firstSplitId = computed(() => data.value?.items.find((s) => s.split.length > 1)?.id)
 const openSplit = (s, pcId = null) => splitEd.value?.openFor(s, s.split, pcId)
 // Après l'enregistrement : la répartition affichée tout de suite, puis la liste rechargée (libres, partages)
@@ -228,6 +250,9 @@ function splitSaved({ sourceId, split }) {
 // Téléphone : « Nouvelle source » en bouton d'icône, les trois actions de l'en-tête tiennent sur une rangée (revues D4, N3,
 // finition 2)
 const phone = useMediaQuery('(max-width: 600px)')
+// Téléphone : la Répartition juste après la Source (geste de tous les jours), les autres colonnes au défilement (fondu à droite)
+const order = computed(() => (phone.value ? [3, 0, 1, 2, 4, 5, 6] : COLS.map((_, i) => i)))
+const groups = computed(() => (phone.value ? [{ label: '', span: 1 }, GROUPS[0], { label: 'Numéros', span: 2 }, GROUPS[2]] : GROUPS))
 
 // ─── États déclarés (captures et contrôles, développement seulement : lib/sourcesStates.js) ──────────────────
 const mvBlock = ref(null)
@@ -255,6 +280,7 @@ declareStates({
     ...movementDialogStates(mvDlg, () => (mvOpen.value = true), () => dlgSources.value),
     ...linkStates(linkDlg, () => (linkOpen.value = true)),
     ...splitStates(splitEd, () => openSplit(data.value.items.find((x) => x.id === firstSplitId.value))),
+    ...serverStates(ready, () => data.value, (s) => openSplit(s), splitEd),
 }, (n) => !n.startsWith('mv-') && n !== 'motif-erreur' ? true : MV.keep(n))
 </script>
 
@@ -277,7 +303,7 @@ declareStates({
                     <h2 class="ui-h2">Soldes</h2>
                     <span class="ui-sec-sub">{{ secSub }}</span>
                     <div class="ui-sec-tools">
-                        <SearchField v-model="f.q" placeholder="Nom ou clé API" label="Chercher une source" />
+                        <SearchField ref="search" v-model="f.q" placeholder="Nom ou clé API" kbd="/" label="Chercher une source" @enter="enterSearch" />
                     </div>
                 </div>
                 <!-- Échec du chargement : le message et « Réessayer », sans tableau vide dessous (comme la fiche) -->
@@ -288,25 +314,27 @@ declareStates({
                         <thead>
                             <tr class="grp">
                                 <th class="ge" />
-                                <th v-for="(g, i) in GROUPS" :key="i" :colspan="g.span" class="gs" :class="[g.label && 'g', i === GROUPS.length - 1 && 'gl']">{{ g.label }}</th>
+                                <th v-for="(g, i) in groups" :key="i" :colspan="g.span" class="gs" :class="[g.label && 'g', i === groups.length - 1 && 'gl']">{{ g.label }}</th>
                             </tr>
                             <tr>
                                 <th ref="srcTh" class="l sortable ge src-c" :class="f.sort === 'name' && 'sorted'" :style="!table?.rows.length ? { width: `${srcW || 200}px`, minWidth: `${srcW || 200}px`, boxSizing: `border-box` } : null" @click="setSort('name')">Source<ChevronDown v-if="f.sort === 'name'" :size="12" :stroke-width="2.4" class="sort-i" :class="f.dir === 'asc' && 'up'" /></th>
-                                <th v-for="c in COLS" :key="c.k" :class="[...colCls(c), c.sort && 'sortable', f.sort === c.k && 'sorted', c.l && 'l', c.w && 'wr']" :title="c.tip" @click="c.sort && setSort(c.k)"><span class="nw"><ChevronDown v-if="f.sort === c.k" :size="12" :stroke-width="2.4" class="sort-i pre" :class="f.dir === 'asc' && 'up'" />{{ first(c.label) }}</span>{{ rest(c.label) }}</th>
+                                <th v-for="c in order.map((i) => COLS[i])" :key="c.k" :class="[...colCls(c), c.sort && 'sortable', f.sort === c.k && 'sorted', c.l && 'l', c.w && 'wr']" :title="c.tip" @click="c.sort && setSort(c.k)"><span class="nw"><ChevronDown v-if="f.sort === c.k" :size="12" :stroke-width="2.4" class="sort-i pre" :class="f.dir === 'asc' && 'up'" />{{ first(c.label) }}</span>{{ rest(c.label) }}</th>
                             </tr>
                         </thead>
                         <!-- Chargement : une cellule par colonne, à la hauteur d'une rangée chargée (54 px) et à la largeur de ses valeurs, pour que rien ne saute (revues D7 ; D6, finition 3) -->
-                        <tbody v-if="!table && !error" class="skt"><tr v-for="n in 8" :key="n"><td class="l ge"><div class="ui-sk w-n" /><div class="ui-sk w-s" /></td><td v-for="c in COLS" :key="c.k" :class="[...colCls(c), c.l && 'l']"><div class="ui-sk" :style="{ width: `${c.sk}px` }" /></td></tr></tbody>
+                        <tbody v-if="!table && !error" class="skt"><tr v-for="n in 8" :key="n"><td class="l ge"><div class="ui-sk w-n" /><div class="ui-sk w-s" /></td><td v-for="c in order.map((i) => COLS[i])" :key="c.k" :class="[...colCls(c), c.l && 'l']"><div class="ui-sk" :style="{ width: `${c.sk}px` }" /></td></tr></tbody>
                         <tbody v-else>
                             <tr v-for="r in table.rows" :key="r.key" :class="r.cls ?? 'r-plain'" :title="r.id ? `Fiche ${de(r.label)}` : undefined" @click="open(r)">
                                 <td class="l ge" :class="[r.inner && 'in', r.color && 'sw']">
-                                    <div class="lbl v"><i v-if="r.color" class="ui-sw" :class="`c-${r.color}`" />{{ r.label }}</div>
+                                    <div class="lbl v" :data-entity="r.color ? 'source' : 'partner'"><i v-if="r.color" class="ui-sw" :class="`c-${r.color}`" />{{ r.label }}</div>
                                     <div class="sub"><span v-if="r.sub?.pre" class="pre">{{ r.sub.pre }}</span>{{ r.sub?.t ?? '' }}</div>
                                 </td>
-                                <td v-for="(c, i) in r.cells" :key="i" :class="[...colCls(COLS[i]), c.l && 'l', (c.v === '—' || /^0(\s€)?$/.test(c.v) || c.allOff || c.off) && 'zero']" :title="c.tip">
+                                <td v-for="[i, c] in order.map((k) => [k, r.cells[k]])" :key="i" :class="[...colCls(COLS[i]), c.l && 'l', (c.v === '—' || /^0(\s€)?$/.test(c.v) || c.allOff || c.off) && 'zero']" :title="c.tip">
                                     <button v-if="c.split" type="button" class="rp" :data-shot="r.id === firstSplitId ? 'repartition' : undefined" :aria-label="`Modifier la répartition ${de(r.label)}`" :title="c.tip ?? `Modifier la répartition ${de(r.label)}`" @click.stop="openSplit(r.src)">
-                                        <span v-for="(p, j) in c.split" :key="p.pc_id" class="rp-l" :class="j ? 'd' : 'v'" :title="lineTip(p)" @click.stop="openSplit(r.src, p.pc_id)"><PcTags :p="p" /><span class="rp-p">{{ pct(p.share) }}</span><span class="rp-f" :class="!p.free && 'nil'">{{ nf(p.free) }} libre{{ p.free > 1 ? 's' : '' }}</span></span>
+                                        <span v-for="(p, j) in c.split" :key="p.pc_id" class="rp-l" :class="j ? 'd' : 'v'" :title="lineTip(p)" @click.stop="openSplit(r.src, p.pc_id)"><PcTags :p="p" /><span class="rp-p">{{ pct(p.share) }}</span><span v-if="c.split.length > 1" class="rp-f" :class="!p.free && 'nil'">{{ nf(p.free) }} libre{{ p.free > 1 ? 's' : '' }}</span></span>
                                         <span v-if="!c.split.length" class="v">—</span>
+                                        <!-- Une ligne, raison courte : la rangée garde sa hauteur et la colonne sa largeur (le tableau tient à 1 440 px) -->
+                                        <span v-for="x in [serverNote(c.split, data.server)].filter(Boolean)" :key="x.t" class="rp-x" :class="x.neg && 'neg'" :title="x.tip">{{ x.t }}</span>
                                     </button>
                                     <div v-else-if="c.parts" class="v"><template v-for="(p, j) in c.parts" :key="j"><template v-if="j"> · </template><span :class="p.off && 'off'" :title="p.tip">{{ p.t }}</span></template></div>
                                     <div v-else class="v" :class="c.muted && 'ui-muted'">{{ c.v }}</div>
@@ -324,7 +352,7 @@ declareStates({
 
             <MovementDialog ref="mvDlg" v-model:open="mvOpen" :sources="dlgSources" :partners="data?.partners ?? []" @done="afterMove" />
             <StatsLinkDialog ref="linkDlg" v-model:open="linkOpen" :sources="dlgSources" />
-            <SplitEditor ref="splitEd" :pcs="data?.pcs ?? []" @saved="splitSaved" />
+            <SplitEditor ref="splitEd" :pcs="data?.pcs ?? []" :server="data?.server" @saved="splitSaved" />
         </div>
     </AppLayout>
 </template>
@@ -359,6 +387,10 @@ declareStates({
 .rp-p { display: inline-block; min-width: 34px; margin-left: 6px; text-align: right; font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .rp-f { margin-left: 8px; font-size: 12px; color: var(--tx-3); font-variant-numeric: tabular-nums; }
 .rp-f.nil { color: var(--tx-4); }
+/* Notre serveur seulement : sous-ligne de 16 px, comme les sous-lignes du tableau ; en rouge si aucun numéro n'est
+   affiché en ce moment */
+.rp-x { display: block; height: 16px; line-height: 16px; white-space: nowrap; font-size: 12px; color: var(--tx-3); }
+.rp-x.neg { color: var(--neg); }
 /* Le tableau défile dans sa carte quand il ne tient pas (1 280 px) ; en-tête alors non collant (il resterait décalé dans le cadre qui défile) */
 .ui-tscroll { overflow-x: auto; }
 .src-t thead th { top: auto; }

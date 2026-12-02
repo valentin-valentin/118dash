@@ -11,6 +11,9 @@ import Notice from '@/components/kit/Notice.vue'
 import { PLATFORMS, deletedOn, delta, dt, endAt, fmtNum, getJson, hm, minutes, nf, qs, span } from '@/lib/numeros'
 import { until } from '@/lib/marques'
 import { useCmpLabel } from '@/components/numeros/period'
+import EntityName from '@/components/kit/EntityName.vue'
+import PcTags from '@/components/sources/PcTags.vue'
+import { ent } from '@/lib/entityColor'
 
 const { f, act, tick, byNumber, today, thisWeek } = inject('numeros')
 const current = ref(false)
@@ -63,7 +66,7 @@ const sumT = computed(() => {
         lw: '340px',
         w2: false,
         cols: [{ label: 'Assignations', tip: 'Affichages commencés sur la période ; dessous, écart avec la période comparée' }, { label: 'Numéros', tip: "Numéros différents affichés ; ce n'est pas une somme : un numéro affiché à deux sources compte une fois dans le Total" }, { label: 'Durée moy.', tip: "Durée moyenne d'une assignation terminée, de l'attribution à la fin des appels (fin réelle), calculée comme les durées du journal (à la minute) ; plus longue quand l'affichage est prolongé" }],
-        rows: [{ key: 'total', cls: 'r-total', label: 'Total', strong: true, cells: row(d.total) }, ...d.rows.map((x) => ({ key: String(x.source_id), label: x.source, link: x.source_id, cells: row(x) }))],
+        rows: [{ key: 'total', cls: 'r-total', label: 'Total', strong: true, cells: row(d.total) }, ...d.rows.map((x) => ({ key: String(x.source_id), label: x.source, ent: x.source ? ['source', x.source] : null, link: x.source_id, cells: row(x) }))],
         empty: 'Aucune assignation.',
     }
 })
@@ -83,7 +86,7 @@ const cols = computed(() => [
     // Un numéro cherché : la colonne Numéro répéterait le même numéro sur chaque ligne (il est dans le sous-titre)
     ...(byNumber.value ? [] : [{ k: 'number', label: 'Numéro', l: true, gs: true }]),
     { k: 'source', label: 'Affiché à', l: true, gs: byNumber.value },
-    { k: 'pair', label: 'Company · Provider', l: true, gs: true },
+    { k: 'pair', label: 'Provider · Company', l: true, gs: true },
 ])
 // Durée tirée des heures affichées (tronquées à la minute) : 23:56 → 01:07 se lit 1 h 11, jamais 1 h 10
 const dur = (r) => (!r.end && !r.ongoing ? '—' : span(minutes(r.start, r.end && new Date(r.end) < new Date() ? r.end : new Date().toISOString()) * 60))
@@ -91,7 +94,8 @@ const first = computed(() => list.rows?.[0])
 const sub = computed(() => (byNumber.value ? `toutes dates${first.value ? ` · ${fmtNum(first.value.number)}${first.value.deleted ? ` · ${deletedOn(first.value.deleted_at)}` : ''}` : ''}` : current.value ? 'affichages en cours' : cmpLabel.value))
 // Sous-titre du journal, comme celui du Routage : son nombre de lignes (une ligne = une assignation), « N en cours » en mode En cours
 const lines = computed(() => (!list.pager ? '' : current.value ? `${nf(list.pager.total)} en cours` : `${nf(list.pager.total)} ligne${list.pager.total > 1 ? 's' : ''}`))
-const journalSub = computed(() => [byNumber.value ? sub.value : '', lines.value].filter(Boolean).join(' · '))
+// Période vide : la phrase « Aucune assignation … » seule, sans « 0 ligne » au-dessus (relecture nuit 2)
+const journalSub = computed(() => (emptyPeriod.value ? '' : [byNumber.value ? sub.value : '', lines.value].filter(Boolean).join(' · ')))
 // Plateforme relevée à l'attribution : en infobulle de la ligne, pas en colonne (Voxnode sur toutes les lignes de la base, même
 // pour un numéro attendu sur notre serveur : valeur à confirmer par voxnode118, plan.md §5.4)
 const rowTip = (r) => `Plateforme relevée à l'attribution : ${PLATFORMS[r.platform] ?? '—'}${r.endpoint ? ` (${r.endpoint})` : ''}`
@@ -154,10 +158,10 @@ defineExpose({ uiStates: UI })
             <ListTable v-model:sort="sort" :cols="cols" :rows="list.rows" :pager="list.pager" :busy="list.busy" :empty="emptyText" :row-tip="rowTip" link @row="(r) => act.openSheet(r.number_id)" @page="(p) => (page = p)" @per-page="(n) => (perPage = n)">
                 <template #c-start="{ r }"><div class="v num">{{ showDate ? dt(r.start) : hm(r.start) }}</div></template>
                 <template #c-number="{ r }"><div class="v num">{{ fmtNum(r.number) }}<span v-if="r.deleted" class="gone"> · {{ deletedOn(r.deleted_at) }}</span></div></template>
-                <template #c-source="{ r }"><div class="v">{{ r.source ?? '—' }}</div></template>
+                <template #c-source="{ r }"><div class="v"><EntityName kind="source" :name="r.source" /></div></template>
                 <template #c-end="{ r }"><div class="v num"><span v-if="r.ongoing" class="ui-now">en cours</span><span v-else-if="!r.end" class="ui-muted" title="Aucune fin enregistrée, et le numéro n'est plus affiché à cette source">fin inconnue</span><template v-else>{{ endAt(r.start, r.end, showDate) }}</template></div></template>
                 <template #c-dur="{ r }"><div class="v">{{ dur(r) }}</div></template>
-                <template #c-pair="{ r }"><div class="v">{{ r.company ?? '—' }} · {{ r.provider ?? '—' }}</div></template>
+                <template #c-pair="{ r }"><div class="v"><PcTags :p="{ company: ent('company', r.company), provider: ent('provider', r.provider) }" /></div></template>
             </ListTable>
         </div>
     </section>

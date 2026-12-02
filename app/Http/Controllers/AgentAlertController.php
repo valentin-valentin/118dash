@@ -7,6 +7,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon as Date;
 use Illuminate\Support\Collection;
+use App\Support\Agents;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -67,10 +68,9 @@ class AgentAlertController extends Controller
             'centers' => collect(config('callcenters'))->reject(fn ($c) => $c['optional'] ?? false)
                 ->map(fn ($c, $key) => ['value' => $key, 'label' => $c['label']])->values()
                 ->push(['value' => 'test', 'label' => 'Test']),
-            // Pastille Agent : identifiant et prénom
-            'agents' => DB::table('agents')->whereNotNull('voxnode_username')->where('voxnode_username', '!=', '')
-                ->orderBy('voxnode_username')->get(['voxnode_username', 'name'])
-                ->map(fn ($a) => ['value' => $a->voxnode_username, 'label' => trim($a->voxnode_username.' · '.$a->name, ' ·')])->values(),
+            // Pastille Agent : identifiant et prénom (la page écrit « dedi031 Léontine », lib/calls.js agentFull)
+            'agents' => collect(Agents::names())->sortKeys()
+                ->map(fn ($name, $id) => ['value' => $id, 'name' => $name])->values(),
         ]);
     }
 
@@ -907,10 +907,8 @@ class AgentAlertController extends Controller
      */
     private function centerOf(string $name): ?string
     {
-        // Comptes de test : test + chiffres, et les comptes dont le prénom est « Test » (dedi002, prepose998)
-        static $named = null;
-        $named ??= DB::table('agents')->whereRaw('LOWER(TRIM(name)) = ?', ['test'])->pluck('voxnode_username')->filter()->flip()->all();
-        if (preg_match('/^test\d+$/', $name) || isset($named[$name])) {
+        // Comptes de test : la règle commune (App\Support\Agents::isTest)
+        if (Agents::isTest($name)) {
             return 'test';
         }
         static $centers = null;

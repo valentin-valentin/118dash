@@ -86,14 +86,20 @@ const COLS = computed(() => [
     { k: 'phonenumber', label: 'Numéro de\ntransfert', l: true, w: mid.value ? '164px' : '168px' },
     { k: 'can_transfer', label: 'Transfert', l: true, sort: 'can_transfer', dir0: 'desc', w: '76px', tip: "L'agent peut transférer l'appel à la marque" },
     { k: 'transfer_announcement', label: 'Message avant\ntransfert', l: true, sort: 'transfer_announcement', dir0: 'desc', w: '112px', tip: 'Message lu au client avant le transfert (seulement si Transfert)' },
-    { k: 'transfers_30d', label: 'Transferts 30 j', w: mid.value ? '110px' : '116px', tip: 'Transferts des 30 derniers jours arrivés à la marque (sans ceux renvoyés au service interne), tests exclus. Fiches au même nom : comptés par numéro (communs si le numéro est aussi le même)' },
-    { k: 'duration', label: 'Durée\nmoy. · méd.', w: mid.value ? '100px' : '104px', tip: 'Durée des transferts des 30 derniers jours arrivés à la marque (sans ceux renvoyés au service interne) : moyenne · médiane' },
+    { k: 'transfers_30d', label: 'Transferts 30 j', sort: 'transfers_30d', dir0: 'desc', w: mid.value ? '110px' : '116px', tip: 'Transferts des 30 derniers jours arrivés à la marque (sans ceux renvoyés au service interne), tests exclus. Fiches au même nom : comptés par numéro (communs si le numéro est aussi le même)' },
+    { k: 'duration', label: 'Durée\nmoy. · méd.', sort: 'duration', dir0: 'desc', w: mid.value ? '100px' : '104px', tip: 'Durée des transferts des 30 derniers jours arrivés à la marque (sans ceux renvoyés au service interne) : moyenne · médiane. Tri sur la moyenne, fiches sans transfert en dernier' },
     // 901 à 1 399 px : pas de colonne ID (l'identifiant est dans l'infobulle de la ligne et dans l'adresse de la fiche)
     ...(mid.value && !narrow.value ? [] : [{ k: 'id', label: 'ID', sort: 'id', dir0: 'asc', w: '72px', tip: 'Identifiant de la fiche' }]),
 ])
-// Téléphone : le nom puis les réglages (Transfert, Message) d'abord, le reste après (N5)
-const PHONE_ORDER = ['name', 'can_transfer', 'transfer_announcement', 'phonenumber', 'transfers_30d', 'duration', 'aliases', 'type', 'country', 'id']
-const cols = computed(() => (narrow.value ? PHONE_ORDER.map((k) => COLS.value.find((c) => c.k === k)).filter(Boolean) : COLS.value))
+// Téléphone : le nom puis les réglages (Transfert, Message) d'abord, le reste après (N5). Numéro et transferts passent sous le
+// nom (seconde ligne) : en colonnes, le nom était coupé vers 13 caractères et le numéro débordait
+const PHONE_ORDER = ['name', 'can_transfer', 'transfer_announcement', 'duration', 'aliases', 'type', 'country', 'id']
+const cols = computed(() => (narrow.value
+    ? PHONE_ORDER.map((k) => COLS.value.find((c) => c.k === k)).filter(Boolean).map((c) => (c.k === 'name' ? { ...c, w: '200px', sub: true } : c))
+    : COLS.value))
+// « 01 23 45 67 89 · 12 transferts » : la période (30 jours) et les transferts communs à des fiches jumelles dans l'infobulle
+const phoneSub = (b) => `${b.phonenumber ? formatPhone(b.phonenumber) : 'sans numéro'} · ${plural(b.transfers_30d, 'transfert', 'transferts')}`
+const phoneSubTip = (b) => `Transferts des 30 derniers jours arrivés à la marque${b.transfers_shared > 1 && b.transfers_30d ? `, communs à ${b.transfers_shared} fiches (même nom, même numéro)` : ''}`
 // Tri : celui de l'adresse ; par défaut, le nom, flèche comprise. Seuls « Même nom » et « Même numéro » ont leur propre ordre
 // (fiches groupées par la valeur en double, BrandController) : pas de flèche (N6 de la finition 3)
 const OWN_ORDER = ['same_name', 'same_number']
@@ -193,6 +199,12 @@ if (import.meta.env.DEV) {
             Object.assign(f, { sort: 'type', dir: 'desc' })
             await settle()
         },
+        // Tri sur une colonne calculée (toute la liste, BrandController::data) : le plus de transferts d'abord
+        'tri-transferts': async () => {
+            await until(() => L.data)
+            Object.assign(f, { sort: 'transfers_30d', dir: 'desc' })
+            await settle()
+        },
     }
     onMounted(() => {
         window.__uiStates = Object.keys(STATES)
@@ -249,7 +261,7 @@ load()
                         @page="(p) => (f.page = p)"
                         @per-page="(n) => (f.per = n)"
                     >
-                        <template #c-name="{ r: b }"><div class="v nm" data-ui-ok><span class="lbl">{{ b.name }}</span><span v-if="!b.enabled" class="ui-tag sm" title="Invisible des agents">désactivée</span></div></template>
+                        <template #c-name="{ r: b }"><div class="v nm" data-ui-ok><span class="lbl">{{ b.name }}</span><span v-if="!b.enabled" class="ui-tag sm" title="Invisible des agents">désactivée</span></div><div v-if="narrow" class="sub nm-sub" :title="phoneSubTip(b)" data-ui-ok>{{ phoneSub(b) }}</div></template>
                         <template #c-aliases="{ r: b }">
                             <div class="v al" :title="b.aliases.join('\n')" data-ui-ok>
                                 <template v-if="b.aliases.length">
@@ -318,13 +330,15 @@ load()
 .ph .num { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ph .ui-btn { flex: none; align-self: flex-start; margin: -4px 0 -3px; }
 .ui-head-aside .ui-more { text-decoration: none; white-space: nowrap; }
+/* Téléphone : numéro et transferts sous le nom, sur une ligne */
+.br-card :deep(td.l .sub.nm-sub) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; word-break: break-all; font-variant-numeric: tabular-nums; }
 @media (max-width: 900px) {
     .bar { flex-direction: column; align-items: stretch; }
     .bar :deep(.filters) { flex: none; }
-    .ui-head-aside .ui-btn:not(.primary) { display: none; }
 }
-/* Téléphone : le lien au retrait de la page, le bouton au bord droit (D11, N10) */
+/* Téléphone : « Vérifier les transferts » et « Nouvelle marque » sur une rangée, le lien des demandes au-dessus (D11, N10) */
 @media (max-width: 600px) {
-    .ui-head-aside { flex-basis: 100%; justify-content: space-between; }
+    .ui-head-aside { flex-basis: 100%; flex-wrap: wrap; justify-content: flex-end; }
+    .ui-head-aside .ui-more { flex-basis: 100%; }
 }
 </style>

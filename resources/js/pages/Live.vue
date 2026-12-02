@@ -1,9 +1,10 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
-import { Head, Link, router } from '@inertiajs/vue3'
+import { Head, Link, router, usePage } from '@inertiajs/vue3'
 import { AlertTriangle, ArrowRightLeft, ChevronDown, Settings } from 'lucide-vue-next'
 import AppLayout from '@/layouts/AppLayout.vue'
 import DetailDialog from '@/components/kit/DetailDialog.vue'
+import EntityName from '@/components/kit/EntityName.vue'
 import ModelTable from '@/components/kit/ModelTable.vue'
 import ScrollBox from '@/components/kit/ScrollBox.vue'
 import Notice from '@/components/kit/Notice.vue'
@@ -223,7 +224,7 @@ const statusItems = computed(() => {
         })
     }
     if (routedProviders.value) {
-        items.push({ label: 'Fournisseurs sur notre serveur', value: routedProviders.value.length ? routedProviders.value.map((p) => p.name).join(', ') : 'Aucun', href: '/providers', title: 'Seuls les numéros de ces fournisseurs peuvent arriver sur notre serveur (fiche de chaque fournisseur)' })
+        items.push({ label: 'Fournisseurs sur notre serveur', value: routedProviders.value.length ? routedProviders.value.map((p) => p.name).join(', ') : 'Aucun', ents: routedProviders.value.map((p) => p.name), href: '/providers', title: 'Seuls les numéros de ces fournisseurs peuvent arriver sur notre serveur (fiche de chaque fournisseur)' })
     }
     items.push({ label: 'Trunk marques', value: trunkState.value === 'Avail' ? 'Joignable' : trunkState.value === 'Unavail' ? 'Injoignable' : '—', ok: trunkState.value === 'Avail', problem: trunkState.value === 'Unavail', title: 'Ligne par laquelle notre serveur appelle les marques lors d’un transfert' })
     items.push({ label: 'Ligne OVH', value: !registrations.value.length ? '—' : lineDown.value ? 'Déconnectée' : 'Connectée', ok: registrations.value.length && !lineDown.value, problem: lineDown.value, title: registrations.value.map(([line, state]) => `${line} : ${state}`).join(' · ') })
@@ -702,7 +703,7 @@ const breakMin = (a, type, sec) => {
 // Heure par heure de l'agent : même règle de CA partiel que la page (moneyPending) ; même écriture d'heure (hourRange)
 const agentHours = computed(() => {
     const a = dialogAgent.value
-    const hours = sup.value?.hours ?? []
+    const hours = a?.sampleHours ?? sup.value?.hours ?? []
     if (!a) return []
     return hours.map((h, i) => ({ hour: h, calls: a.hourlyCalls?.[i] ?? 0, revenue: a.hourlyRevenue?.[i] ?? 0 })).filter((h) => h.calls || h.revenue)
 })
@@ -970,29 +971,90 @@ if (import.meta.env.DEV) {
     const ERR = 'HTTP 500'
     // Agent fictif (local, jamais enregistré) pour relire la fenêtre quand personne n'a encore travaillé aujourd'hui.
     // Chiffres cohérents entre eux : 64 décrochés listés (la liste ne contient que les décrochés), 3 manqués comptés à part ;
-    // heure par heure = 64 appels et 1 843 € ;
-    // périodes qui se suivent sans se chevaucher
-    const HOURLY = [7, 9, 8, 0, 6, 9, 10, 8, 7]
-    const HOURLY_CA = [201, 259, 230, 0, 173, 259, 288, 230, 203]
-    const SAMPLE = {
-        id: 'dedi014', name: 'Marie-Christine Lefebvre-Dupont', center: 'madagascar', centerName: 'Madagascar', online: true, state: { key: 'call', label: 'En appel' },
-        calls: 64, missed: 3, transfers: 41, brandTransfers: 33, internalTransfers: 8, agentHangups: 5, callerHangups: 18, ahtSec: 207, avgTransferSec: 412,
-        revenue: 1843, revenuePerCall: 28.8, margin: 1022, marginRatePct: 55.5, pauseSec: 1200, lunchSec: 3600, managerSec: 0, breaks: 2, longestBreakSec: 3600,
-        firstLoginAt: '08:58', lastCallAt: '17:42', lastBrand: 'Assurance Maladie', alertsBehaviour: 1, alertsTechnical: 2, audioQuality: 4.12, audioQualityCalls: 58, audioQualityBad: 2, netSipMs: 84, netHttpMs: 132,
-        workPeriods: [{ from: '08:58:00', to: '10:40:00', sec: 6120 }, { from: '11:00:00', to: '12:30:00', sec: 5400 }, { from: '13:30:00', to: null, sec: 15720 }],
-        breakPeriods: [{ from: '10:40:00', to: '11:00:00', sec: 1200, type: 'pause' }, { from: '12:30:00', to: '13:30:00', sec: 3600, type: 'lunch' }],
-        hourlyCalls: [], hourlyRevenue: [],
+    // heure par heure = 64 appels ; périodes qui se suivent sans se chevaucher.
+    // Heures : la journée type (08:58 → 17:55) ramenée avant l'heure qui contient l'heure de relecture moins 45 min (le CA
+    // d'une heure est partiel pendant 45 min), quelle que soit l'heure : la nuit, elle est resserrée, jamais « partiel » partout
+    const DAY_FROM = 8 * 60 + 58
+    const DAY_TO = 17 * 60 + 55
+    const p2 = (n) => String(n).padStart(2, '0')
+    const hmsOf = (m) => { const x = Math.round(m * 60); return `${p2(Math.floor(x / 3600) % 24)}:${p2(Math.floor((x % 3600) / 60))}:${p2(x % 60)}` }
+    function sampleClock() {
+        const [ph, pm] = parisHm().split(':').map(Number)
+        const nowMin = ph * 60 + pm
+        // Fin de la journée type : avant l'heure qui contient maintenant − 45 min (aucune heure au CA partiel), une minute au moins
+        const to = Math.min(DAY_TO, Math.max(Math.floor((nowMin - 45) / 60) * 60 - 1, 1))
+        const from = Math.max(0, to - (DAY_TO - DAY_FROM))
+        const k = (to - from) / (DAY_TO - DAY_FROM)
+        return { at: (m) => from + (m - DAY_FROM) * k, k }
     }
-    // 64 appels décrochés de 09:00 à 17:42 ; montants à la somme de la journée
-    const SOURCES = ['Pages Jaunes', 'Google', '', 'Annuaire.fr']
+    // Vrais noms de sources (base), avec leur couleur ; un appel sans source sur quatre
+    const page = usePage()
+    const realSources = (n) => Object.entries(page.props.colors?.source ?? {}).filter(([, c]) => c).map(([name]) => name).slice(0, n)
     const BRANDS = ['Assurance Maladie', 'Amazon', '', 'Colissimo', 'La Poste']
-    const SAMPLE_CALLS = Array.from({ length: 64 }, (_, i) => {
-        const t = 9 * 3600 + Math.round((i * (17 * 3600 + 42 * 60 - 9 * 3600)) / 63)
-        const missed = false
-        const hh = String(Math.floor(t / 3600)).padStart(2, '0')
-        const mm = String(Math.floor((t % 3600) / 60)).padStart(2, '0')
-        return { id: i + 1, time: `${hh}:${mm}:00`, number: i % 9 === 3 ? '' : '0891244993', source: SOURCES[i % 4], outcome: missed ? 'not_answered' : ['transferred_brand', 'caller_hangup', 'transferred_brand', 'agent_hangup'][i % 4], brand: missed ? '' : BRANDS[i % 5], agentSec: missed ? 0 : 120 + (i * 37) % 200, totalSec: missed ? 14 : 300 + (i * 53) % 500, audioQuality: missed ? null : i % 17 === 4 ? 2.8 : 4.1, revenue: missed ? 0 : Math.round((1843 / 64) * 100) / 100 }
-    })
+    function buildSample() {
+        const { at, k } = sampleClock()
+        const src = realSources(3)
+        const SOURCES = [src[0] ?? '', src[1] ?? '', '', src[2] ?? '']
+        const per = (a, b) => ({ from: hmsOf(at(a)), to: hmsOf(at(b)), sec: Math.round((at(b) - at(a)) * 60) })
+        const calls = Array.from({ length: 64 }, (_, i) => {
+            const t = at(9 * 60 + (i * (17 * 60 + 42 - 9 * 60)) / 63)
+            return { id: i + 1, time: hmsOf(t), number: i % 9 === 3 ? '' : '0891244993', source: SOURCES[i % 4], outcome: ['transferred_brand', 'caller_hangup', 'transferred_brand', 'agent_hangup'][i % 4], brand: BRANDS[i % 5], agentSec: Math.round((120 + ((i * 37) % 200)) * Math.min(1, k)), totalSec: Math.round((300 + ((i * 53) % 500)) * Math.min(1, k)), audioQuality: i % 17 === 4 ? 2.8 : 4.1, revenue: Math.round((1843 / 64) * 100) / 100 }
+        })
+        const hours = [...new Set(calls.map((c) => `${c.time.slice(0, 2)}:00`))]
+        const hourlyCalls = hours.map((h) => calls.filter((c) => c.time.startsWith(h.slice(0, 2))).length)
+        const hourlyRevenue = hourlyCalls.map((n) => Math.round(n * (1843 / 64) * 100) / 100)
+        const agent = {
+            id: 'dedi014', name: 'Marie-Christine Lefebvre-Dupont', center: 'madagascar', centerName: 'Madagascar', online: true, state: { key: 'call', label: 'En appel' },
+            calls: 64, missed: 3, transfers: 41, brandTransfers: 33, internalTransfers: 8, agentHangups: 5, callerHangups: 18, ahtSec: 207, avgTransferSec: 412,
+            revenue: 1843, revenuePerCall: 28.8, margin: 1022, marginRatePct: 55.5, pauseSec: Math.round(1200 * k), lunchSec: Math.round(3600 * k), managerSec: 0, breaks: 2, longestBreakSec: Math.round(3600 * k),
+            firstLoginAt: hmsOf(at(DAY_FROM)).slice(0, 5), lastCallAt: calls[63].time.slice(0, 5), lastBrand: 'Assurance Maladie', alertsBehaviour: 1, alertsTechnical: 2, audioQuality: 4.12, audioQualityCalls: 58, audioQualityBad: 2, netSipMs: 84, netHttpMs: 132,
+            workPeriods: [per(DAY_FROM, 10 * 60 + 40), per(11 * 60, 12 * 60 + 30), { ...per(13 * 60 + 30, DAY_TO), to: null }],
+            breakPeriods: [{ ...per(10 * 60 + 40, 11 * 60), type: 'pause' }, { ...per(12 * 60 + 30, 13 * 60 + 30), type: 'lunch' }],
+            sampleHours: hours, hourlyCalls, hourlyRevenue,
+        }
+        return { agent, calls }
+    }
+    const SAMPLE = buildSample().agent
+    // Tableaux Agents et Appels en cours remplis (local, rien n'est écrit) : quelques agents dans chaque état, quelques appels
+    // à chaque étape, sur les deux plateformes
+    const SIM_AGENTS = [
+        ['dedi021', 'Lucas Martin', 'madagascar', 'in_call', 'voxnode', { since: 184 }],
+        ['dedi022', 'Fanja Rakotomalala-Andrianarisoa', 'madagascar', 'in_call', 'selfhosted', { since: 47 }],
+        ['prepose03', 'Sara Benali', 'maroc', 'in_call', 'selfhosted', { since: 612 }],
+        ['dedi024', 'Hery Rasoanaivo', 'madagascar', 'available', 'voxnode', { since: 35 }],
+        ['prepose05', 'Youssef El Amrani', 'maroc', 'available', 'selfhosted', { since: 8 }],
+        ['dedi026', 'Nirina Rabe', 'madagascar', 'break', 'voxnode', { breakType: 'pause', since: 420 }],
+        ['prepose07', 'Imane Ouazzani', 'maroc', 'break', 'selfhosted', { breakType: 'lunch', since: 1980 }],
+        ['dedi028', 'Tiana Randria', 'madagascar', 'available', 'selfhosted', { unreachable: true }],
+        ['prepose09', 'Karim Haddad', 'maroc', 'offline', null, {}],
+    ].map(([id, name, center, presence, platform, o], i) => ({
+        id, name, center, online: presence !== 'offline', presenceState: presence, inCall: presence === 'in_call', breakType: o.breakType ?? null,
+        breakSinceSec: o.breakType ? o.since : null, presenceSinceSec: presence === 'available' ? o.since ?? null : null, currentCall: presence === 'in_call' ? { sinceSec: o.since } : null,
+        sipRegistered: !o.unreachable, platform, platformMode: i === 2 ? 'selfhosted' : 'auto',
+        calls: [38, 41, 27, 33, 19, 36, 22, 0, 12][i], missed: [1, 0, 2, 0, 1, 3, 0, 0, 1][i], ahtSec: [204, 187, 251, 199, 230, 176, 215, null, 240][i],
+        productionSec: [19800, 21000, 16200, 18600, 12600, 20400, 14400, 900, 7200][i], pauseSec: [1200, 900, 600, 1500, 300, 1800, 600, 0, 0][i], lunchSec: [3600, 3600, 0, 3600, 0, 3600, 1980, 0, 0][i], managerSec: 0,
+        revenue: [1094, 1180, 777, 950, 547, 1036, 633, 0, 345][i], margin: [612, 660, 435, 532, 306, 580, 354, 0, 193][i],
+        alertsBehaviour: [0, 1, 0, 0, 2, 0, 0, 0, 0][i], alertsTechnical: [1, 0, 0, 3, 0, 0, 1, 2, 0][i],
+        audioQuality: [4.1, 4.2, 3.4, 4.0, 4.1, 4.2, 3.9, null, 4.0][i], netSipMs: [84, 62, 140, 720, 55, 90, 70, null, null][i],
+    })).map((a) => ({ ...a, totalAgentSec: (a.ahtSec ?? 0) * a.calls, audioQualityCalls: a.audioQuality ? a.calls - 2 : 0 }))
+    const simCalls = () => {
+        const t = Math.round(Date.now() / 1000)
+        const ch = (id, context, app, caller, exten, dur) => ({ linkedid: id, uniqueid: id, channel: `PJSIP/trunk-${id}`, context, app, state: 'Up', caller, exten, duration: dur })
+        return {
+            ours: [
+                ch('s1', 'from-providers', 'Queue', '0612345678', '0891244993', '00:01:42'),
+                ch('s2', 'from-providers', 'Playback', '0698765432', '0891244993', '00:00:09'),
+                ch('s3', 'from-providers', 'MusicOnHold', '0755512345', '0891244993', '00:00:31'),
+                ch('s4', 'transfer', 'Dial', '0144556677', '0891244993', '00:06:12'),
+            ],
+            theirs: [
+                { id: 'v1', caller: '0611223344', called: '0891244993', stage: 'queue', agent: null, started_at: t - 95, queue_since: t - 62 },
+                { id: 'v2', caller: '0633445566', called: '0891244993', stage: 'agent', agent: 'dedi021', started_at: t - 260 },
+                { id: 'v3', caller: '0655667788', called: '0891244993', stage: 'welcome', agent: null, started_at: t - 6 },
+                { id: 'v4', caller: '0677889900', called: '0891244993', stage: 'brand', agent: null, started_at: t - 431 },
+            ],
+        }
+    }
     const dialogAgentOrSample = () => agentRows.value[0] ?? agents.value[0] ?? SAMPLE
     const agentFilterState = (k) => async () => { await withAgents(); agentFilter.value = k }
     const callFilterState = (k) => async () => { await ready(); callFilter.value = k }
@@ -1025,9 +1087,17 @@ if (import.meta.env.DEV) {
         pannes: tabState('outages'),
         'fenetre-agent-fictif': async () => {
             await withAgents()
-            const hours = sup.value.hours ?? []
-            Object.assign(SAMPLE, { hourlyCalls: hours.map((_, i) => HOURLY[i] ?? 0), hourlyRevenue: hours.map((_, i) => HOURLY_CA[i] ?? 0) })
-            Object.assign(agentDialog, { open: true, agent: SAMPLE, calls: SAMPLE_CALLS, error: null })
+            const { agent, calls } = buildSample()
+            Object.assign(SAMPLE, agent)
+            Object.assign(agentDialog, { open: true, agent: SAMPLE, calls, error: null })
+        },
+        'agents-simules': async () => { await withAgents(); live.value = { ...live.value, agents: SIM_AGENTS }; agentFilter.value = 'online' },
+        'appels-simules': async () => {
+            await ready()
+            const c = simCalls()
+            data.value = { ...data.value, calls: { ok: true, data: { calls: c.ours } }, voxnode: { ok: true, calls: c.theirs } }
+            await nextTick()
+            endedCalls.value = []
         },
         'fenetre-chargement': async () => { await withAgents(); Object.assign(agentDialog, { open: true, agent: dialogAgentOrSample(), calls: null, error: null }) },
         'fenetre-erreur': async () => { await withAgents(); Object.assign(agentDialog, { open: true, agent: dialogAgentOrSample(), calls: null, error: ERR }) },
@@ -1077,7 +1147,7 @@ if (import.meta.env.DEV) {
                         <component :is="it.href ? Link : 'div'" v-for="it in loading ? [] : statusItems" :key="it.label" :href="it.href" class="si" :class="it.href && 'link'" :title="it.title">
                             <span class="si-l">{{ it.label }}</span>
                             <!-- Rechargement en échec : pastilles neutres, rien ne dit « à jour » (D24) -->
-                            <span class="si-v" :class="[it.problem ? 'ui-neg' : it.ok ? 'ok' : '', error && 'stale']"><i v-if="it.ok || it.problem" class="dot" />{{ it.value }}</span>
+                            <span class="si-v" :class="[it.problem ? 'ui-neg' : it.ok ? 'ok' : '', error && 'stale']"><i v-if="it.ok || it.problem" class="dot" /><template v-if="it.ents?.length"><template v-for="(n, j) in it.ents" :key="n">{{ j ? ', ' : '' }}<EntityName kind="provider" :name="n" /></template></template><template v-else>{{ it.value }}</template></span>
                         </component>
                     </div>
                     <Notice v-for="t in alerts" :key="t" tone="error" :closable="false" :text="t"><template #icon><AlertTriangle :size="15" :stroke-width="2" /></template></Notice>
@@ -1445,7 +1515,7 @@ if (import.meta.env.DEV) {
                         <tr v-for="c in [...agentDialog.calls].reverse()" :key="c.id" class="r-link" @click="router.visit(`/calls?appel=${c.id}`)">
                             <td class="l ui-muted">{{ c.time?.slice(0, 5) }}</td>
                             <td class="l" :class="!c.number && 'zero'">{{ phone(c.number) }}</td>
-                            <td class="l ui-muted" :class="!c.source && 'zero'">{{ c.source || '—' }}</td>
+                            <td class="l ui-muted" :class="!c.source && 'zero'"><EntityName kind="source" :name="c.source || null" /></td>
                             <td class="l">{{ OUTCOMES[c.outcome] ?? c.outcome }}</td>
                             <td class="l" :class="!c.brand && 'zero'">{{ c.brand || '—' }}</td>
                             <td class="gs" :class="z(clock(c.agentSec))">{{ clock(c.agentSec) }}</td>

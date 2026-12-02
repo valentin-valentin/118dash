@@ -337,6 +337,18 @@ const sendError = ref(null)
 const tooLong = computed(() => draft.value.length > MAX)
 const canSend = computed(() => !!draft.value.trim() && !tooLong.value && !sending.value && !running.value)
 
+// Questions types, sans conversation ouverte (mots du glossaire de l'assistant : centres, Backup, notre serveur, reverse)
+const EXAMPLES = [
+    'Appels décrochés par centre et par jour la semaine dernière, avec la part de chaque centre',
+    'CA, reverse et bénéfice par source ce mois-ci, comparés au mois dernier',
+    'Combien d\'appels sont partis au Backup hier, et vers quelles marques ?',
+    'Part des appels sur notre serveur et chez Voxnode, heure par heure aujourd\'hui',
+    'Durée moyenne avec l\'agent, par agent, cette semaine et la précédente',
+]
+function useExample(x) {
+    draft.value = x
+    nextTick(focusInput)
+}
 function focusInput() {
     inputEl.value?.$el?.focus({ preventScroll: true })
 }
@@ -768,7 +780,7 @@ if (import.meta.env.DEV) {
             <div class="ui-head">
                 <h1 class="ui-h1">Assistant</h1>
                 <div class="ui-head-aside">
-                    <button v-if="C.id || C.loading || narrow" type="button" class="ui-btn" @click="newConv">Nouvelle conversation<span class="ui-kbd hide-m">N</span></button>
+                    <button type="button" class="ui-btn" @click="newConv">Nouvelle conversation<span class="ui-kbd hide-m">N</span></button>
                     <button type="button" class="ui-btn icon hide-m" title="Raccourcis clavier (?)" aria-label="Raccourcis clavier" :data-shot="narrow ? null : 'touches'" @click="keysOpen = true"><Keyboard :size="15" :stroke-width="2" /></button>
                 </div>
             </div>
@@ -824,6 +836,11 @@ if (import.meta.env.DEV) {
                             <div v-if="C.loading" class="as-skc"><div class="ui-sk" style="width: 30%" /><div class="ui-sk" style="height: 44px; margin-top: 12px" /><div class="ui-sk" style="width: 55%; margin-top: 24px" /><div class="ui-sk" style="width: 85%" /><div class="ui-sk" style="width: 70%" /><div class="ui-sk" style="height: 120px; margin-top: 24px" /></div>
                             <Notice v-else-if="C.error" tone="error" :closable="false" :text="`Impossible de charger la conversation : ${errText(C.error)}.`" action="Réessayer" @act="loadConv(C.id)" />
 
+                            <!-- Sans conversation : quelques questions types (mots du glossaire) ; un clic les met dans la saisie, sans envoyer -->
+                            <div v-if="!C.id && !C.loading && !C.error && !exchanges.length" class="as-sugs">
+                                <p class="as-sugs-t">Par exemple</p>
+                                <button v-for="x in EXAMPLES" :key="x" type="button" class="as-sug" @click="useExample(x)">{{ x }}</button>
+                            </div>
                             <article v-for="(e, ei) in exchanges" :key="e.key" class="as-ex">
                                 <div v-if="e.user_name || e.started_at" class="as-who">{{ [e.user_name, askTime(e.started_at)].filter(Boolean).join(' · ') }}</div>
                                 <div class="as-q">{{ e.question }}</div>
@@ -1040,6 +1057,11 @@ if (import.meta.env.DEV) {
 /* Copie de la réponse : sous le texte, l'icône alignée sur la marge du texte (le bouton a 5 px de retrait) */
 .as-af { display: flex; margin: -4px 0 0 -5px; }
 
+/* Questions types (sans conversation) : la colonne du texte, une question par ligne */
+.as-sugs { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: var(--as-col); }
+.as-sugs-t { margin: 0 0 2px; font-size: 13px; color: var(--tx-3); }
+.as-sug { max-width: 100%; padding: 8px 12px; border: 1px solid var(--line-2); border-radius: 9px; background: var(--bg); color: var(--tx); font: inherit; font-size: 14px; line-height: 20px; text-align: left; cursor: pointer; }
+.as-sug:hover { background: var(--bg-muted); }
 /* Saisie, collée en bas du volet */
 .as-in { flex: none; padding: 12px var(--as-edge) 16px 24px; border-top: 1px solid var(--line); background: var(--bg); }
 .as-in .as-in-w { max-width: var(--as-col); gap: 8px; }

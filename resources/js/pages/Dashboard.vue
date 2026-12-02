@@ -5,6 +5,7 @@ import { ChevronDown, ChevronRight, Columns3 } from 'lucide-vue-next'
 import { palette, pushRecent } from '@/lib/search'
 import AppLayout from '@/layouts/AppLayout.vue'
 import DetailDialog from '@/components/kit/DetailDialog.vue'
+import EntityName from '@/components/kit/EntityName.vue'
 import FilterPills from '@/components/kit/FilterPills.vue'
 import MonthStepper from '@/components/kit/MonthStepper.vue'
 import Notice from '@/components/kit/Notice.vue'
@@ -179,7 +180,7 @@ const COLS = computed(() => [
     ] : []),
     ...(f.with_quality ? [{ k: 'quality', label: 'Qualité', f: (v) => (v ? nf(v, 2) : '—'), tip: 'Score audio moyen, sur 4,4' }] : []),
     { k: 'ca', label: 'CA', f: eur, cmp: 'pct', gs: true },
-    ...(f.with_per_call ? [{ k: 'caCall', label: 'CA / appel', f: eur2, cmp: 'pct', tip: 'CA divisé par le nombre d’appels de 10 s et plus' }] : []),
+    ...(f.with_per_call ? [{ k: 'caCall', label: 'CA / appel', f: eur2, cmp: 'pct', tip: 'CA divisé par le nombre d’appels (tous les appels, comme la colonne Appels)' }] : []),
     { k: 'rev', label: 'Reverse', f: eur, cmp: 'pct' },
     { k: 'ben', label: 'Bénéfice', f: eur, cmp: 'pct', strong: true },
 ])
@@ -289,7 +290,7 @@ const SOURCE_COLS = [
     { k: 'displays', label: 'Affichages', tip: 'Numéros affichés ; robots exclus seulement en mode Navigateur ; dessous, l’écart' },
     { k: 'visitors', label: 'Visiteurs', tip: 'Visiteurs différents (adresse IP du visiteur) ; dessous, affichages par visiteur' },
     { k: 'robots', label: 'Robots', tip: 'Demandes reconnues comme venant d’un robot ; dessous, leur part' },
-    { k: 'calls', label: 'Appels', gs: true, tip: 'Appels de 10 s et plus de la source (seul le filtre Source s’applique) ; dessous, l’écart' },
+    { k: 'calls', label: 'Appels ≥ 10 s', gs: true, tip: 'Appels de 10 s et plus de la source (seul le filtre Source s’applique) ; dessous, l’écart' },
     { k: 'per100', label: 'App. / 100 aff.', tip: 'Appels de 10 s et plus pour 100 affichages service ouvert' },
     { k: 'closed', label: 'Service fermé', gs: true, tip: 'Affichages hors des heures d’ouverture ; dessous, leur part' },
     { k: 'noNumber', label: 'Sans numéro', tip: 'Demandes restées sans numéro libre ; dessous, leur part des demandes' },
@@ -365,10 +366,13 @@ const brandView = computed(() => {
     const allCalls = D.brands.calls_total ?? 0
     if (!top.length) return { items: [], legend: [], table: [], count, allCalls, topShare: 0 }
     const totalCalls = allCalls || rows.reduce((a, b) => a + b.calls, 0)
-    const sortedPc = top.map((b) => b.per_call).sort((a, b) => a - b)
+    // Niveaux sur le bénéfice par appel au centime (la précision affichée) : bornes de la légende sans chevauchement
+    // (« ≤ 4,22 € », « 4,23 € – 4,88 € »… « ≥ 6,10 € ») ; un niveau vide (deux bornes égales) n'est pas dans la légende
+    const cents = (v) => Math.round(v * 100)
+    const sortedPc = top.map((b) => cents(b.per_call)).sort((a, b) => a - b)
     const q = [0.2, 0.4, 0.6, 0.8].map((p) => sortedPc[Math.floor(p * (sortedPc.length - 1))])
-    const level = (v) => q.filter((x) => v > x).length
-    const legend = [0, 1, 2, 3, 4].map((i) => ({ i, label: i === 0 ? `≤ ${eur2(q[0])}` : i === 4 ? `> ${eur2(q[3])}` : `${eur2(q[i - 1])} – ${eur2(q[i])}` }))
+    const level = (v) => q.filter((x) => cents(v) > x).length
+    const legend = [0, 1, 2, 3, 4].filter((i) => i === 0 || i === 4 || q[i - 1] < q[i]).map((i) => ({ i, label: i === 0 ? `≤ ${eur2(q[0] / 100)}` : i === 4 ? `≥ ${eur2((q[3] + 1) / 100)}` : `${eur2((q[i - 1] + 1) / 100)} – ${eur2(q[i] / 100)}` }))
     const items = top.map((b) => {
         const l = level(b.per_call)
         return {
@@ -379,6 +383,7 @@ const brandView = computed(() => {
             ink: `var(--rk-${l}-ink)`,
             // plural : espace insécable ordinaire (l'espace fine de fr-FR n'a presque pas de chasse hors des chiffres tabulaires)
             lines: [`${eur2(b.per_call)} / appel`, plural(b.calls, 'appel')],
+            href: b.id ? brandHref(b) : null,
             tip: [['Appels', nf(b.calls)], ['Bénéfice', eur(b.benefice)], ['Bénéfice / appel', eur2(b.per_call)], ['CA', eur(b.ca)], ['Durée moyenne', ms(b.avg_duration)]],
         }
     })
@@ -386,6 +391,14 @@ const brandView = computed(() => {
     const table = [...rows].sort((a, b) => (b[k] ?? 0) - (a[k] ?? 0)).slice(0, 15)
     return { items, legend, table, count, allCalls, topCount: top.length, topShare: totalCalls ? (top.reduce((a, b) => a + b.calls, 0) / totalCalls) * 100 : 0 }
 })
+
+// Fiche d'une marque : lien réel (⌘-clic, clic du milieu : nouvel onglet) ; clic sur la rangée hors du nom : même fiche
+const brandHref = (b) => `/brands/${b.id}/edit`
+function openBrand(e, b) {
+    if (!b.id || e.target.closest('a')) return
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) window.open(brandHref(b), '_blank')
+    else if (e.button === 0) window.location.assign(brandHref(b))
+}
 
 // ─── Sources ──────────────────────────────────────────────────────────────────
 const MODES = { browser: 'Navigateur', server_ip: 'Serveur + IP', server: 'Serveur' }
@@ -614,8 +627,9 @@ if (import.meta.env.DEV) {
                         <tbody v-if="!brandView"><tr v-for="n in 5" :key="n"><td :colspan="BRAND_COLS.length + 1"><div class="ui-sk" /></td></tr></tbody>
                         <tbody v-else-if="!brandView.table.length"><tr><td :colspan="BRAND_COLS.length + 1" class="l empty">{{ brandView.allCalls ? (brandView.allCalls > 1 ? `Aucun des ${nf(brandView.allCalls)} appels n'a de marque.` : `L'appel n'a pas de marque.`) : emptyCalls() }}</td></tr></tbody>
                         <tbody v-else>
-                            <tr v-for="(b, i) in brandView.table" :key="b.name" class="r-plain">
-                                <td class="l"><span class="rank">{{ i + 1 }}</span>{{ b.name }}</td>
+                            <!-- Rangée : la fiche de la marque (vrai lien sur le nom : ⌘-clic, nouvel onglet) ; sans fiche, rien ne s'ouvre -->
+                            <tr v-for="(b, i) in brandView.table" :key="b.name" :class="b.id ? 'r-link' : 'r-plain'" @click="openBrand($event, b)" @auxclick="openBrand($event, b)">
+                                <td class="l"><span class="rank">{{ i + 1 }}</span><a v-if="b.id" :href="brandHref(b)" class="bl">{{ b.name }}</a><template v-else>{{ b.name }}</template></td>
                                 <td v-for="c in BRAND_COLS" :key="c.k" :class="[c.gs && 'gs', c.strong && 'strong', isNil(c.f(b[c.k])) && 'zero']"><div class="v">{{ c.f(b[c.k]) }}</div></td>
                             </tr>
                         </tbody>
@@ -651,7 +665,7 @@ if (import.meta.env.DEV) {
                                 <td v-for="c in srcCols" :key="c.k" :class="[sourceRows.total[c.k].gs && 'gs', isNil(sourceRows.total[c.k].v) && 'zero']" :title="sourceRows.total[c.k].tip"><div class="v">{{ sourceRows.total[c.k].v }}</div><div class="d" :class="sourceRows.total[c.k].dir">{{ sourceRows.total[c.k].c }}</div></td>
                             </tr>
                             <tr v-for="r in sourceRows.rows" :key="r.id" class="r-link" @click="openSource(r)">
-                                <td class="l"><span class="lbl">{{ r.name }}</span></td>
+                                <td class="l"><span class="lbl"><EntityName kind="source" :name="r.name" /></span></td>
                                 <td v-if="!noDisp" class="l" :class="!r.mode && 'zero'"><span v-if="r.mode" class="ui-tag">{{ r.mode }}</span><template v-else>—</template></td>
                                 <td v-for="c in srcCols" :key="c.k" :class="[r.c[c.k].gs && 'gs', isNil(r.c[c.k].v) && 'zero']" :title="r.c[c.k].tip"><div class="v">{{ r.c[c.k].v }}</div><div class="d" :class="r.c[c.k].dir">{{ r.c[c.k].c }}</div></td>
                             </tr>
@@ -681,7 +695,7 @@ if (import.meta.env.DEV) {
                             </tr>
                             <tr v-for="r in companyRows.rows" :key="r.name" class="r-plain">
                                 <td v-if="r.none" class="l" title="Appels sans company (Jour par jour − somme des companies)"><span class="lbl ui-muted">{{ r.name }}</span></td>
-                                <td v-else class="l"><span class="lbl"><i class="ui-sw" :class="`c-${r.color}`" />{{ r.name }}</span></td>
+                                <td v-else class="l"><span class="lbl"><EntityName kind="company" :name="r.name" :color="r.color" /></span></td>
                                 <td v-for="(c, i) in r.cells" :key="i" :class="[c.gs && 'gs', c.strong && 'strong', isNil(c.v) && 'zero']" :title="c.tip"><div class="v">{{ c.v }}</div><div class="d" :class="c.dir">{{ c.c }}</div></td>
                             </tr>
                         </tbody>
@@ -746,6 +760,8 @@ if (import.meta.env.DEV) {
 .rank { display: inline-block; width: 26px; color: var(--tx-4); }
 .sort-i { display: inline-block; margin-left: 3px; vertical-align: -1px; }
 .tm-head { display: flex; align-items: center; gap: 16px; font-size: 12.5px; }
+.bl { color: inherit; text-decoration: none; }
+.bl:hover { color: var(--acc); }
 .tm-legend { margin-left: auto; display: flex; gap: 14px; color: var(--tx-2); white-space: nowrap; }
 .lg-item { display: inline-flex; align-items: center; gap: 6px; }
 .lg-item i { width: 12px; height: 12px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--line-2); }

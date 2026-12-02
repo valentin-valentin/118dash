@@ -345,6 +345,8 @@ const heardMain = computed(() => D.data?.heard?.main ?? null)
 // Au-delà de 7 jours, un appel non transcrit ne le sera plus (fenêtre de la transcription, voxnode118) : « non transcrite » (O6)
 const olderThan7 = (iso) => !!iso && Date.now() - new Date(iso).getTime() > 7 * 864e5
 const stale = computed(() => olderThan7(D.data?.last_at))
+// Au moins un appel transcrit (transcript non NULL, même règle que BrandRequestTriage : $transcribed)
+const transcribed = computed(() => !!D.data?.calls.some((c) => c.transcript !== null))
 
 // Appels de l'action : ceux du groupe encore cochés, et les semblables inclus
 const actionIds = () => [
@@ -545,6 +547,8 @@ watch(fNorm, (n) => {
     if (!F.countryTouched && n) F.country = n.startsWith('+32') ? 'BE' : n.startsWith('+49') ? 'DE' : 'FR'
     if (!n) F.can_transfer = false
 })
+// Types existants en suggestions du champ Type (texte libre), libellé français à côté, comme la fiche d'une marque
+const TYPES = computed(() => props.types.map((t) => ({ value: t, label: typeLabel(t) })).sort((x, y) => x.label.localeCompare(y.label, 'fr')))
 const fGuard = computed(() => {
     const k = brandKey(F.name)
     if (!k) return null
@@ -559,11 +563,12 @@ async function submitCreate() {
     if (!brandKey(F.name)) return (F.errors = { name: 'Le nom doit contenir des lettres ou des chiffres.' })
     if (F.phonenumber.trim() && !fNorm.value) return (F.errors = { phonenumber: 'Numéro non reconnu : 01 23 45 67 89, +33…, +32… ou +49….' })
     if (fGuard.value) return (F.errors = { name: `${fGuard.value.name} existe déjà.` })
+    if (!String(F.type ?? '').trim()) return (F.errors = { type: 'Le type est obligatoire.' })
     const ids = actionIds()
     const keys = [D.key, ...D.inc]
     const name = D.data.name
     const body = {
-        ids, name: F.name.trim(), phonenumber: fNorm.value, country: F.country, type: F.type, can_transfer: !!fNorm.value && F.can_transfer,
+        ids, name: F.name.trim(), phonenumber: fNorm.value, country: F.country, type: F.type.trim(), can_transfer: !!fNorm.value && F.can_transfer,
         transfer_announcement: F.transfer_announcement, aliases: fAliases.value.filter((a) => a.checked).map((a) => a.name), note: F.note || null, scenario: F.scenario || null,
     }
     F.busy = true
@@ -652,6 +657,17 @@ const recapConf = computed(() => {
 })
 const recapPfx = computed(() => R.rows.length > 0 && R.rows.every((r) => PFX.test(r.lot.motif)))
 const recapCommon = computed(() => recapMotif.value ?? [recapPfx.value ? 'même numéro' : null, recapConf.value ? `confiance ${recapConf.value}` : null].filter(Boolean).join(' · '))
+// Sous-titre : « chaque demande à la fiche proposée par le nom tapé », « … par le même numéro · confiance haute » ; le motif
+// se lit comme une phrase, la confiance reste après le point médian
+const byPhrase = (m) => `le ${m.replace(/(, | et )nom /g, '$1le nom ')}`
+const recapSub = computed(() => {
+    const [first, ...rest] = recapCommon.value ? recapCommon.value.split(' · ') : []
+    const motif = first && !first.startsWith('confiance') ? first : null
+    const tail = [...(motif ? [] : first ? [first] : []), ...rest]
+    return `chaque demande à la fiche proposée${motif ? ` par ${byPhrase(motif)}` : ''}${tail.length ? ` · ${tail.join(' · ')}` : ''}`
+})
+// Seconde ligne des rangées (nom entendu, extrait, motif, raison) : seulement si une rangée au moins en a une
+const recap2 = computed(() => R.rows.some((r) => r.heard || (r.lot.heard && r.lot.listen?.quote) || recapEach(r) || r.reason))
 const recapEach = (r) => (recapMotif.value ? '' : [recapPfx.value ? r.lot.motif.replace(PFX, '') : r.lot.motif, recapConf.value == null && r.lot.confidence ? `confiance ${r.lot.confidence}` : null].filter(Boolean).join(' · '))
 async function applyLot() {
     if (R.busy || R.sent || !recapOn.value.length || Date.now() - R.openedAt < 300) return
@@ -696,6 +712,8 @@ function recapKey(e) {
     if (e.repeat) return false
     if (e.key === 'ArrowDown') return (R.active = Math.min(R.rows.length - 1, R.active + 1)), true
     if (e.key === 'ArrowUp') return (R.active = Math.max(0, R.active - 1)), true
+    // x sans ligne marquée : marque la première (le x suivant la retire), plutôt que de ne rien faire
+    if (e.key === 'x' && !R.sent && R.active < 0 && R.rows.length) return (R.active = 0), true
     if (e.key === 'x' && !R.sent && R.rows[R.active]) return (R.rows[R.active].on = !R.rows[R.active].on), true
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) return applyLot(), true
     return false
@@ -807,6 +825,9 @@ const disagreeSub = computed(() => {
 // Barre de décision : bouton principal selon l'état
 const primary = computed(() => {
     if (!D.data || readOnly.value) return null
+    // Le nom tapé est déjà une fiche (« X existe déjà ») : le bouton principal associe à X, comme le lien ; Créer passe en
+    // secondaire (le serveur refuse une fiche au même nom : il dit pourquoi sous le champ)
+    if (D.mode === 'F' && fGuard.value) return { label: fGuard.value.enabled === false ? `Réactiver et associer à ${fGuard.value.name}` : `Associer à ${fGuard.value.name}`, kbd: '⌘↵', act: associateInstead }
     if (D.mode === 'F') return { label: `Créer ${F.name.trim() || 'la marque'}`, kbd: '⌘↵', act: submitCreate, busy: F.busy }
     const c = desC.value
     // Aucun nom coché alors qu'il y en a à proposer : le bouton le dit (O1) ; la touche a coche le premier
@@ -831,7 +852,7 @@ function onKey(e) {
             return true
         }
         if (mod && e.key === 'Enter' && D.mode === 'F' && t.closest('.rq-form')) {
-            if (!e.repeat && !locked()) submitCreate()
+            if (!e.repeat && !locked()) primary.value?.act()
             return true
         }
         // Entrée seule dans un champ du formulaire : rien (seul ⌘↵ crée, O1 du tour 2) ; touche prise pour que le navigateur
@@ -858,7 +879,9 @@ function onKey(e) {
         if (e.key === 'Enter') {
             if (locked()) return true
             if (checked.value.length) openRecap()
-            else if (D.mode === 'F') submitCreate()
+            else if (D.mode === 'F') primary.value?.act()
+            // Aucune case cochée : le lot de la pile, comme le lien « Récapitulatif » (seulement là où il est affiché)
+            else if (!qKey.value && pileLot.value.length) openRecap(true)
             return true
         }
         return false
@@ -960,7 +983,7 @@ function stepPile(d) {
 }
 const keysOpen = ref(false)
 const KEYS = [
-    { title: 'Demandes', rows: [['↓ · j', 'demande suivante'], ['↑ · k', 'demande précédente'], ['Maj J · Maj K', 'pile suivante, précédente'], ['s', 'passer (en bas de la pile)'], ['x', 'cocher pour le lot'], ['Maj ↑ · Maj ↓', 'étendre la sélection'], ['⌘↵', 'lignes cochées : récapitulatif du lot'], ['u', 'annuler la dernière action'], ['Échap', 'décocher, retirer la marque, fermer']] },
+    { title: 'Demandes', rows: [['↓ · j', 'demande suivante'], ['↑ · k', 'demande précédente'], ['Maj J · Maj K', 'pile suivante, précédente'], ['s', 'passer (en bas de la pile)'], ['x', 'cocher pour le lot'], ['Maj ↑ · Maj ↓', 'étendre la sélection'], ['⌘↵', 'récapitulatif du lot (lignes cochées, sinon toute la pile)'], ['u', 'annuler la dernière action'], ['Échap', 'décocher, retirer la marque, fermer']] },
     { title: 'Décider', rows: [['1 – 5', 'désigner la candidate'], ['↵', 'associer, ou ouvrir le formulaire'], ['a', 'cocher le nom tapé'], ['/', 'chercher une marque'], ['c', 'créer la marque'], ['n puis 1 – 5', 'créer avec ce numéro'], ['⌫ · Suppr', 'classer sans marque'], ['o', 'fiche de la marque désignée'], ['g', 'chercher sur Google']] },
     { title: 'Écouter', rows: [['espace', 'écouter, pause'], ['← · →', '5 s avant, après'], ['0', 'revenir au nom'], ['Maj ← · Maj →', 'appel précédent, suivant']] },
     { title: 'Formulaire', rows: [['⌘↵', 'créer la marque'], ['Échap', 'sortir du champ, puis fermer']] },
@@ -996,7 +1019,10 @@ onMounted(() => {
     offKeys = pushKeys(onKey)
     loadBrands()
     timers.push(setInterval(() => document.visibilityState === 'visible' && tab.value === 'pending' && loadList(), 30000))
-    timers.push(setInterval(() => D.key && tab.value === 'pending' && hold(D.key), 60000))
+    // Réservation renouvelée seulement quand l'onglet est visible : un onglet oublié derrière les autres la laisse expirer
+    // (90 s, BrandRequestController::hold), la demande redevient libre pour les autres postes. Au retour, onVisible relit la
+    // liste ; prise entre-temps par un autre poste, la demande n'est pas reprise
+    timers.push(setInterval(() => document.visibilityState === 'visible' && D.key && tab.value === 'pending' && !byKey.value.get(D.key)?.held && hold(D.key), 60000))
     document.addEventListener('visibilitychange', onVisible)
     window.addEventListener('pagehide', releaseOnLeave)
 })
@@ -1053,6 +1079,25 @@ if (import.meta.env.DEV) {
             await openWhere((x) => x.pile === 5, (x) => !x.designated)
             openForm()
             await until(() => document.getElementById('f-name'))
+        },
+        // Formulaire dont le nom est déjà une fiche : « X existe déjà · Associer plutôt », bouton principal « Associer à X »
+        'associer-plutot': async () => {
+            await openWhere((x) => x.pile === 5, (x) => !x.designated)
+            openForm()
+            await until(() => palette.brands && document.getElementById('f-name'))
+            F.name = palette.brands.find((b) => b.enabled && b.keys[0] && b.name.length < 24).name
+            await nextTick()
+        },
+        // Palette sur un nom porté par plusieurs fiches : pays, type et n° distinguent les homonymes
+        'palette-homonymes': async () => {
+            await openWhere(() => true)
+            await until(() => palette.brands)
+            const seen = new Map()
+            const name = palette.brands.find((b) => b.keys[0] && (seen.has(b.keys[0]) || !seen.set(b.keys[0], b)))?.name
+            if (!name) throw new Error('aucune fiche en double')
+            palette.query = name
+            palette.open = true
+            await nextTick()
         },
         // Sans désaccord en base : une demande à plusieurs candidates, lue comme un désaccord (numéro → l'une, nom → l'autre)
         desaccord: async () => {
@@ -1303,7 +1348,8 @@ watch(narrow, (n) => !n && (mobileDz.value = false))
                                 <span class="rq-acts">
                                     <button type="button" class="ui-btn" title="Chercher une marque (/)" data-shot="palette" @click="openPalette"><span class="bl">Chercher</span><span class="ui-kbd">/</span></button>
                                     <button v-if="D.mode !== 'F'" type="button" class="ui-btn" title="Créer la marque (c)" @click="openForm()"><span class="bl">Créer</span><span class="ui-kbd">c</span></button>
-                                    <button v-else type="button" class="ui-btn" title="Fermer le formulaire (Échap)" @click="closeForm"><span class="bl">Fermer<span class="hide-m"> le formulaire</span></span><span class="ui-kbd">Échap</span></button>
+                                    <button v-if="D.mode === 'F' && fGuard" type="button" class="ui-btn" :title="`${fGuard.name} existe déjà : une autre fiche à ce nom sera refusée`" @click="submitCreate"><span class="bl">Créer</span></button>
+                                    <button v-if="D.mode === 'F'" type="button" class="ui-btn" title="Fermer le formulaire (Échap)" @click="closeForm"><span class="bl">Fermer<span v-if="!fGuard" class="hide-m"> le formulaire</span></span><span class="ui-kbd">Échap</span></button>
                                     <button type="button" class="ui-btn" title="Classer sans marque (⌫)" @click="ignore"><span class="bl">Sans marque</span><span class="ui-kbd">⌫</span></button>
                                     <button type="button" class="ui-btn" title="Passer, en bas de la pile (s)" @click="skipRequest"><span class="bl">Passer</span><span class="ui-kbd">s</span></button>
                                 </span>
@@ -1317,7 +1363,9 @@ watch(narrow, (n) => !n && (mobileDz.value = false))
                                 <p class="rq-meta">
                                     <span v-if="heardMain">entendu <b>{{ heardMain }}</b></span>
                                     <span v-else-if="D.data.heard.state === 'never'">marque jamais nommée dans l'appel</span>
-                                    <span v-else>{{ stale ? 'non transcrite' : 'pas encore transcrite' }}</span>
+                                    <!-- heard_names NULL : sans transcription, « non transcrite » ou « pas encore transcrite » ; transcrite mais
+                                         sans nom enregistré (heard_names NULL à côté d'une transcription), « aucun nom repéré » -->
+                                    <span v-else>{{ transcribed ? 'aucun nom repéré' : stale ? 'non transcrite' : 'pas encore transcrite' }}</span>
                                     · {{ plural(D.data.calls.length, 'appel', 'appels') }}
                                     · {{ D.data.support ? (D.data.support === D.data.calls.length ? 'Support' : `118 500 : ${nf(D.data.calls.length - D.data.support)} · Support : ${nf(D.data.support)}`) : '118 500' }}
                                     · {{ day(D.data.first_at) === day(D.data.last_at) ? day(D.data.first_at) : `${day(D.data.first_at)}\u00a0–\u00a0${day(D.data.last_at)}` }}
@@ -1332,7 +1380,7 @@ watch(narrow, (n) => !n && (mobileDz.value = false))
                                 <div v-if="D.data.calls.length > 1" class="rq-asr rq-hrow" aria-label="Appels de la demande">
                                     <span class="rq-asl">Appels</span>
                                     <div class="rq-chips">
-                                        <button v-for="(c, k) in D.data.calls" :key="c.id" type="button" class="ui-chip" :class="[!D.off.includes(c.id) && 'on', k === D.call && 'cur']" :aria-current="k === D.call ? 'true' : null" :title="`${D.off.includes(c.id) ? 'Appel retiré de l\'action' : 'Appel compris dans l\'action'}${k === D.call ? ' · montré dessous' : ''}`" @click="toggleOff(c.id)"><span class="dt">{{ dayTime(c.at) }}</span><span class="fact">{{ agentName(c.agent) }}</span></button>
+                                        <button v-for="(c, k) in D.data.calls" :key="c.id" type="button" class="ui-chip" :class="[!D.off.includes(c.id) && 'on', k === D.call && 'cur']" :aria-current="k === D.call ? 'true' : null" :title="`${c.name !== D.data.name ? `Tapé « ${c.name} » · ` : ''}${D.off.includes(c.id) ? 'Appel retiré de l\'action' : 'Appel compris dans l\'action'}${k === D.call ? ' · montré dessous' : ''}`" @click="toggleOff(c.id)"><span class="dt">{{ dayTime(c.at) }}</span><span class="fact">{{ agentName(c.agent) }}</span></button>
                                     </div>
                                 </div>
                                 <div v-if="curItem?.similar.length" class="rq-asr rq-hrow">
@@ -1418,13 +1466,15 @@ watch(narrow, (n) => !n && (mobileDz.value = false))
                                             <template v-for="(o, k) in fOwners" :key="o.id">{{ k || (fNorm && (formatPhone(fNorm) !== F.phonenumber.trim() || F.why)) ? ' · ' : '' }}déjà le numéro de <a :href="`/brands/${o.id}/edit`" target="_blank" class="ui-lnk">{{ o.name }}</a></template>
                                         </span>
                                     </FormRow>
-                                    <FormRow label="Type" for="f-type"><SelectField id="f-type" v-model="F.type" :options="types.map((t) => ({ value: t, label: typeLabel(t) }))" width="234px" /></FormRow>
+                                    <!-- Type : texte libre avec les types existants en suggestions, comme la fiche d'une marque -->
+                                    <FormRow label="Type" for="f-type" :error="F.errors.type"><input id="f-type" v-model="F.type" class="ui-input rq-type" :class="F.errors.type && 'bad'" list="f-types" maxlength="255" autocomplete="off" spellcheck="false" placeholder="Choisir ou saisir" /><datalist id="f-types"><option v-for="t in TYPES" :key="t.value" :value="t.value">{{ t.label }}</option></datalist></FormRow>
                                     <FormRow label="Pays" for="f-country"><SelectField id="f-country" v-model="F.country" :options="[{ value: 'FR', label: 'France' }, { value: 'BE', label: 'Belgique' }, { value: 'DE', label: 'Allemagne' }]" width="234px" @update:model-value="F.countryTouched = true" /></FormRow>
                                     <FormRow label="Transfert">
                                         <span class="rq-sw"><label class="ui-switch" :title="fNorm ? '' : 'Sans numéro de transfert'"><input v-model="F.can_transfer" type="checkbox" role="switch" :disabled="!fNorm" aria-label="Transfert" /><i /></label>{{ F.can_transfer && fNorm ? 'oui' : 'non' }}</span>
                                     </FormRow>
                                     <FormRow label="Message">
-                                        <span class="rq-sw" title="Message lu au client avant le transfert"><label class="ui-switch"><input v-model="F.transfer_announcement" type="checkbox" role="switch" aria-label="Message avant transfert" /><i /></label>{{ F.transfer_announcement ? 'oui' : 'non' }}</span>
+                                        <!-- Sans transfert, le message n'est pas lu : piste neutre et texte grisé, comme la fiche d'une marque -->
+                                        <span class="rq-sw" :title="F.can_transfer && fNorm ? 'Message lu au client avant le transfert' : 'Lu seulement si Transfert'"><label class="ui-switch" :class="!(F.can_transfer && fNorm) && 'idle'"><input v-model="F.transfer_announcement" type="checkbox" role="switch" aria-label="Message avant transfert" /><i /></label><span :class="!(F.can_transfer && fNorm) && 'ui-muted'">{{ F.transfer_announcement ? 'oui' : 'non' }}<template v-if="!(F.can_transfer && fNorm)"> (lu seulement si Transfert)</template></span></span>
                                     </FormRow>
                                     <FormRow label="Autres noms">
                                         <div v-if="fAliases.length" class="rq-chips"><button v-for="a in fAliases" :key="a.name" type="button" class="ui-chip" :class="a.checked && 'on'" @click="a.checked = !a.checked">{{ a.name }}<span class="fact">{{ a.source }}</span></button></div>
@@ -1464,8 +1514,9 @@ watch(narrow, (n) => !n && (mobileDz.value = false))
                                     </div>
                                     <dl class="ui-facts">
                                         <div><dt>Appel</dt><dd class="segs"><span>{{ dayTime(call.at) }}</span><span>{{ lineLabel(call.called) }}</span><span>{{ agentName(call.agent) }}</span><span>{{ call.duration ? `${ms(call.duration)} avec l'agent` : 'durée inconnue' }}</span></dd></div>
-                                        <!-- Nom tapé et noms entendus : seulement ce que l'en-tête ne dit pas déjà (D10) -->
-                                        <div v-if="call.name !== D.data.name"><dt>Nom tapé</dt><dd>{{ call.name }}</dd></div>
+                                        <!-- Noms entendus : seulement ce que l'en-tête ne dit pas déjà (D10). Le nom tapé est dit une fois, dans
+                                             l'en-tête (« tapé aussi … ») ; celui de chaque appel est dans l'infobulle de sa pastille -->
+
                                         <div v-if="alsoHeard.length"><dt>{{ heardMain ? 'Aussi entendu' : 'Noms entendus' }}</dt><dd>{{ alsoHeard.join(', ') }}</dd></div>
                                         <div><dt>Cet appel</dt><dd>{{ outcomeText(call.outcome) }}</dd></div>
                                         <div v-if="callerText(call)"><dt>Même appelant</dt><dd>{{ callerText(call) }}</dd></div>
@@ -1522,20 +1573,20 @@ watch(narrow, (n) => !n && (mobileDz.value = false))
         <ShortcutSheet v-model:open="keysOpen" :groups="KEYS" />
 
         <!-- Récapitulatif du lot : le tableau défile, en-têtes collés ; le bouton reste visible dans le pied (D1) -->
-        <DetailDialog v-model:open="R.open" :title="R.sent ? 'Lot envoyé' : `Associer ${plural(recapOn.length, 'demande', 'demandes')}`" :sub="R.sent ? `${plural(R.rows.filter((r) => r.state === 'done').length, 'associée', 'associées')} · ${plural(R.rows.filter((r) => r.state && r.state !== 'done').length, 'non faite', 'non faites')}` : `chaque demande à la fiche proposée${recapCommon ? ` · ${recapCommon}` : ''}`" :on-key="recapKey">
+        <DetailDialog v-model:open="R.open" :title="R.sent ? 'Lot envoyé' : `Associer ${plural(recapOn.length, 'demande', 'demandes')}`" :sub="R.sent ? `${plural(R.rows.filter((r) => r.state === 'done').length, 'associée', 'associées')} · ${plural(R.rows.filter((r) => r.state && r.state !== 'done').length, 'non faite', 'non faites')}` : recapSub" :on-key="recapKey">
             <table class="ui-table rc-t">
                     <thead><tr><th v-if="!R.sent" class="l rc-ck"><input type="checkbox" class="ck ui-check" :checked="recapOn.length === R.rows.length" :indeterminate.prop="recapOn.length > 0 && recapOn.length < R.rows.length" aria-label="Inclure toutes les demandes" @change="R.rows.forEach((r) => (r.on = $event.target.checked))" /></th><th class="l">Demande</th><th class="l" :title="recapMotif ? '' : 'Dessous : le motif de la proposition'">Marque</th><th class="l">{{ R.sent ? 'Autres noms ajoutés' : 'Autres noms à ajouter' }}</th><th>Appels</th><th v-if="R.sent" class="l">État</th></tr></thead>
                     <tbody>
                         <tr v-for="(r, i) in R.rows" :key="r.key" class="r-plain" :class="[i === R.active && 'r-sel', !r.on && 'off']" @click="R.active = i">
                             <!-- Après l'envoi, un compte rendu : plus de cases (O5) -->
                             <td v-if="!R.sent" class="l rc-ck"><input v-model="r.on" type="checkbox" class="ck ui-check" :aria-label="`Inclure ${r.name}`" /></td>
-                            <td class="l rc-w"><div class="lbl">{{ r.name }}</div><div class="sub">{{ r.heard ? `entendu ${r.heard}` : '' }}<template v-if="r.lot.heard && r.lot.listen?.quote"> · <button type="button" class="ui-lnk" @click.stop="playLot(r)">▶ « {{ r.lot.listen.quote }} »</button></template></div></td>
+                            <td class="l rc-w"><div class="lbl">{{ r.name }}</div><div v-if="recap2" class="sub">{{ r.heard ? `entendu ${r.heard}` : '' }}<template v-if="r.lot.heard && r.lot.listen?.quote"> · <button type="button" class="ui-lnk" @click.stop="playLot(r)">▶ « {{ r.lot.listen.quote }} »</button></template></div></td>
                             <!-- Motif sous la fiche quand il varie d'une ligne à l'autre (comme les candidates du dossier), sinon une fois dans le sous-titre -->
-                            <td class="l rc-w"><div class="v">{{ r.lot.brand.name }}</div><div class="d">{{ recapEach(r) }}</div></td>
+                            <td class="l rc-w"><div class="v">{{ r.lot.brand.name }}</div><div v-if="recap2" class="d">{{ recapEach(r) }}</div></td>
                             <td v-if="R.sent" class="l rc-al" :class="!r.aliases.length && 'zero'" :title="r.aliases.map((a) => a.name).join(', ')"><div class="v rc-sent" data-ui-ok>{{ r.aliases.map((a) => a.name).join(', ') || '—' }}</div></td>
                             <td v-else class="l rc-al"><div class="rq-chips" data-ui-ok><button v-for="a in r.aliases" :key="a.name" type="button" :title="a.name" class="ui-chip" :class="a.checked && 'on'" :disabled="R.sent" @click.stop="a.checked = !a.checked"><span class="cut">{{ a.name }}</span></button><span v-if="!r.aliases.length" class="ui-muted">—</span></div></td>
-                            <td><div class="v">{{ nf(r.calls) }}</div><div class="d" /></td>
-                            <td v-if="R.sent" class="l"><div class="v" :class="r.state === 'refused' ? 'ui-neg' : r.state === 'handled' && 'rc-other'">{{ STATE[r.state] ?? '—' }}</div><div class="d">{{ r.reason ?? '' }}</div></td>
+                            <td><div class="v">{{ nf(r.calls) }}</div><div v-if="recap2" class="d" /></td>
+                            <td v-if="R.sent" class="l"><div class="v" :class="r.state === 'refused' ? 'ui-neg' : r.state === 'handled' && 'rc-other'">{{ STATE[r.state] ?? '—' }}</div><div v-if="recap2" class="d">{{ r.reason ?? '' }}</div></td>
                         </tr>
                     </tbody>
                 </table>
@@ -1713,6 +1764,7 @@ watch(narrow, (n) => !n && (mobileDz.value = false))
 @media (min-width: 601px) { .rq-f :deep(.kit-fr) { grid-template-columns: 132px minmax(0, 1fr); column-gap: 12px; } }
 .rq-f #f-name { width: 480px; max-width: 100%; }
 .rq-guard { font-size: 12.5px; color: var(--warn); }
+.rq-type { width: 234px; max-width: 100%; }
 .rq-num { display: flex; gap: 8px; width: 480px; max-width: 100%; }
 .rq-num .ui-input { flex: 1; min-width: 0; }
 .rq-fh { font-size: 12px; color: var(--tx-3); }

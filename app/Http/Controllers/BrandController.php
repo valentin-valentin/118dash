@@ -221,22 +221,37 @@ class BrandController extends Controller
                 break;
         }
 
-        $sortable = ['id', 'name', 'type', 'country', 'enabled', 'can_transfer', 'transfer_announcement', 'updated_at'];
+        // Transferts des 30 derniers jours et leur durée, pour toutes les fiches (gardés 5 min) : même règle que la palette et les
+        // candidates des Marques demandées (BrandTransfers : fiches au même nom comptées par numéro, transferts communs
+        // signalés, A6) ; calculés pour toute la liste, ils se trient comme les autres colonnes
+        $transfers = BrandTransfers::all();
+        $durations = BrandTransfers::allDurations();
+
+        $sortable = ['id', 'name', 'type', 'country', 'enabled', 'can_transfer', 'transfer_announcement', 'updated_at', 'transfers_30d', 'duration'];
         $sort = in_array($request->sort, $sortable) ? $request->sort : 'name';
         $dir = $request->dir === 'desc' ? 'desc' : 'asc';
         $perPage = min((int) $request->input('per_page', 50), 500);
         if ($order && !$request->filled('sort')) {
             $query->orderByRaw('FIELD(id, ' . implode(',', array_map('intval', $order)) . ')');
+        } elseif (in_array($sort, ['transfers_30d', 'duration'], true)) {
+            // Tri sur une valeur calculée : ordre des fiches filtrées établi ici, puis la page lue dans cet ordre. Durée : la
+            // moyenne ; fiches sans transfert toujours en dernier ; à égalité, le nom
+            $value = fn ($id) => $sort === 'transfers_30d' ? ($transfers[$id]['n'] ?? 0) : ($durations[$id]['avg'] ?? null);
+            $ids = (clone $query)->orderBy('name')->orderBy('id')->pluck('id')->all();
+            $rank = array_flip($ids);
+            usort($ids, function ($a, $b) use ($value, $dir, $rank) {
+                [$va, $vb] = [$value($a), $value($b)];
+                if ($va === null || $vb === null) {
+                    return ($va === null) <=> ($vb === null) ?: $rank[$a] <=> $rank[$b];
+                }
+
+                return ($dir === 'desc' ? $vb <=> $va : $va <=> $vb) ?: $rank[$a] <=> $rank[$b];
+            });
+            $query->orderByRaw($ids ? 'FIELD(id, ' . implode(',', array_map('intval', $ids)) . ')' : 'id');
         } else {
             $query->orderBy($sort, $dir)->orderBy('id');
         }
         $paginator = $query->paginate($perPage);
-
-        // Transferts des 30 derniers jours vers chaque fiche de la page : même règle que la palette et les candidates des
-        // Marques demandées (BrandTransfers : fiches au même nom comptées par numéro, transferts communs signalés, A6)
-        $transfers = BrandTransfers::forBrands($paginator->items());
-        // Durée des transferts arrivés à la marque (sans ceux renvoyés au service interne), même attribution aux fiches
-        $durations = BrandTransfers::durations($paginator->items());
 
         return response()->json([
             'items' => collect($paginator->items())->map(fn ($b) => [

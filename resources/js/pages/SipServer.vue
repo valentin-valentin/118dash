@@ -4,6 +4,7 @@ import { Head, router } from '@inertiajs/vue3'
 import { ArrowDown, ArrowUp, ChevronRight, Pause, Play, Trash2, X } from 'lucide-vue-next'
 import AppLayout from '@/layouts/AppLayout.vue'
 import AudioBar from '@/components/kit/AudioBar.vue'
+import EntityName from '@/components/kit/EntityName.vue'
 import ConfirmDialog from '@/components/kit/ConfirmDialog.vue'
 import CopyButton from '@/components/kit/CopyButton.vue'
 import DetailDialog from '@/components/kit/DetailDialog.vue'
@@ -421,13 +422,14 @@ const nw = (t) => (String(t).length <= 28 ? 'sv-nw' : undefined)
 const lastRun = computed(() => tel.value?.regulator?.last_run ?? null)
 const regAge = computed(() => (lastRun.value?.at ? Math.max(0, Math.round((now.value - new Date(lastRun.value.at).getTime()) / 1000)) : null))
 const regStopped = computed(() => !!tel.value?.regulator_present && (regAge.value == null || regAge.value > 120))
-// Dernière décision mise en forme à partir des champs (agents visés chez nous sur les agents en ligne) ; texte brut du régulateur en infobulle.
+// Dernière décision mise en forme à partir des champs (agents à déplacer chez nous, agents en ligne) ; texte brut du régulateur en infobulle.
 // Le nombre de numéros n'est plus repris ici : il est dans Plateformes, une seule source par chiffre [D13, N9, O4, O5, A1]
 const lastRunText = computed(() => {
     const r = lastRun.value
     if (!r) return null
     if (r.target == null || r.active_agents == null) return r.reason || null
-    return `${plural(r.target, 'agent visé', 'agents visés')} chez nous sur ${nf(r.active_agents)} en ligne${r.on_selfhosted != null ? ` · ${nf(r.on_selfhosted)} chez nous en ce moment` : ''}`
+    // « aucun agent à déplacer chez nous (0 en ligne) », « 3 agents à déplacer chez nous (12 en ligne) » (relecture du 2/12 : « visé » n'était pas un mot du métier)
+    return `${r.target > 0 ? plural(r.target, 'agent', 'agents') : 'aucun agent'} à déplacer chez nous (${nf(r.active_agents)} en ligne)${r.on_selfhosted != null ? ` · ${nf(r.on_selfhosted)} chez nous en ce moment` : ''}`
 })
 const pinned = computed(() => tel.value?.pinned ?? [])
 // Agents forcés, par plateforme ; 8 noms au plus, la liste entière en infobulle [D14, A12]
@@ -1535,7 +1537,7 @@ if (import.meta.env.DEV) {
                         <div class="ui-card pad">
                             <dl class="ui-facts stack" :style="lw">
                                 <div><dt title="Adresse de notre serveur, à laquelle le fournisseur envoie ses appels">IP à lui donner</dt><dd><span class="ui-mono sv-mono">{{ I.selfhosted_ip }}</span><span class="sv-cp"><CopyButton :text="I.selfhosted_ip" label="Copier l'IP" /></span></dd></div>
-                                <div><dt title="Seuls les numéros de ces fournisseurs peuvent arriver sur notre serveur (fiche de chaque fournisseur)">Fournisseurs routables chez nous</dt><dd>{{ D.providers?.length ? D.providers.map((p) => p.name).join(', ') : 'Aucun' }} · <a href="/suppliers" class="ui-more">Fiches des fournisseurs</a></dd></div>
+                                <div><dt title="Seuls les numéros de ces fournisseurs peuvent arriver sur notre serveur (fiche de chaque fournisseur)">Fournisseurs routables chez nous</dt><dd><template v-if="D.providers?.length"><template v-for="(p, j) in D.providers" :key="p.name">{{ j ? ', ' : '' }}<EntityName kind="provider" :name="p.name" /></template></template><template v-else>Aucun</template> · <a href="/suppliers" class="ui-more">Fiches des fournisseurs</a></dd></div>
                             </dl>
                         </div>
                     </section>

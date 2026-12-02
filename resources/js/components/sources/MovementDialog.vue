@@ -7,7 +7,9 @@ import TextField from '@/components/kit/TextField.vue'
 import { advance, day, de, eur2, nf, parseAmount, send, sendFailure } from '@/lib/sources'
 
 /**
- * Nouveau mouvement (plan Sources, revues D3, O6, O7) : Paiement versé (debit), Ajout au solde (credit) ou Transfert.
+ * Nouveau mouvement (plan Sources, revues D3, O6, O7) : Débiter (debit : le solde diminue, paiement versé), Créditer (credit :
+ * il augmente) ou Transfert ; le signe dit le sens (décision du propriétaire, 02/12 : les mots « Paiement versé » et « Ajout au
+ * solde » ne disaient pas le sens).
  * Aperçu de l'effet sur chaque solde touché avant d'enregistrer ; rappel du dernier paiement de la source.
  * Après un transfert : la fenêtre reste ouverte et propose de saisir le paiement de la source qui a reçu (circuit observé :
  * Mehdi 2 → Mehdi, puis paiement de Mehdi).
@@ -24,7 +26,7 @@ const props = defineProps({ sources: { type: Array, required: true }, partners: 
 const emit = defineEmits(['done'])
 
 const MOTIF_EX = { payment: 'Exemple : virement du 5 octobre', credit: 'Exemple : régularisation de septembre', transfer: 'Exemple : avant le paiement du 5 octobre' }
-const MODES = [{ v: 'payment', l: 'Paiement versé' }, { v: 'credit', l: 'Ajout au solde' }, { v: 'transfer', l: 'Transfert' }]
+const MODES = [{ v: 'payment', l: '− Débiter' }, { v: 'credit', l: '+ Créditer' }, { v: 'transfer', l: 'Transfert' }]
 const mode = ref('payment')
 const src = ref(null)
 const to = ref(null)
@@ -101,7 +103,8 @@ const preview = computed(() => {
     const a = amt.value
     // La flèche et le solde d'arrivée seulement une fois un montant saisi (revue D18)
     // Solde négatif au bout de la ligne : « avance versée », comme dans la fiche et la liste (revues D7, N2, O3, finition 3)
-    const pair = (k, v, delta) => ({ k, v: a ? `${eur2(v)} → ${eur2(v + delta)}` : eur2(v), sub: advance(a ? v + delta : v) })
+    // Le mouvement signé entre les deux soldes : « 1 710,00 € − 1 710,00 € → 0,00 € » (le sens se lit, décision du 02/12)
+    const pair = (k, v, delta) => ({ k, v: a ? `${eur2(v)} ${delta < 0 ? '−' : '+'} ${eur2(Math.abs(delta))} → ${eur2(v + delta)}` : eur2(v), sub: advance(a ? v + delta : v) })
     const line = (s, delta) => pair(`Solde ${de(s.name)}`, s.solde, delta)
     if (mode.value === 'transfer') return [cur.value && line(cur.value, -(a ?? 0)), dest.value && line(dest.value, a ?? 0)].filter(Boolean)
     if (!cur.value) return []
@@ -130,9 +133,9 @@ const title = computed(() => {
     const b = dest.value?.name
     if (mode.value === 'transfer') return a && b ? `Transfert ${de(a)} vers ${b}` : a ? `Transfert depuis ${a}` : b ? `Transfert vers ${b}` : 'Nouveau mouvement'
     if (!a) return 'Nouveau mouvement'
-    return mode.value === 'payment' ? `Paiement à ${a}` : `Ajout au solde ${de(a)}`
+    return mode.value === 'payment' ? `Débiter ${a}` : `Créditer ${a}`
 })
-const submitLabel = computed(() => ({ payment: 'Enregistrer le paiement', credit: 'Ajouter au solde', transfer: 'Transférer' })[mode.value])
+const submitLabel = computed(() => ({ payment: 'Débiter', credit: 'Créditer', transfer: 'Transférer' })[mode.value])
 
 async function submit() {
     const b = {}
@@ -154,7 +157,7 @@ async function submit() {
             emit('done')
         }
     } catch (e) {
-        error.value = sendFailure({ payment: 'le paiement', credit: 'l\'ajout', transfer: 'le transfert' }[mode.value], e)
+        error.value = sendFailure({ payment: 'le débit', credit: 'le crédit', transfer: 'le transfert' }[mode.value], e)
     } finally {
         busy.value = false
     }
@@ -210,7 +213,7 @@ function payDestination() {
             <template v-if="done">
                 <span class="ferr" />
                 <button type="button" class="ui-btn" @click="open = false">Fermer</button>
-                <button type="submit" form="mvd-form" class="ui-btn primary">Saisir un paiement pour {{ done.to.name }}</button>
+                <button type="submit" form="mvd-form" class="ui-btn primary">Débiter {{ done.to.name }}</button>
             </template>
             <template v-else>
                 <span class="ferr ui-neg" role="alert">{{ error }}</span>

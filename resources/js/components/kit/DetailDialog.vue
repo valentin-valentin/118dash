@@ -8,7 +8,7 @@ import { pushKeys } from './keys'
  * Fenêtre de détail centrée (un jour heure par heure, une source jour par jour…).
  * Se ferme par la croix, Échap ou un clic sur le voile. Slot « actions » : boutons à gauche de la croix. Slot « foot » :
  * pied fixe sous le corps qui défile (le bouton qui valide le contenu reste en vue, quelle que soit sa longueur).
- * Sans sous-titre, l'en-tête se resserre (pas de ligne vide réservée).
+ * Sans sous-titre, l'en-tête se resserre (pas de ligne vide réservée). Slot « sub » : sous-titre composé (pastilles de couleur).
  * Clavier : la fenêtre ouverte prend les touches avant la page (pile de priorité, kit/keys.js) ; Échap ne ferme que la
  * fenêtre du dessus. onKey (facultatif) : touches propres à la fenêtre, reçues avant Échap (true = touche prise).
  * guard (facultatif) : appelée avant toute fermeture par Échap, voile ou croix ; si elle renvoie false, la fenêtre reste
@@ -51,10 +51,10 @@ onBeforeUnmount(() => off?.())
 <template>
     <div v-if="open" class="overlay" @mousedown.self="close">
         <div class="dialog" :class="[fit && 'fit', wide && 'wide']" role="dialog" aria-modal="true" :aria-label="title">
-            <div class="dlg-h" :class="!sub && 'solo'">
+            <div class="dlg-h" :class="!sub && !$slots.sub && 'solo'">
                 <div>
                     <h3>{{ title }}</h3>
-                    <p v-if="sub">{{ sub }}</p>
+                    <p v-if="sub || $slots.sub"><slot name="sub">{{ sub }}</slot></p>
                 </div>
                 <div v-if="$slots.actions || link" class="dlg-a"><slot name="actions" /><CopyLinkButton v-if="link" /></div>
                 <button type="button" class="ui-btn icon" aria-label="Fermer" @click="close"><X :size="16" :stroke-width="2" /></button>

@@ -269,11 +269,18 @@ if (import.meta.env.DEV) {
 
                 <section class="ui-block">
                     <!-- Classés au nombre de dégradés (qui suit le volume) : le titre dit ce classement, pas « les plus touchés » (O7) -->
-                    <div class="ui-sec"><h2 class="ui-h2">Agents avec le plus de dégradés</h2></div>
-                    <div class="ui-card" :class="loading && 'ui-dim'" :data-shot="quality?.agents.length ? 'agent' : undefined" data-shot-click="tbody tr.r-link >> nth=0">
+                    <!-- Tous les agents : la fenêtre des appels dégradés (tous les agents, triables) -->
+                    <div class="ui-sec">
+                        <h2 class="ui-h2">Agents avec le plus de dégradés</h2>
+                        <div class="ui-sec-tools">
+                            <button v-if="quality?.agents.length" type="button" class="ui-more" @click="openDegraded()">Tous les agents<ChevronRight :size="14" :stroke-width="2" /></button>
+                        </div>
+                    </div>
+                    <!-- Carte ajustée au tableau : Dégradés juste après Mesurés, pas au bord droit de la page (900 px de vide) -->
+                    <div class="ui-card fit" :class="loading && 'ui-dim'" :data-shot="quality?.agents.length ? 'agent' : undefined" data-shot-click="tbody tr.r-link >> nth=0">
                         <ScrollBox>
                         <table class="ui-table qgrid">
-                            <colgroup><col class="q1" /><col class="q2" /><col class="q3" /><col /></colgroup>
+                            <colgroup><col class="q1" /><col class="q2" /><col class="q3" /><col class="q4" /></colgroup>
                             <!-- Même ordre et mêmes mots que Par plateforme : Score moyen, Mesurés, puis les dégradés avec leur part dessous -->
                             <thead><tr><th class="l">Agent</th><th title="Score audio moyen des appels mesurés de l'agent">Score moyen</th><th>Mesurés</th><th class="gs" title="Appels dégradés de l'agent (score inférieur à 3,1) ; dessous, leur part de ses appels mesurés">Dégradés</th></tr></thead>
                             <tbody v-if="!quality"><tr v-for="n in 3" :key="n"><td colspan="4"><div class="ui-sk" /></td></tr></tbody>
@@ -306,6 +313,7 @@ if (import.meta.env.DEV) {
 .qgrid .q1 { width: 150px; }
 .qgrid .q2 { width: 110px; }
 .qgrid .q3 { width: 210px; }
+.qgrid .q4 { width: 170px; }
 @media (max-width: 900px) {
     .qgrid { table-layout: auto; }
     .qgrid col { width: auto !important; }

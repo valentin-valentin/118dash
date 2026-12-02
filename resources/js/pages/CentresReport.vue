@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, watch } from 'vue'
 import { Head } from '@inertiajs/vue3'
 import { Download } from 'lucide-vue-next'
 import ModelTable from '@/components/kit/ModelTable.vue'
@@ -110,7 +110,31 @@ function cell(c, x, y, mode = 'delta', label, baseRow = null) {
 }
 
 // ─── Feuilles ─────────────────────────────────────────────────────────────────
-const ROWS = 17 // rangées par feuille (tableaux longs : suite sur la feuille suivante)
+// Rangées par feuille (tableaux longs : suite sur la feuille suivante). ROWS n'est qu'un premier essai : une rangée fait une ou
+// deux lignes (écart, sous-ligne), alors chaque feuille est mesurée une fois affichée et, si sa dernière rangée dépasse le bas de
+// la feuille, le tableau est réparti de nouveau avec le nombre de rangées qui tiennent (fit) ; aucune rangée n'est perdue
+// (relecture du 2/12 : 17 rangées de 54 px coupaient du 12 au 17 octobre, 6 agents sur 21 et l'heure par heure après 17 h)
+const ROWS = 17
+const cap = reactive({})
+const per = (key) => cap[key] ?? ROWS
+// Rangées d'une feuille, réparties à parts égales entre les feuilles du tableau (pas une rangée seule sur la dernière)
+const even = (len, key) => Math.max(1, Math.ceil(len / Math.max(1, Math.ceil(len / per(key)))))
+function fit() {
+    let changed = false
+    for (const el of document.querySelectorAll('.sheet[data-fit]')) {
+        const r = el.getBoundingClientRect()
+        const limit = r.top + el.clientHeight - parseFloat(getComputedStyle(el).paddingBottom)
+        const trs = [...el.querySelectorAll('tbody tr')]
+        const n = trs.filter((tr) => tr.getBoundingClientRect().bottom <= limit + 0.5).length
+        const key = el.dataset.fit
+        if (n < trs.length && Math.max(1, n) < per(key)) { cap[key] = Math.max(1, n); changed = true }
+    }
+    return changed
+}
+// Répartit de nouveau tant qu'une feuille déborde (quelques tours au plus : le nombre ne fait que baisser)
+async function settle() {
+    for (let i = 0; i < 12; i++) { await nextTick(); if (!fit()) break }
+}
 const colsT = (cols) => cols.map((c) => ({ label: c.label, tip: c.tip, cls: c.gs ? 'gs' : '' }))
 function centreRows(cols) {
     const v = V.value
@@ -164,7 +188,8 @@ const sheets = computed(() => {
     const days = []
     for (let x = q.from; x <= last; x = addDays(x, 1)) days.push(x)
     const sumOf = (m, list, k) => { const xs = list.map((x) => m.get(`${x}|${k}`)).filter(Boolean); return xs.length ? metrics(addSums(xs)) : null }
-    const cellsOf = (get, baseRow) => cols.map((c) => { const [x, y] = get(c.ck); return x ? cell(c, x, y, 'delta', undefined, baseRow) : { v: '—', c: '' } })
+    // one : rangée d'un seul jour, Agents y est un compte (un entier) ; une décimale seulement pour une moyenne
+    const cellsOf = (get, baseRow, one = false) => cols.map((c0) => { const c = one && c0.k === 'agentsPerDay' ? { ...c0, f: nf } : c0; const [x, y] = get(c.ck); return x ? cell(c, x, y, 'delta', undefined, baseRow) : { v: '—', c: '' } })
     const weekly = days.length > 62
     let timeRows
     if (weekly) {
@@ -172,7 +197,7 @@ const sheets = computed(() => {
         for (const x of days) { const w = isoWeek(x); if (!wk.has(w)) wk.set(w, []); wk.get(w).push(x) }
         timeRows = [...wk.entries()].map(([w, list]) => ({ key: w, label: `Semaine ${Number(w.slice(6))}`, sub: spanLabel(list[0], list[list.length - 1]), cells: cellsOf((k) => [sumOf(cur, list, k), sumOf(sh, list.map((x) => addDays(x, -7)), k)]) }))
     } else {
-        timeRows = days.map((x) => { const dt = parse(x); return { key: x, label: `${WD[dt.getDay()]} ${dt.getDate()}`, cls: dt.getDay() === 0 ? 'sun' : undefined, cells: cellsOf((k) => [sumOf(cur, [x], k), sumOf(sh, [addDays(x, -7)], k)]) } })
+        timeRows = days.map((x) => { const dt = parse(x); return { key: x, label: `${WD[dt.getDay()]} ${dt.getDate()}`, cls: dt.getDay() === 0 ? 'sun' : undefined, cells: cellsOf((k) => [sumOf(cur, [x], k), sumOf(sh, [addDays(x, -7)], k)], null, true) } })
     }
     // Largeurs fixes : les tableaux de la suite et de l'heure par heure ont leurs colonnes au même endroit (T10)
     // Largeurs fixes : les tableaux de la suite et de l'heure par heure ont leurs colonnes au même endroit (T10) ; chaque colonne à
@@ -181,7 +206,9 @@ const sheets = computed(() => {
     const lw = weekly ? 110 : 78
     const colsW = cols.map((c) => ({ ...colsT([c])[0], w: `${W[c.k] ?? 88}px` }))
     const tt = (rows) => ({ cols: colsW, first: weekly ? 'Semaine' : 'Jour', groups, lw: `${lw}px`, cw: '88px', rows })
-    for (let i = 0; i < timeRows.length; i += ROWS) out.push({ title: weekly ? 'Semaine par semaine' : 'Jour par jour', sub: weekly ? 'chaque semaine vs S-1' : 'chaque jour vs J-7', more: i > 0, blocks: [{ t: tt(timeRows.slice(i, i + ROWS)) }] })
+    const tk = 'time'
+    const tn = even(timeRows.length, tk)
+    for (let i = 0; i < timeRows.length; i += tn) out.push({ fit: tk, title: weekly ? 'Semaine par semaine' : 'Jour par jour', sub: weekly ? 'chaque semaine vs S-1' : 'chaque jour vs J-7', more: i > 0, blocks: [{ t: tt(timeRows.slice(i, i + tn)) }] })
 
     // 3. Heure par heure : moyenne d'un jour travaillé du centre
     const one = days.length === 1
@@ -193,7 +220,8 @@ const sheets = computed(() => {
     // (et non au CA d'un agent sur une journée, 10 fois plus grand, A3)
     const hourBase = metrics(addSums(D.data.cur.hours.filter((h) => keys.includes(h.ck))))
     const hourRows = hours.map((h) => ({ key: `h${h}`, label: `${h} h`, cells: cellsOf((k) => [hm(hc.get(`${h}|${k}`), one ? 1 : D.data.cur.centers[k].days), hm(hp.get(`${h}|${k}`), one ? 1 : D.data.prev.centers[k].days)], hourBase) }))
-    for (let i = 0; i < hourRows.length; i += ROWS) out.push({ title: 'Heure par heure', sub: one ? `chaque heure vs ${longDate(q.prev_from)}` : `moyenne d'un jour travaillé · ${vs.value}`, more: i > 0, blocks: [{ t: { ...tt(hourRows.slice(i, i + ROWS)), first: 'Heure' } }] })
+    const hn = even(hourRows.length, 'hours')
+    for (let i = 0; i < hourRows.length; i += hn) out.push({ fit: 'hours', title: 'Heure par heure', sub: one ? `chaque heure vs ${longDate(q.prev_from)}` : `moyenne d'un jour travaillé · ${vs.value}`, more: i > 0, blocks: [{ t: { ...tt(hourRows.slice(i, i + hn)), first: 'Heure' } }] })
 
     // 4. Agents : un tableau par centre choisi, colonnes par défaut de la page, écart à l'agent moyen du centre
     if (q.agents !== 'none') {
@@ -208,7 +236,9 @@ const sheets = computed(() => {
                 return { key: a.agent, label: a.agent, sub: props.remote.includes(a.agent) && k === 'madagascar' ? 'Remote' : undefined, cells: ac.map((c) => cell(c, m, avg, 'delta', 'Agent moyen du centre')) }
             })
             if (!rows.length) continue
-            for (let i = 0; i < rows.length; i += ROWS) out.push({ title: `Agents de ${LBL[k]}`, sub: `${nf(list.length)} agent${list.length > 1 ? 's' : ''} · vs l'agent moyen de ${LBL[k]}`, more: i > 0, blocks: [{ t: { cols: colsT(ac), first: 'Agent', groups: null, lw: '150px', cw: `${Math.floor(905 / ac.length)}px`, rows: rows.slice(i, i + ROWS) } }] })
+            const ak = `ag:${k}`
+            const an = even(rows.length, ak)
+            for (let i = 0; i < rows.length; i += an) out.push({ fit: ak, title: `Agents de ${LBL[k]}`, sub: `${nf(list.length)} agent${list.length > 1 ? 's' : ''} · vs l'agent moyen de ${LBL[k]}`, more: i > 0, blocks: [{ t: { cols: colsT(ac), first: 'Agent', groups: null, lw: '150px', cw: `${Math.floor(905 / ac.length)}px`, rows: rows.slice(i, i + an) } }] })
         }
     }
     return out
@@ -234,8 +264,8 @@ async function makePdf() {
     D.pdf = 'busy'
     D.pdfError = ''
     try {
-        await nextTick()
         await document.fonts?.ready
+        await settle()
         const [{ jsPDF }, { toPng }, css] = await Promise.all([import('jspdf'), import('html-to-image'), fontCss()])
         const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true })
         const els = [...document.querySelectorAll('.sheet')]
@@ -251,8 +281,12 @@ async function makePdf() {
         D.pdfError = e.message || 'erreur inconnue'
     }
 }
+// Chaque nouvelle répartition est mesurée (police chargée : la hauteur des rangées en dépend)
+watch(sheets, () => settle(), { flush: 'post' })
 onMounted(async () => {
     await load()
+    await document.fonts?.ready
+    await settle()
     // Ouvert depuis la fenêtre Rapport : le PDF se télécharge tout seul (pas dans un navigateur piloté : contrôles, captures)
     if (q.download && D.data && !navigator.webdriver) makePdf()
 })
@@ -284,7 +318,7 @@ if (import.meta.env.DEV) {
         <Notice v-if="D.pdfError" class="msg" tone="error" :closable="false" action="Réessayer" @act="makePdf">Impossible de créer le PDF. Erreur : {{ D.pdfError }}.</Notice>
         <div class="sheets" :data-ui-ok="narrow ? '' : undefined">
         <div v-if="!D.data && !D.error" class="sheet"><div class="ui-sk" style="height: 400px" /></div>
-        <div v-for="(s, i) in sheets" :key="i" class="sheet">
+        <div v-for="(s, i) in sheets" :key="i" class="sheet" :data-fit="s.fit">
             <header class="s-h">
                 <div><div class="s-t">Centres · {{ PERIOD }}</div><div class="s-s">{{ head }}</div></div>
                 <div v-if="MODE === 'indices'" class="s-s r">{{ idxBase }}</div>

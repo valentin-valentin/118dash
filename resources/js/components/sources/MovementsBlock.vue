@@ -8,10 +8,11 @@ import SearchField from '@/components/kit/SearchField.vue'
 import SelectField from '@/components/kit/SelectField.vue'
 import TextField from '@/components/kit/TextField.vue'
 import MotifDialog from './MotifDialog.vue'
+import EntityName from '@/components/kit/EntityName.vue'
 import { KIND, dateTime, day, de, eur2, eurSigned, getJson, nf, partnerBase, signedOf } from '@/lib/sources'
 
 /**
- * Bloc « Mouvements » (question 3 du plan) : paiements versés, ajouts au solde, transferts, avec leurs motifs.
+ * Bloc « Mouvements » (question 3 du plan) : débits (paiements versés), crédits, transferts, avec leurs motifs.
  *   - liste (sourceId absent) : un transfert = une ligne « de → vers », sans signe ; colonne Source ; menu Source (groupes) ;
  *   - fiche (sourceId) : la ligne signée de la source (un transfert : « Transfert vers Mehdi », −17 940,00 €).
  * Filtres (objet réactif de la page, dans l'adresse) : mv_kind, mv_source, mv_q, mv_from, mv_to, mv_sort, mv_dir.
@@ -19,7 +20,7 @@ import { KIND, dateTime, day, de, eur2, eurSigned, getJson, nf, partnerBase, sig
  * Liste du kit (ListTable : tri serveur, squelette, pied ListPager « 1–10 sur 27 » dans la carte ; revues D3, N2, finition 1) :
  * 50 lignes par page (fiche : 10, revue O3 : la répartition des numéros reste proche du haut).
  * Sous-titre : nombre de lignes, et leur somme quand la vue porte sur une sorte (revue A1, finition 1) :
- * « 9 paiements · −1 162 245,00 € » ; transferts de la liste sans source : montant passé, sans signe. Sans sorte choisie, le
+ * « 9 débits · −1 162 245,00 € » ; transferts de la liste sans source : montant passé, sans signe. Sans sorte choisie, le
  * nombre seul : le net de toutes les sortes ne se lit qu'en second solde (revue O2, finition 3).
  * Source au solde non suivi (Interne) : « Aucun mouvement : le solde d'Interne n'est pas suivi. » (revue N7, finition 3).
  * Clic sur une ligne : modifier son motif. Sans aucun mouvement : le message seul, sans outils ni tri (revue N13).
@@ -91,8 +92,8 @@ const pager = computed(() => ({ page: page.value, last_page: Math.max(1, Math.ce
 const PER_PAGES = [10, 50, 100, 250]
 
 // Choix
-const KINDS = [{ v: '', l: 'Tous' }, { v: 'payment', l: 'Paiements' }, { v: 'credit', l: 'Ajouts' }, { v: 'transfer', l: 'Transferts' }]
-const NOUN = { '': 'mouvement', payment: 'paiement', credit: 'ajout', transfer: 'transfert' }
+const KINDS = [{ v: '', l: 'Tous' }, { v: 'payment', l: 'Débits' }, { v: 'credit', l: 'Crédits' }, { v: 'transfer', l: 'Transferts' }]
+const NOUN = { '': 'mouvement', payment: 'débit', credit: 'crédit', transfer: 'transfert' }
 const sourceOptions = computed(() => {
     const groups = new Map()
     props.sources.forEach((s) => { const b = partnerBase(s.name); if (!b) return; if (!groups.has(b)) groups.set(b, []); groups.get(b).push(s) })
@@ -145,7 +146,7 @@ watch(() => items.value?.length, (n) => n && nextTick(() => {
 const keep = (c) => (items.value == null && widths.value[c.k] && c.k !== 'motif' ? { ...c, w: `${widths.value[c.k]}px` } : c)
 const cols = computed(() => [
     { k: 'at', label: 'Date', sort: 'date', l: true, w: '1%' },
-    { k: 'amount', label: 'Montant', sort: 'amount', w: '1%', tip: signed.value ? 'Effet sur le solde : − paiement versé ou transfert vers une autre source, + ajout ou transfert reçu' : 'Paiement : − ; ajout : + ; transfert : montant passé d\'une source à l\'autre' },
+    { k: 'amount', label: 'Montant', sort: 'amount', w: '1%', tip: signed.value ? 'Effet sur le solde : − débit (paiement versé) ou transfert vers une autre source, + crédit ou transfert reçu' : 'Débit (paiement versé) : − ; crédit : + ; transfert : montant passé d\'une source à l\'autre' },
     { k: 'label', label: 'Mouvement', l: true, w: '1%' },
     ...(signed.value || narrow.value ? [] : [{ k: 'source', label: 'Source', l: true, w: '1%', cls: 'src' }]),
     { k: 'motif', label: 'Motif', l: true, cls: 'motif', tip: 'Texte saisi avec le mouvement ; visible sur la page du partenaire' },
@@ -155,8 +156,10 @@ const rows = computed(() => (items.value == null ? null : items.value.map((m) =>
     m,
     at: dateTime(m.at),
     by: m.by ?? '',
-    source: m.kind === 'transfer' && !signed.value ? `${m.source?.name} → ${m.other?.name}` : m.source?.name ?? '—',
+    source: m.source?.name ?? '—',
     color: m.source?.color,
+    // Transfert « de → vers » : chaque source avec sa couleur
+    to: m.kind === 'transfer' && !signed.value ? m.other?.name ?? null : null,
     label: m.kind === 'transfer' && signed.value ? `Transfert ${m.type === 'debit' ? 'vers' : 'depuis'} ${m.other?.name}` : KIND[m.kind],
     amount: m.kind === 'transfer' && !signed.value ? eur2(m.amount) : eurSigned(signedOf(m)),
     motif: m.motif || '—',
@@ -206,8 +209,8 @@ defineExpose({ items, total, error, loading, periodOpen, sourceOptions, go, page
         <div v-if="none || noHit" class="ui-card pad"><p class="ui-note">{{ noHit ? 'Aucun mouvement avec ces filtres.' : untracked ? `Aucun mouvement : le solde ${de(untracked)} n'est pas suivi.` : 'Aucun mouvement.' }}</p></div>
         <div v-else-if="items || !error" ref="card" class="ui-card mv">
             <ListTable v-model:sort="sort" :cols="cols" :rows="rows" :pager="pager" :per-pages="PER_PAGES" :busy="loading" :skeleton="Math.min(perPage, 6)" link :row-tip="() => 'Modifier le motif'" :empty="filtered ? 'Aucun mouvement avec ces filtres.' : 'Aucun mouvement.'" @row="openEdit($event.m)" @page="go" @per-page="setPerPage">
-                <template #c-at="{ r }"><div class="v dt">{{ r.at }}</div><div v-if="r.by" class="sub">{{ r.by }}</div><div v-if="!signed && narrow" class="sub">{{ r.source }}</div></template>
-                <template #c-source="{ r }"><div class="v"><i class="ui-sw" :class="`c-${r.color}`" />{{ r.source }}</div></template>
+                <template #c-at="{ r }"><div class="v dt">{{ r.at }}</div><div v-if="r.by" class="sub">{{ r.by }}</div><div v-if="!signed && narrow" class="sub"><EntityName kind="source" :name="r.source" :color="r.color" /><template v-if="r.to"> → <EntityName kind="source" :name="r.to" /></template></div></template>
+                <template #c-source="{ r }"><div class="v"><EntityName kind="source" :name="r.source" :color="r.color" /><template v-if="r.to"> → <EntityName kind="source" :name="r.to" /></template></div></template>
             </ListTable>
         </div>
         <MotifDialog ref="motifDlg" v-model:open="editOpen" :m="edit" :signed="signed" @saved="saved" />

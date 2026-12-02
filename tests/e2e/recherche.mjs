@@ -97,10 +97,13 @@ try {
     await page.goto(`${BASE}/dashboard`)
     await search('08 93 04 06 75', '08 93 04 06 75')
     ok(await page.locator('.sp-sec', { hasText: 'Numéros' }).isVisible(), 'groupe Numéros')
-    ok((await option('Next Tel · NeoEditions').getAttribute('href')) === '/phonenumbers?numero=321', 'numéro du parc (company · provider)')
+    // Company et provider en pastilles colorées (PcTags, la company affichée d'abord) : le texte des deux pastilles se suit
+    const parc = option(/Next Tel|NeoEditions/).filter({ has: page.locator('[data-entity=company]') })
+    ok((await parc.getAttribute('href')) === '/phonenumbers?numero=321', 'numéro du parc (company · provider)')
+    ok((await parc.locator('[data-entity=company].ui-ctag').innerText()) === 'Next Tel' && (await parc.locator('[data-entity=provider].ui-ctag').innerText()) === 'NeoEditions', 'company et provider en couleur (PcTags)')
     ok(!(await option('affiché à').count()), 'pas de « affiché à » : son affichage est fini (règle de la page Numéros)')
     ok((await option('Appels vers 08 93 04 06 75').getAttribute('href')) === '/calls?q=%2B33893040675&period=all', 'appels vers ce numéro → /calls?q=')
-    await open('08 93 04 06 75', 'Next Tel · NeoEditions', '/phonenumbers?numero=321')
+    await open('08 93 04 06 75', /Next Tel|NeoEditions/, '/phonenumbers?numero=321')
 
     // ─── 3. Numéro d'appelant (inscrit sur la liste noire) ───────────────────
     console.log('Numéro d\'appelant')

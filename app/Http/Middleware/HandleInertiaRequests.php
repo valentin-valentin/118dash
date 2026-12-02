@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -47,6 +48,13 @@ class HandleInertiaRequests extends Middleware
             ],
             // Pages refaites dans le nouveau style : seules elles suivent le thème clair / sombre
             'redesigned' => config('ui.redesigned'),
+            // Couleur enregistrée de chaque source, provider et company, par nom : un nom affiché comme donnée porte toujours
+            // sa couleur (EntityName, PcTags), même quand la page ne reçoit que le nom
+            'colors' => fn () => $request->user() === null ? null : [
+                'source' => DB::table('sources')->pluck('color', 'name'),
+                'provider' => DB::table('providers')->pluck('color', 'name'),
+                'company' => DB::table('companies')->pluck('color', 'name'),
+            ],
         ];
     }
 }

@@ -4,7 +4,7 @@ import { X } from 'lucide-vue-next'
 /**
  * Message dans la page (remplace alert()) : erreur de chargement, conflit, avertissement. Reste affiché jusqu'à sa fermeture
  * ou jusqu'à ce que la page le retire. Émet .ui-alert (theme.css).
- *   tone : 'ok' (neutre) | 'error' (rouge) ; text (ou slot) ; action : libellé d'un bouton secondaire .ui-btn à droite (émet « act », ex. « Réessayer ») ;
+ *   tone : 'ok' (neutre) | 'warn' (avertissement, ambre) | 'error' (rouge) ; text (ou slot) ; action : libellé d'un bouton secondaire .ui-btn à droite (émet « act », ex. « Réessayer ») ;
  *   closable : croix de fermeture (émet « close »), oui par défaut. Slot « icon » : icône devant le texte.
  */
 defineProps({

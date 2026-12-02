@@ -120,3 +120,11 @@ Ajustements de la finition 2 d'Appels (01/12) :
 - **Notice** : bouton d'action en dernier (sans croix) à 6 px du bord en haut, à droite et en bas (`.ui-alert .act:last-child`).
 - **Pause** : `svg.lucide-pause-icon` en barres pleines partout (en contour, elle se lisait « 00 »).
 - **Titre de groupe dans un menu ou une liste de cases** : `.ui-pop-sec` (menu Colonnes et fenêtre Exporter d'Appels, menu de Service) ; plus de titre local.
+
+Retour du propriétaire sur les couleurs (02/12, colonne Sources de Fournisseurs) :
+- **Un nom de source, de provider ou de company affiché comme donnée porte toujours sa couleur (marque canonique).** Les couleurs enregistrées (`sources.color`, `providers.color`, `companies.color`) servent à identifier l'objet d'un coup d'œil.
+- **Nom seul** : `kit/EntityName.vue` (`kind` = source | provider | company, `name`, `color` facultatif) : carré `.ui-sw` + nom dans un `span.ui-ent` (insécable) avec `data-entity`. La couleur vient de la page si elle l'a, sinon des couleurs partagées par `HandleInertiaRequests` (`colors`, par nom ; `lib/entityColor.js` : `colorOf`, `ent`). Un nom inconnu (objet supprimé) garde le carré gris par défaut.
+- **Paire Provider · Company** : `sources/PcTags.vue` (`.ui-ctag`), `company-first` sur la page Numéros (la company d'abord, comme « Assignés en ce moment »).
+- **Listes et tableaux génériques** : ModelTable accepte une sous-ligne ou une case en liste `[[kind, nom], …]` ; FilterPills colore les choix des filtres Source, Provider, Company (et la valeur choisie) d'après `opt` (ou `entity`).
+- **Largeur mesurée** : une colonne dont la largeur est mesurée sur les noms (Fournisseurs, `srcColW`) ou fixée (Numéros) compte la marque (17 px : 8 px + 9 px d'écart).
+- **Contrôle** : `scripts/ui-styles.js` (ui:check) : un `[data-entity]` sans marque = ✗ ; un nom connu écrit seul dans un élément hors marque (titres, en-têtes, champs et listes natives exceptés) = ✗ ; une marque sans couleur connue = ⚠.

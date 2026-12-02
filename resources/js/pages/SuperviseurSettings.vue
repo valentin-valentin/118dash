@@ -317,6 +317,11 @@ watch(() => G.section, (id) => {
     goTo(id)
     nextTick(() => (G.section = null))
 })
+// Une section de la carte : le guide s'ouvre à sa place (après l'ouverture de la fenêtre)
+function openGuideAt(id) {
+    G.open = true
+    setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: 'start' }), 120)
+}
 const downloadGuide = () => saveAs(new Blob([S.guide.markdown], { type: 'text/markdown;charset=utf-8' }), 'guide-superviseur.md')
 
 // ─── États pour ui:check et ui:shots (hors production) : rien n'est écrit en base ───────
@@ -524,6 +529,18 @@ if (import.meta.env.DEV) {
                         <button type="button" class="ui-btn" :disabled="!S.guide?.markdown" @click="copy('guide', S.guide.markdown)"><Check v-if="copied.guide === 'ok'" :size="15" :stroke-width="2" /><Copy v-else :size="15" :stroke-width="2" />{{ copyLabel('guide', 'Copier le guide') }}</button>
                     </div>
                 </div>
+                <!-- Dans une carte, comme les autres blocs : les sections du guide, chacune ouvre le guide à sa place -->
+                <div v-if="!S.guide?.error" class="ui-card pad">
+                    <dl class="ui-facts">
+                        <div>
+                            <dt title="Sections du guide : chacune ouvre le guide à sa place">Sections</dt>
+                            <dd v-if="S.guide === undefined"><span class="ui-sk sk-v" /></dd>
+                            <dd v-else-if="!guideDoc?.toc.length" class="nil">—</dd>
+                            <!-- Comme le sommaire de la fenêtre : liens côte à côte, passage à la ligne voulu (data-ui-ok) -->
+                            <dd v-else class="toc-in" data-ui-ok><button v-for="x in guideDoc.toc" :key="x.id" type="button" class="ui-lnk" @click="openGuideAt(x.id)">{{ x.t }}</button></dd>
+                        </div>
+                    </dl>
+                </div>
                 <!-- Erreur de chargement : message du kit avec « Réessayer » (l'échec n'est pas mis en cache) ; les outils restent, désactivés -->
                 <Notice v-if="S.guide?.error" :text="`Guide indisponible : ${S.guide.error}`" tone="error" action="Réessayer" :closable="false" @act="retryGuide" />
             </section>
@@ -566,7 +583,7 @@ if (import.meta.env.DEV) {
                     <div v-if="!check.same">
                         <dt>Affiche</dt>
                         <dd v-if="check.shows.bad" class="bad">{{ check.shows.text }}<span class="dsub"><code class="mono">{{ check.shows.code }}</code> {{ check.shows.sub }}</span></dd>
-                        <dd v-else>{{ check.shows.text }}<span v-if="check.compare" class="dsub" :title="check.shows.tip">{{ check.compare }}</span></dd>
+                        <dd v-else>{{ check.shows.text }}<span v-if="check.compare" class="dsub" :title="check.shows.tip"><template v-for="(x, i) in check.compare" :key="i">{{ i ? ' ; ' : '' }}<span :class="x.bad && 'bad'">{{ x.t }}</span></template></span></dd>
                     </div>
                     <div v-if="!check.same && !blocked">
                         <dt title="Le panel ne garde qu'un fichier d'avant : la mise en ligne y range le fichier en ligne, à la place du précédent">Remplace</dt>
@@ -603,7 +620,7 @@ if (import.meta.env.DEV) {
                 </div>
                 <div>
                     <dt>Affiche</dt>
-                    <dd>{{ prevShows.text }}<span class="dsub" :title="prevShows.tip">{{ compareViews(S.file.functions, S.previous.functions) }}</span></dd>
+                    <dd>{{ prevShows.text }}<span class="dsub" :title="prevShows.tip"><template v-for="(x, i) in compareViews(S.file.functions, S.previous.functions)" :key="i">{{ i ? ' ; ' : '' }}<span :class="x.bad && 'bad'">{{ x.t }}</span></template></span></dd>
                 </div>
                 <div>
                     <dt>Remplace</dt>
@@ -704,6 +721,7 @@ dd.bad .dsub { color: var(--tx-3); }
    les tableaux (2 ou 3 colonnes) finissent au même bord droit que l'en-tête (revue tour 3, D3) */
 .guide { width: 640px; max-width: 100%; padding: 20px 20px 28px; box-sizing: border-box; }
 .toc-sel { display: none; }
+.toc-in { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .toc { display: flex; flex-wrap: wrap; gap: 4px 16px; padding-bottom: 14px; margin-bottom: 4px; border-bottom: 1px solid var(--line); font-size: 13px; }
 .prose { color: var(--tx); font-size: 13px; line-height: 1.6; }
 .prose > :deep(:first-child) { margin-top: 0; }

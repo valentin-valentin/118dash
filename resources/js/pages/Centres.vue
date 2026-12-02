@@ -241,7 +241,7 @@ function centreRows(cols, { withNone = false, onlyNone = new Set() } = {}) {
         // est dans l'infobulle (D11, tour 3 : « dedi005, dedi015 » sous « 1 agent »)
         if (k === 'madagascar' && v.cur.remote) rows.push({ key: 'remote', label: 'dont Remote', sub: remoteOn.value.join(', ') || undefined, ltip: `Agents à distance de Madagascar : ${props.remote.join(', ')}`, lcls: 'in', link: 'madagascar', cells: cells(v.cur.remote, v.prev.remote) })
     }
-    if (withNone) rows.push({ key: 'none', cls: 'r-plain sun', label: 'Sans centre', sub: 'appels sans agent', ltip: 'Appels sans agent d\'un centre (perdus en file, numéro court), hors du Total des centres. Total des centres + Sans centre = Total du tableau jour par jour du Dashboard', cells: cells(v.cur.none, v.prev.none, { only: onlyNone }) })
+    if (withNone) rows.push({ key: 'none', cls: 'r-plain sun', label: 'Sans centre', sub: 'appels sans agent d\'un centre', ltip: 'Appels sans agent d\'un centre (perdus en file, numéro court), hors du Total des centres. Total des centres + Sans centre = Total du tableau jour par jour du Dashboard', cells: cells(v.cur.none, v.prev.none, { only: onlyNone }) })
     return rows
 }
 const remoteOn = computed(() => (V.value?.cur.s.agents ?? []).filter((a) => props.remote.includes(a.agent) && a.answered > 0).map((a) => a.agent).sort())
@@ -269,6 +269,13 @@ const CENTRE_SK = [{ label: 'Total des centres', cls: 'r-total' }, ...KEYS.flatM
 const sk1 = computed(() => ({ cls: 'nwl pin', lw: LW, first: 'Centre', groups: null, cols: headOf(b1Cols.value, colW, LW), rows: [...CENTRE_SK, { label: 'Sans centre', cls: 'r-plain sun' }] }))
 const sk2 = computed(() => ({ cls: 'nwl pin', lw: LW, first: 'Centre', groups: b2Groups.value, cols: headOf(b2Cols.value, colW, LW), rows: CENTRE_SK }))
 const sk3 = computed(() => ({ cls: 'nwl pin', lw: LW, first: 'Centre', groups: b3Groups.value, cols: headOf(b3Cols.value, colW, LW), rows: CENTRE_SK }))
+// Coût d'une partie de mois : le calcul de chaque centre dans l'infobulle de Coût du centre (même règle pour la période comparée)
+function costTip(s) {
+    const parts = KEYS.filter((k) => s.costs[k]?.estimated && s.costs[k].parts?.some((p) => p.monthly))
+    if (!parts.length) return null
+    const calc = (k) => s.costs[k].parts.map((p) => `${nt(p.monthly)} € × ${nf(p.days, p.days % 1 ? 1 : 0)} / ${p.month_days} j`).join(' + ')
+    return `Coût de la période au prorata du temps écoulé (jours du calendrier, travaillés ou non) : ${parts.map((k) => `${LBL[k]} ${calc(k)}`).join(' ; ')}`
+}
 const block1 = computed(() => {
     const v = V.value
     if (!v || v.empty) return null
@@ -283,7 +290,7 @@ const block1 = computed(() => {
     return {
         // Coût au prorata d'une partie de mois : dit dans l'infobulle de Coût du centre (P4), pas dans le sous-titre
         sub: vsTxt.value,
-        t: { cols: headOf(cols, colW, LW).map((h, i) => (v.cur.costMissing && cols[i].k === 'cost' ? { ...h, tip: 'Coût non renseigné pour ce mois' } : h)), first: 'Centre', cls: 'nwl pin', lw: LW, groups: null, rows: centreRows(cols, { withNone: true, onlyNone: new Set(['calls', 'payout', 'reverse', 'benefit']) }) },
+        t: { cols: headOf(cols, colW, LW).map((h, i) => (cols[i].k !== 'cost' ? h : { ...h, tip: v.cur.costMissing ? 'Coût non renseigné pour ce mois' : costTip(v.cur.s) ?? h.tip })), first: 'Centre', cls: 'nwl pin', lw: LW, groups: null, rows: centreRows(cols, { withNone: true, onlyNone: new Set(['calls', 'payout', 'reverse', 'benefit']) }) },
         note: v.cur.noRev ? 'Reverse non renseigné sur cette période.' : wait,
     }
 })
@@ -380,7 +387,10 @@ const AGW = { agent: '180px', days: '80px', talkMinPerAgentDay: '112px', caPerHo
 // colonnes de 200 px) ; téléphone : Agent à 132 px, comme la colonne figée des centres
 const agentTable = computed(() => {
     const lw = narrow.value ? 132 : 180
-    const cols = [{ k: 'agent', label: 'Agent', l: true, sort: 'agent', dir0: 'asc', w: `${lw}px` }, ...agentCols.value.map((c) => ({ k: c.k, label: c.label, tip: c.tip, sort: c.k, w: AGW[c.k] ?? '96px', cls: c.strong ? 'strong' : undefined }))]
+    // Base de comparaison des agents (pas la période comparée de la page) : dite dans l'infobulle de chaque colonne comparée
+    const vsAvg = `l'agent moyen de ${f.centre ? LBL[f.centre] : 'son centre'}`
+    const under = (c) => (!c.kind ? c.tip : `${c.tip} · ${f.cmp === 'prev' ? `sous la valeur : ${vsAvg}` : `écart vs ${vsAvg}`}`)
+    const cols = [{ k: 'agent', label: 'Agent', l: true, sort: 'agent', dir0: 'asc', w: `${lw}px` }, ...agentCols.value.map((c) => ({ k: c.k, label: c.label, tip: under(c), sort: c.k, w: AGW[c.k] ?? '96px', cls: c.strong ? 'strong' : undefined }))]
     return cols
 })
 // Carte plus large que le tableau (vue Jour : 5 colonnes) : la carte prend la largeur du tableau (comme la grille de Service), sans colonne vide ni bande blanche à droite (D1, tour 3) ; sans rangée, la carte garde sa largeur pour le message
@@ -395,6 +405,8 @@ const agentSub = computed(() => {
     }
     return 'vs l\'agent moyen de son centre'
 })
+// Bascule de toute la page : la base de chaque bloc (les agents se comparent à l'agent moyen de leur centre)
+const cmpTip = computed(() => `Sous chaque valeur, ${f.cmp === 'prev' ? 'la valeur comparée' : 'l\'écart'} : ${vsLabel.value} ; dans le bloc Agents, vs l'agent moyen de ${f.centre ? LBL[f.centre] : 'son centre'}`)
 const agentEmpty = computed(() => (f.q.trim() ? `Aucun agent pour « ${f.q.trim()} ».` : 'Aucun agent sur cette période.'))
 
 // ─── Bloc 5 : dans le temps ───────────────────────────────────────────────────
@@ -426,7 +438,9 @@ const block5 = computed(() => {
     // Avec l'agent en gras sur toutes les rangées, comme dans les autres blocs (D5, N1). Centre sans appel sur la rangée : des
     // zéros (« 0 » gris, écart si la base en a), « — » seulement pour une mesure absente (règle des zéros du kit, D7, tour 3)
     const hourRow = timeView.value === 'hours' && isDay.value
-    const mkCells = (get) => cols.map((c) => {
+    // one : rangée d'un seul jour, Agents y est un compte (un entier) ; une décimale seulement pour une moyenne (semaine, heures)
+    const mkCells = (get, one = false) => cols.map((c0) => {
+        const c = one && c0.k === 'agentsPerDay' ? { ...c0, f: nf } : c0
         const [x0, y] = get(c.ck)
         const x = x0 ?? { ...metrics(ZERO), agentsPerDay: 0 }
         // Une heure d'une seule journée : le CA par heure avec l'agent se calcule sur quelques minutes d'appel (bruit, O6)
@@ -477,7 +491,7 @@ const block5 = computed(() => {
             return {
                 key: x, label: `${WD[dt.getDay()]} ${dt.getDate()}`, now: x === today && until.value ? 'en cours' : undefined,
                 cls: dt.getDay() === 0 || !any ? 'sun' : undefined, link: `d:${x}`,
-                cells: mkCells((k) => [sumOf(cur, [x], k), sumOf(sh, [addDays(x, -7)], k)]),
+                cells: mkCells((k) => [sumOf(cur, [x], k), sumOf(sh, [addDays(x, -7)], k)], true),
             }
         }
         const weeks = new Map()
@@ -755,14 +769,14 @@ if (import.meta.env.DEV) {
                 </div>
                 <!-- Règle de toute la page : sous chaque valeur, l'écart ou la valeur comparée ; dans l'en-tête après le pas à pas,
                      comme Service (D3, tour 3) ; en place pendant le chargement -->
-                <div v-if="!narrow && !V?.empty && !R.error" class="ui-seg" role="group" aria-label="Sous chaque valeur">
+                <div v-if="!narrow && !V?.empty && !R.error" class="ui-seg" role="group" aria-label="Sous chaque valeur" :title="cmpTip">
                     <button type="button" :class="f.cmp === 'delta' && 'on'" :disabled="!V" @click="f.cmp = 'delta'">Écart</button>
                     <button type="button" :class="f.cmp === 'prev' && 'on'" :disabled="!V" @click="f.cmp = 'prev'">Valeur comparée</button>
                 </div>
                 <!-- Toujours en place (chargement et erreur compris) : l'en-tête ne change pas de largeur (D7, D15) -->
                 <div class="ui-head-aside">
                     <!-- Téléphone : la bascule rejoint la rangée des boutons (une rangée de moins avant le premier bloc, D14) -->
-                    <div v-if="narrow && !V?.empty && !R.error" class="ui-seg cmp-in" role="group" aria-label="Sous chaque valeur">
+                    <div v-if="narrow && !V?.empty && !R.error" class="ui-seg cmp-in" role="group" aria-label="Sous chaque valeur" :title="cmpTip">
                         <button type="button" :class="f.cmp === 'delta' && 'on'" :disabled="!V" @click="f.cmp = 'delta'">Écart</button>
                         <button type="button" :class="f.cmp === 'prev' && 'on'" :disabled="!V" @click="f.cmp = 'prev'">Valeur comparée</button>
                     </div>
@@ -828,7 +842,7 @@ if (import.meta.env.DEV) {
                     </section>
 
                     <!-- ═══ 4. Agents ═══ -->
-                    <section ref="agentsEl" class="ui-block" :class="R.loading && V && 'ui-dim'">
+                    <section ref="agentsEl" class="ui-block" :class="[R.loading && V && 'ui-dim', agentFit && 'hug-b']">
                         <div class="ui-sec">
                             <h2 class="ui-h2">Agents</h2>
                             <span class="ui-sec-sub">{{ agentSub }}</span>
@@ -952,8 +966,10 @@ if (import.meta.env.DEV) {
 .ui-more.nw { white-space: nowrap; }
 /* Agents en vue Jour : la carte prend la largeur du tableau (pas de colonne vide, D1 du tour 3) ; pas .fit, qui change les
    retraits des cellules */
-.agents.hug { width: fit-content; max-width: 100%; }
-.agents.hug :deep(.ui-table) { width: auto; }
+.agents.hug :deep(.ui-table) { width: 100%; }
+/* Le bloc entier (titre, outils, carte) prend la largeur du tableau : le bouton Colonnes reste calé sur le bord de la carte
+   (relecture du 2/12 : il dépassait la carte rétrécie en vue Mois) */
+.hug-b { width: fit-content; max-width: 100%; }
 /* Rapport et Exporter, fenêtres sœurs : une seule largeur (D9, tour 3) */
 .dlg-w { width: 624px; max-width: 100%; }
 .form { display: flex; flex-direction: column; gap: 14px; padding: 18px 20px 20px; }

@@ -76,7 +76,8 @@ export const optionsParts = (s) => {
 }
 
 // Mouvement : libellé, sens sur le solde de la source de la ligne
-export const KIND = { payment: 'Paiement', credit: 'Ajout', transfer: 'Transfert' }
+// Débit : le solde diminue (paiement versé, type debit) ; crédit : il augmente (type credit) (décision du propriétaire, 02/12)
+export const KIND = { payment: 'Débit', credit: 'Crédit', transfer: 'Transfert' }
 export const signedOf = (m) => (m.type === 'debit' ? -m.amount : m.amount)
 
 // Erreur d'un échange avec le serveur, en mots de l'application (revues N8, O2, finition 1) : jamais la phrase HTTP anglaise
@@ -145,3 +146,23 @@ export function pcTagWidths(list) {
 // Libres d'un Provider · Company pour une source, depuis le catalogue (pcs) : dédiés à elle si elle ne prend que ses numéros
 // dédiés, sinon sans numéro dédié (même règle que freeNumbers, réponse S7)
 export const pcFree = (pc, source) => (source.only_dedicated_phonenumber ? pc.dedicated?.[source.id] ?? 0 : pc.free)
+
+// Notre serveur seulement (règle de voxnode118, validée par le propriétaire, 02/12) : tous les Provider · Company de la
+// répartition ont un Provider static_routing (providers.config, jamais le nom) ; si notre serveur n'est pas utilisable
+// (server.usable faux, SourceController::ourServer), la source n'affiche aucun numéro (l'API d'attribution répond 503).
+export const serverOnly = (split) => !!split?.length && split.every((p) => p.provider?.static_routing)
+export const SERVER_DOWN = { disabled: 'notre serveur est désactivé', manual_off: 'notre serveur est coupé à la main', down: 'notre serveur est en panne' }
+export const serverDown = (server) => (server && !server.usable ? SERVER_DOWN[server.reason] ?? SERVER_DOWN.down : '')
+// Sous-ligne « notre serveur seulement » d'une répartition (liste Sources et fiche d'une source) : grise, ou rouge avec la
+// raison courte si notre serveur n'est pas utilisable en ce moment ; null si la répartition passe aussi par Voxnode
+export const SERVER_TIP = 'Aucun numéro affiché si notre serveur est désactivé ou en panne ; ajouter un fournisseur qui passe par Voxnode pour l\'éviter.'
+const SERVER_SHORT = { disabled: 'serveur désactivé', manual_off: 'serveur coupé à la main', down: 'serveur en panne' }
+export function serverNote(split, server) {
+    if (!serverOnly(split)) return null
+    const d = serverDown(server)
+    if (!d) return { t: 'notre serveur seulement', neg: false, tip: SERVER_TIP }
+    return { t: `aucun numéro affiché en ce moment : ${SERVER_SHORT[server.reason] ?? SERVER_SHORT.down}`, neg: true, tip: `Aucun numéro affiché en ce moment : ${d}. ${SERVER_TIP}` }
+}
+
+// Infobulle du solde d'une source (liste et fiche), avec les mots des mouvements (Crédit, Débit, Transfert)
+export const SOLDE_TIP = 'Montant dû à la source : reverse de ses appels, plus les crédits et les transferts reçus, moins les débits et les transferts envoyés ; négatif : avance versée'

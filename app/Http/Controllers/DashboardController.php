@@ -761,6 +761,23 @@ class DashboardController extends Controller
                 ];
             });
 
+        // Fiche de chaque marque (id) : les appels ne gardent que le nom ; un nom porté par plusieurs fiches (Amazon : 3) prend
+        // celle dont le numéro est le plus appelé sous ce nom sur la période, à défaut la fiche active de plus petit id
+        $names = $brands->pluck('name')->all();
+        $byName = DB::table('brands')->whereIn('name', $names)->orderByDesc('enabled')->orderBy('id')->get(['id', 'name', 'phonenumber'])->groupBy('name');
+        $dup = $byName->filter(fn ($g) => $g->count() > 1)->keys()->all();
+        $topPhone = $dup ? $this->filterCalls($request, Call::query())->whereBetween('called_at', [$start, $end])->whereIn('brand_name', $dup)
+            ->whereNotNull('brand_phonenumber')->where('brand_phonenumber', '!=', '')
+            ->groupBy('brand_name', 'brand_phonenumber')->selectRaw('brand_name, brand_phonenumber, COUNT(*) AS n')->orderByDesc('n')->get()
+            ->unique('brand_name')->pluck('brand_phonenumber', 'brand_name') : collect();
+        $brands = $brands->map(function ($b) use ($byName, $topPhone) {
+            $g = $byName->get($b['name']);
+            $phone = $topPhone[$b['name']] ?? null;
+            $hit = ($phone ? $g?->firstWhere('phonenumber', $phone) : null) ?? $g?->first();
+
+            return $b + ['id' => $hit?->id];
+        });
+
         return response()->json([
             'brands' => $brands,
             'total_count' => $totalBrandsCount,

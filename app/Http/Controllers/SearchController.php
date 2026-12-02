@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Call;
 use App\Models\Phonenumber as ParcNumber;
+use App\Support\Agents;
 use App\Support\BrandIndex;
 use App\Support\BrandName;
 use App\Support\BrandPhone;
@@ -320,8 +321,8 @@ class SearchController extends Controller
                 $items[] = ['id' => $a->voxnode_username, 'name' => trim((string) $a->name), 'enabled' => (bool) $a->enabled, 'center' => $this->center($a->voxnode_username), 'tier' => $tier];
             }
         }
-        // Comptes de test (test01, prénom « Test », règle d'AgentAlertController::centerOf) en dernier
-        $test = fn ($a) => preg_match('/^test\d+$/', $a['id']) || strtolower($a['name']) === 'test';
+        // Comptes de test (règle commune App\Support\Agents::isTest, centre « Test » d'Alertes agents) en dernier
+        $test = fn ($a) => Agents::isTest($a['id'], $a['name']);
         usort($items, fn ($a, $b) => [$test($a), $a['tier'], !$a['enabled'], $a['id']] <=> [$test($b), $b['tier'], !$b['enabled'], $b['id']]);
 
         // ids : les agents trouvés, activés et hors test, pour « Appels du jour de ces N agents » (filtre Agent de la page Appels)

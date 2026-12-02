@@ -137,6 +137,8 @@ const GROUPS = [
 ]
 // Largeur d'une colonne : celle de COLS, sauf Sources, mesurée sur les noms (srcColW)
 const colW = (col) => (col.k === 'sources' ? srcColW.value : col.w)
+// Colonnes jamais réduites : Sources (mesurée sur les noms), Dernière (« 12 mars 10:32 » la remplit), À supprimer (son en-tête)
+const NO_SHRINK = new Set(['sources', 'last', 'to_delete'])
 const TABLE_W = computed(() => COLS.reduce((a, x) => a + colW(x), 0))
 const NIL = /^(—|0)$/
 const c = (v, d = '', extra = {}) => ({ v, d, ...extra })
@@ -203,7 +205,7 @@ function srcList(links) {
         const o = by.get(x.id)
         // Tarif propre de la source : celui de ce Provider · Company ; sur plusieurs companies, il n'y en a plus un seul
         if (o) Object.assign(o, { weight: o.weight + x.weight, payout: null })
-        else by.set(x.id, { id: x.id, name: x.name, weight: x.weight, weight_total: x.weight_total, payout: x.payout })
+        else by.set(x.id, { id: x.id, name: x.name, color: x.color, weight: x.weight, weight_total: x.weight_total, payout: x.payout })
     }
     return [...by.values()].sort((a, b) => b.weight / b.weight_total - a.weight / a.weight_total || a.name.localeCompare(b.name, 'fr'))
 }
@@ -214,7 +216,7 @@ function sourcesCell(links, one = false) {
     if (!xs.length) return c('—', '', { tip: one ? 'Aucune source ne reçoit ses numéros' : undefined, cls: 'l' })
     // Ligne Total : chaque source y a toute sa part (100 %), l'infobulle n'apprendrait rien
     const whole = !one && xs.every((x) => x.weight === x.weight_total && x.payout == null)
-    return c(xs.map((x) => x.name).join(', '), '', { names: xs.map((x) => x.name), cls: 'l', tip: whole ? undefined : sourcesTip(xs) })
+    return c(xs.map((x) => x.name).join(', '), '', { names: xs.map((x) => ({ name: x.name, color: x.color })), cls: 'l', tip: whole ? undefined : sourcesTip(xs) })
 }
 // Largeur de la colonne Sources : la plus petite où la liste de chaque company tient en deux lignes (noms jamais coupés : espaces insécables),
 // mesurée sur la police du tableau ; 96 px au moins (largeur des autres colonnes de texte court)
@@ -225,13 +227,17 @@ function textW(t) {
     measureCtx.font = `13px ${getComputedStyle(document.documentElement).getPropertyValue('--ui-font') || 'sans-serif'}`
     return measureCtx.measureText(t).width
 }
+// Chaque nom porte le carré de sa couleur (.ui-sw : 8 px, puis 5 px jusqu'au nom dans une liste) et 4 px de plus après sa
+// virgule : le carré se lit avec son nom, pas avec le précédent ; un nom et son carré ne sont jamais séparés
+const SW_W = 13
+const SEP_W = 4
 function lineCount(names, w) {
+    const sp = textW(' ')
     let n = 1
-    let cur = ''
+    let cur = -1
     names.forEach((x, i) => {
-        const piece = i < names.length - 1 ? `${x},` : x
-        const next = cur ? `${cur} ${piece}` : piece
-        if (cur && textW(next) > w) { n++; cur = piece } else cur = next
+        const piece = SW_W + textW(i < names.length - 1 ? `${x},` : x) + (i < names.length - 1 ? SEP_W : 0)
+        if (cur >= 0 && cur + sp + piece > w) { n++; cur = piece } else cur = cur >= 0 ? cur + sp + piece : piece
     })
     return n
 }
@@ -732,8 +738,8 @@ if (import.meta.env.DEV) {
                 <div v-else class="ui-card" :class="D.reloading && 'ui-dim'" v-bind="shot('provider', 'r-prov', 'EvenMedia')">
                     <div class="ui-twrap" :class="more && 'more'" v-bind="shot('company', 'r-co', 'Next Tel')">
                         <div ref="box" class="ui-tscroll" v-bind="shot('company-propre', 'r-co', 'Infinixium')">
-                            <table class="ui-table grouped dense pin sup" :class="scrolled && 'scrolled'" :style="{ '--tw': `${TABLE_W}px`, '--ncol': COLS.length }">
-                                <colgroup><col class="c-name" /><col v-for="col in COLS" :key="col.k" :style="{ width: `calc(${colW(col)}px - var(--shrink))` }" /></colgroup>
+                            <table class="ui-table grouped dense pin sup" :class="scrolled && 'scrolled'" :style="{ '--tw': `${TABLE_W}px`, '--ncol': COLS.length - NO_SHRINK.size }">
+                                <colgroup><col class="c-name" /><col v-for="col in COLS" :key="col.k" :style="{ width: NO_SHRINK.has(col.k) ? `${colW(col)}px` : `calc(${colW(col)}px - var(--shrink))` }" /></colgroup>
                                 <thead>
                                     <tr class="grp">
                                         <th class="ge" />
@@ -749,7 +755,7 @@ if (import.meta.env.DEV) {
                                     <tbody>
                                         <tr class="r-total">
                                             <td class="l ge"><div class="lbl">{{ q ? 'Tout le catalogue' : 'Total' }}</div></td>
-                                            <td v-for="(x, i) in table.total" :key="i" :class="cellCls(x, i)" :title="x.tip"><div v-if="x.names" class="srcs"><span v-for="(n, j) in x.names" :key="j">{{ n.replace(/ /g, '\u00a0') }}{{ j < x.names.length - 1 ? ', ' : '' }}</span></div><template v-else><div class="v">{{ x.v || '\u00a0' }}</div><div v-if="x.d" class="d">{{ x.d }}</div></template></td>
+                                            <td v-for="(x, i) in table.total" :key="i" :class="cellCls(x, i)" :title="x.tip"><div v-if="x.names" class="srcs"><template v-for="(n, j) in x.names" :key="j">{{ j ? ' ' : '' }}<span class="sn" data-entity="source"><i class="ui-sw" :class="`c-${n.color}`" />{{ n.name }}{{ j < x.names.length - 1 ? ',' : '' }}</span></template></div><template v-else><div class="v">{{ x.v || '\u00a0' }}</div><div v-if="x.d" class="d">{{ x.d }}</div></template></td>
                                         </tr>
                                         <tr v-if="!table.rows.length"><td :colspan="COLS.length + 1" class="l empty">{{ q ? `Aucun provider ni company ne correspond à « ${st.q.trim()} ».` : 'Aucun fournisseur.' }}</td></tr>
                                     </tbody>
@@ -762,8 +768,8 @@ if (import.meta.env.DEV) {
                                                 <td v-for="(x, i) in r.cells" :key="i" :class="cellCls(x, i)"><div class="v">&nbsp;</div></td>
                                             </tr>
                                             <tr v-else class="r-link" :class="[r.kind === 'provider' ? 'r-prov' : 'r-co', hovR === r.key && 'r-hov']" :title="`Fiche de ${r.name}`" @mouseenter="hovG = g.key" @click="open(r.kind, r.id)">
-                                                <td class="l ge" :class="r.in && 'in'"><div :class="r.in ? 'co' : 'lbl'"><i class="ui-sw" :class="`c-${r.color}`" />{{ r.name }}</div><div v-if="r.note" class="sub" :title="r.noteTip">{{ r.note }}</div></td>
-                                                <td v-for="(x, i) in r.cells" :key="i" :class="cellCls(x, i)" :title="x.tip"><div v-if="x.names" class="srcs"><span v-for="(n, j) in x.names" :key="j">{{ n.replace(/ /g, '\u00a0') }}{{ j < x.names.length - 1 ? ', ' : '' }}</span></div><template v-else><div class="v">{{ x.v || '\u00a0' }}</div><div v-if="x.d" class="d">{{ x.d }}</div></template></td>
+                                                <td class="l ge" :class="r.in && 'in'"><div :class="r.in ? 'co' : 'lbl'" :data-entity="r.kind"><i class="ui-sw" :class="`c-${r.color}`" />{{ r.name }}</div><div v-if="r.note" class="sub" :title="r.noteTip">{{ r.note }}</div></td>
+                                                <td v-for="(x, i) in r.cells" :key="i" :class="cellCls(x, i)" :title="x.tip"><div v-if="x.names" class="srcs"><template v-for="(n, j) in x.names" :key="j">{{ j ? ' ' : '' }}<span class="sn" data-entity="source"><i class="ui-sw" :class="`c-${n.color}`" />{{ n.name }}{{ j < x.names.length - 1 ? ',' : '' }}</span></template></div><template v-else><div class="v">{{ x.v || '\u00a0' }}</div><div v-if="x.d" class="d">{{ x.d }}</div></template></td>
                                             </tr>
                                         </template>
                                     </tbody>
@@ -822,11 +828,11 @@ if (import.meta.env.DEV) {
                                     <tbody>
                                         <tr class="r-total">
                                             <td class="l"><div class="lbl">Total</div></td>
-                                            <td v-for="(x, i) in provSheet.total" :key="i" :class="miniCls(x, provSheet.cols[i])" :title="x.tip"><div v-if="x.names" class="srcs"><span v-for="(n, j) in x.names" :key="j">{{ n.replace(/ /g, '\u00a0') }}{{ j < x.names.length - 1 ? ', ' : '' }}</span></div><template v-else><div class="v">{{ x.v || '\u00a0' }}</div><div v-if="x.d" class="d">{{ x.d }}</div></template></td>
+                                            <td v-for="(x, i) in provSheet.total" :key="i" :class="miniCls(x, provSheet.cols[i])" :title="x.tip"><div v-if="x.names" class="srcs"><template v-for="(n, j) in x.names" :key="j">{{ j ? ' ' : '' }}<span class="sn" data-entity="source"><i class="ui-sw" :class="`c-${n.color}`" />{{ n.name }}{{ j < x.names.length - 1 ? ',' : '' }}</span></template></div><template v-else><div class="v">{{ x.v || '\u00a0' }}</div><div v-if="x.d" class="d">{{ x.d }}</div></template></td>
                                         </tr>
                                         <tr v-for="r in provSheet.rows" :key="r.key" class="r-link" :title="`Fiche de ${r.name}`" @click="open('company', r.id, { kind: 'provider', id: dlgProvider.id, name: dlgProvider.name })">
-                                            <td class="l"><i class="ui-sw" :class="`c-${r.color}`" />{{ r.name }}</td>
-                                            <td v-for="(x, i) in r.cells" :key="i" :class="miniCls(x, provSheet.cols[i])" :title="x.tip"><div v-if="x.names" class="srcs"><span v-for="(n, j) in x.names" :key="j">{{ n.replace(/ /g, '\u00a0') }}{{ j < x.names.length - 1 ? ', ' : '' }}</span></div><template v-else><div class="v">{{ x.v || '\u00a0' }}</div><div v-if="x.d" class="d">{{ x.d }}</div></template></td>
+                                            <td class="l" data-entity="company"><i class="ui-sw" :class="`c-${r.color}`" />{{ r.name }}</td>
+                                            <td v-for="(x, i) in r.cells" :key="i" :class="miniCls(x, provSheet.cols[i])" :title="x.tip"><div v-if="x.names" class="srcs"><template v-for="(n, j) in x.names" :key="j">{{ j ? ' ' : '' }}<span class="sn" data-entity="source"><i class="ui-sw" :class="`c-${n.color}`" />{{ n.name }}{{ j < x.names.length - 1 ? ',' : '' }}</span></template></div><template v-else><div class="v">{{ x.v || '\u00a0' }}</div><div v-if="x.d" class="d">{{ x.d }}</div></template></td>
                                         </tr>
                                     </tbody>
                                 </table>
@@ -854,7 +860,7 @@ if (import.meta.env.DEV) {
                             </h4>
                             <dl class="ui-facts">
                                 <div><dt>Tarif</dt><dd>{{ eur2(rate(l)) }} / h<span class="ui-muted">{{ l.payout == null ? ' · celui du provider' : same(l.payout, P[l.provider_id]?.payout) ? ' · propre à la company, identique à celui du provider' : ` · propre à la company (provider : ${eur2(P[l.provider_id]?.payout)})` }}</span></dd></div>
-                                <div><dt>Libres</dt><dd :title="COLS[0].tip"><span :class="!l.free && 'nil'">{{ nf(l.free) }}</span><span v-if="l.reserved" class="ui-muted"> · dont {{ plural(l.reserved, 'réservé', 'réservés') }} à </span><template v-for="(x, j) in l.reserved_by" :key="x.id"><span v-if="j" class="ui-muted">{{ j === l.reserved_by.length - 1 ? ' et ' : ', ' }}</span><a :href="`/sources/${x.id}`" class="ui-more src">{{ x.name }}</a><span v-if="l.reserved_by.length > 1" class="ui-muted"> ({{ nf(x.n) }})</span></template></dd></div>
+                                <div><dt>Libres</dt><dd :title="COLS[0].tip"><span :class="!l.free && 'nil'">{{ nf(l.free) }}</span><span v-if="l.reserved" class="ui-muted"> · dont {{ plural(l.reserved, 'réservé', 'réservés') }} à </span><template v-for="(x, j) in l.reserved_by" :key="x.id"><span v-if="j" class="ui-muted">{{ j === l.reserved_by.length - 1 ? ' et ' : ', ' }}</span><a :href="`/sources/${x.id}`" class="ui-more src" data-entity="source"><i class="ui-sw" :class="`c-${x.color}`" />{{ x.name }}</a><span v-if="l.reserved_by.length > 1" class="ui-muted"> ({{ nf(x.n) }})</span></template></dd></div>
                                 <div><dt>Affichés maintenant</dt><dd :title="COLS[1].tip"><span :class="!l.shown && 'nil'">{{ nf(l.shown) }}</span><span v-if="l.shown_to_delete" class="ui-muted"> · dont {{ plural(l.shown_to_delete, 'marqué', 'marqués') }} à supprimer</span></dd></div>
                                 <div><dt>Maximum affichés</dt><dd title="Plus grand nombre de numéros de cette company affichés en même temps sur les 7 derniers jours, à comparer aux Libres"><span :class="!l.peak_7d && 'nil'">{{ nf(l.peak_7d) }}</span><span class="ui-muted"> en même temps les 7&nbsp;derniers&nbsp;jours </span><span class="ui-muted nw"><span class="sep">· </span><span :class="!l.peak_prev_7d && 'nil'">{{ nf(l.peak_prev_7d) }}</span> les 7&nbsp;jours d'avant<template v-if="variation(l.peak_7d, l.peak_prev_7d)"> ({{ variation(l.peak_7d, l.peak_prev_7d) }})</template></span></dd></div>
                                 <div><dt>À supprimer</dt><dd :title="COLS[3].tip"><span :class="!l.to_delete && 'nil'">{{ nf(l.to_delete) }}</span></dd></div>
@@ -879,7 +885,7 @@ if (import.meta.env.DEV) {
                                         <tbody>
                                             <!-- Même ordre que la colonne Sources du tableau (part décroissante). Rangée entière cliquable vers la fiche de la source, nom en --tx sans chevron, comme les autres rangées qui ouvrent une fiche -->
                                             <tr v-for="x in srcList([l])" :key="x.id" class="r-link" :title="`Fiche de ${x.name}`" @click="router.visit(`/sources/${x.id}`)">
-                                                <td class="l">{{ x.name }}</td>
+                                                <td class="l" data-entity="source"><i class="ui-sw" :class="`c-${x.color}`" />{{ x.name }}</td>
                                                 <td :title="`Poids ${nf(x.weight)} sur ${nf(x.weight_total)}`"><div class="v">{{ pct1(x.weight, x.weight_total) }}</div><div v-if="l.sources.some((y) => y.payout != null)" class="d" /></td>
                                                 <td><div class="v">{{ eur2(x.payout ?? rate(l)) }}</div><div v-if="l.sources.some((y) => y.payout != null)" class="d">{{ x.payout != null ? 'propre' : '' }}</div></td>
                                             </tr>
@@ -954,8 +960,11 @@ if (import.meta.env.DEV) {
 <style scoped>
 .new-menu { position: relative; }
 .new-menu .ui-pop.right { width: 160px; }
-/* Tableau : largeurs fixes (colgroup), la colonne Fournisseur prend le reste ; sous 170 px pour elle (« Vantage Conseil » en retrait : 167 px), le tableau défile */
-.sup { --shrink: 0px; --name-w: 170px; table-layout: fixed; min-width: calc(var(--tw) - var(--ncol) * var(--shrink) + var(--name-w)); }
+/* Tableau : largeurs fixes (colgroup), la colonne Fournisseur prend le reste ; sous 170 px pour elle (« Vantage Conseil » en retrait : 167 px), le tableau défile.
+   Colonnes de chiffres : 4 px de moins (88 px) pour que la colonne Sources, mesurée et jamais réduite (deux lignes au plus), garde
+   la place de la couleur de chaque source et que le tableau tienne à 1 440 px (retour du propriétaire, 02/12) ; ni Dernière
+   ni À supprimer ne sont réduites (NO_SHRINK) */
+.sup { --shrink: 4px; --name-w: 170px; table-layout: fixed; min-width: calc(var(--tw) - var(--ncol) * var(--shrink) + var(--name-w)); }
 /* Libellés des companies en retrait (td.l.in du kit), pastille de couleur devant chaque nom */
 .sup td.l .co { font-size: 13.5px; line-height: 19px; }
 /* Nom et pastille sur une ligne, colonne figée comprise (téléphone) */
@@ -975,11 +984,19 @@ if (import.meta.env.DEV) {
    la largeur de la colonne est mesurée pour que chaque liste y tienne (srcColW). 1 px en haut : première ligne de base au
    niveau des chiffres de la rangée */
 .ui-table .srcs, .sup td.l > .srcs { padding-top: 1px; font-size: 13px; line-height: 17px; white-space: normal; overflow: visible; }
+/* Un nom de source et le carré de sa couleur (comme sur la page Sources) : jamais coupés l'un de l'autre. Dans la liste, le
+   carré est à 5 px de son nom et chaque nom à 4 px de plus du suivant (après la virgule et l'espace) : chaque carré se lit
+   avec le nom qu'il précède (largeurs comptées dans lineCount) */
+.srcs .sn { white-space: nowrap; }
+.srcs .sn .ui-sw { margin-right: 5px; }
+.srcs .sn:not(:last-child) { margin-right: 4px; }
 /* Survol d'une rangée : son groupe se repère (retour du propriétaire, 02/12). La rangée du provider prend le fond de survol
    (surcouche, comme .ui-table tbody tr:hover > td, valable sur les cases colorées et dans les deux thèmes) ; un filet d'accent
    de 2 px longe le groupe à gauche, sans coupure aux filets entre rangées (-1 px en bas). r-hov : survol tenu par l'état « survol » */
 @media (hover: hover) {
     .sup tbody.g-hov > tr.r-prov > td, .sup tbody.g-hov > tr.r-none > td, .sup tr.r-hov > td { background-image: linear-gradient(var(--row-hover), var(--row-hover)); }
+    /* La rangée sous le curseur : un cran de plus que les autres rangées du groupe (deux surcouches ; relecture nuit 2) */
+    .sup tbody.g-hov > tr.r-link:hover > td, .sup tbody.g-hov > tr.r-hov > td { background-image: linear-gradient(var(--row-hover), var(--row-hover)), linear-gradient(var(--row-hover), var(--row-hover)); }
     .sup tbody.g-hov > tr > td:first-child::after { content: ''; position: absolute; top: 0; bottom: -1px; left: 0; width: 2px; background: var(--acc); pointer-events: none; }
 }
 /* Repère du filet : la première case (déjà sticky, donc positionnée, sous 900 px) */

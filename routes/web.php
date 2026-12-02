@@ -54,7 +54,8 @@ Route::prefix('partners/{sources}/{hash}/data')->group(function () {
 Route::get('/superviseur', [SuperviseurController::class, 'show'])->name('superviseur');
 Route::get('/superviseur/data', [SuperviseurController::class, 'data']);
 
-Route::redirect('/', '/dashboard');
+// La requête suit la redirection (/?month=2026-10 ouvre octobre)
+Route::get('/', fn (\Illuminate\Http\Request $r) => redirect('/dashboard'.($r->getQueryString() ? '?'.$r->getQueryString() : '')));
 
 Route::middleware(['auth'])->group(function () {
 
@@ -63,7 +64,7 @@ Route::middleware(['auth'])->group(function () {
     // /dashboard-full : l'ancienne adresse du dashboard complet
     Route::get('/dashboard', fn () => Inertia::render('Dashboard'))->name('dashboard');
     Route::get('/quality', fn () => Inertia::render('Quality'))->name('quality');
-    Route::redirect('/dashboard-full', '/dashboard');
+    Route::get('/dashboard-full', fn (\Illuminate\Http\Request $r) => redirect('/dashboard'.($r->getQueryString() ? '?'.$r->getQueryString() : '')));
     // Ancien tableau de bord mini : revenu par appel, attente avant décroché et part de non décrochés sont dans Jour par jour
     // (colonnes « CA par appel » et « Non décrochés et attente », ouvertes) ; mois et filtres repris
     Route::get('/dashboard-mini', function (\Illuminate\Http\Request $r) {

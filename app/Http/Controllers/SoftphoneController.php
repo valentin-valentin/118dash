@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -64,7 +65,31 @@ class SoftphoneController extends Controller
             return response()->json(['message' => $response->json('error') ?? "Serveur SIP : erreur HTTP {$response->status()}"], 502);
         }
 
-        return response()->json(['calls' => $response->json('calls') ?? []]);
+        return response()->json(['calls' => $this->withBrands($response->json('calls') ?? [])]);
+    }
+
+    /**
+     * Marque du numéro composé (comparé sur les 9 derniers chiffres, comme les transferts) : la fenêtre d'un appel y renvoie.
+     * Appel du testeur (« +33612345678+33000000000 ») : le numéro appelé, après l'appelant.
+     */
+    private function withBrands(array $calls): array
+    {
+        $tail = function ($n) {
+            $s = trim((string) $n);
+            if (preg_match('/^\+33\d{9}(\+?\d+)$/', $s, $m)) {
+                $s = $m[1];
+            }
+            $d = preg_replace('/\D/', '', $s);
+
+            return strlen($d) >= 9 ? substr($d, -9) : null;
+        };
+        $tails = array_values(array_unique(array_filter(array_map(fn ($c) => $tail($c['number'] ?? null), $calls))));
+        $brands = $tails
+            ? DB::table('brands')->whereIn(DB::raw('RIGHT(phonenumber, 9)'), $tails)->orderByDesc('enabled')->orderBy('name')->get(['id', 'name', 'phonenumber'])
+                ->groupBy(fn ($b) => substr(preg_replace('/\D/', '', $b->phonenumber), -9))->map(fn ($g) => ['id' => $g->first()->id, 'name' => $g->first()->name])
+            : collect();
+
+        return array_map(fn ($c) => [...$c, 'brand' => $brands[$tail($c['number'] ?? null)] ?? null], $calls);
     }
 
     /**

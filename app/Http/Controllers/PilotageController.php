@@ -6,6 +6,7 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -20,8 +21,11 @@ class PilotageController extends Controller
 {
     public function index(): Response
     {
-        // Le jour du serveur (Paris), pas celui du navigateur
-        return Inertia::render('Service', ['today' => Carbon::now('Europe/Paris')->format('Y-m-d')]);
+        // Le jour du serveur (Paris), pas celui du navigateur. hours : le réglage settings.opening_hours, le même que Live
+        // (« 07:59 – 20:00 ») ; la grille de Service reste en demi-heures, l'heure d'ouverture dite est celle du réglage
+        $hours = json_decode((string) DB::table('settings')->where('key', 'opening_hours')->value('value'), true);
+
+        return Inertia::render('Service', ['today' => Carbon::now('Europe/Paris')->format('Y-m-d'), 'hours' => is_array($hours) ? $hours : null]);
     }
 
     public function data(Request $request): JsonResponse

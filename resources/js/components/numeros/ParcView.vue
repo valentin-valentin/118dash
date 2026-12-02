@@ -1,7 +1,7 @@
 <script setup>
 /**
  * Vue Parc de la page Numéros : Assignés en ce moment (direct, retour du propriétaire du 01/12), À corriger (question 1, seulement
- * s'il y a des numéros à corriger), Numéros (questions 2 et 4), Répartition (question 3).
+ * s'il y a des numéros à corriger), Numéros (questions 2 et 4), Par Provider · Company (question 3).
  */
 import { computed, inject, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { Columns3, Phone } from 'lucide-vue-next'
@@ -15,6 +15,9 @@ import LiveNumbers from '@/components/numeros/LiveNumbers.vue'
 import { until } from '@/lib/marques'
 import { hm as hdur } from '@/lib/format'
 import { PF_CLS, PLATFORMS, deletedOn, dt, fmtNum, getJson, hm, issueCase, issueText, lastTip, nf, pct, qs, since, when } from '@/lib/numeros'
+import EntityName from '@/components/kit/EntityName.vue'
+import PcTags from '@/components/sources/PcTags.vue'
+import { ent } from '@/lib/entityColor'
 
 const { f, act, issues, reloadIssues, relaunch, now, tick, parcFilter, busy, parcFields, opt } = inject('numeros')
 
@@ -29,8 +32,8 @@ const issueCols = [
     { k: 'number', label: 'Numéro', l: true, w: '166px' },
     { k: 'case', label: 'Cas', l: true, tip: "Erreur du provider, ou numéro attribué routé ailleurs que là où il est attendu : notre serveur pour TelOn ou une cible « notre serveur », sinon Voxnode ; dernier routage il y a plus de 10 min. Même règle que la pastille du menu" },
     { k: 'since', label: 'Depuis', l: true, w: '92px', tip: "Depuis le dernier routage qui l'a laissé là, ou depuis l'erreur du provider ; date en infobulle" },
-    { k: 'provider', label: 'Provider', l: true, gs: true, w: '118px', tip: 'Provider du numéro (company en infobulle)' },
-    { k: 'source', label: "Affiché à · jusqu'à", l: true, w: '136px', tip: "Source à qui le numéro est affiché en ce moment, et heure de fin de l'affichage ; les appels arrivent jusqu'à la fin réelle (infobulle)" },
+    { k: 'provider', label: 'Provider', l: true, gs: true, w: '135px', tip: 'Provider du numéro (company en infobulle)' },
+    { k: 'source', label: 'Affiché à', l: true, w: '153px', tip: "Source à qui le numéro est affiché en ce moment, puis l'heure jusqu'à laquelle il lui est affiché ; les appels arrivent jusqu'à la fin réelle (infobulle)" },
     { k: 'last', label: 'Dernier routage', l: true, w: '170px', tip: 'Résultat et heure du dernier routage du numéro (motif et message en infobulle) ; clic : son détail' },
     // « Vérifier au RSVA » (numéro inconnu chez son provider) ou « Router » : une largeur commune, celle du plus long
     { k: 'go', label: '', raw: true, w: '158px' },
@@ -89,17 +92,20 @@ const showDeleted = computed(() => f.state.length > 0)
 const cols = computed(() => [
     // Case + numéro (102 px, chiffres tabulaires) + bouton d'appel (4 + 26 px) : 191 px à 1440 (retraits 20 / 14), jamais coupé
     { k: 'number', label: 'Numéro', l: true, sort: 'number', dir0: 'asc', w: '191px' },
-    // Le couple, comme dans Répartition ; tri par company puis provider (filtre Provider pour un seul provider)
-    { k: 'pair', label: 'Company · Provider', l: true, sort: 'company', dir0: 'asc', w: '214px' },
+    // Le couple, comme dans Par Provider · Company ; tri par provider puis company (filtre Provider pour un seul provider).
+    // Largeurs réduites pour que la vue par défaut (Appels et durée cochés) tienne à 1 440 sans rien couper : « EvenMedia ·
+    // Vantage Conseil » (le plus long couple), « Franck 2 · 23:59 », « Notre serveur · à corriger », Dernier routage 173 px
+    // au moins (relecture nuit 2)
+    { k: 'pair', label: 'Provider · Company', l: true, sort: 'company', dir0: 'asc', w: '196px' },
     ...(has('dedicated') ? [{ k: 'dedicated', label: 'Source dédiée', l: true, w: '120px', tip: 'Numéro réservé à cette source' }] : []),
-    { k: 'source', label: "Affiché à · jusqu'à", l: true, sort: 'assigned', w: '136px', tip: "Source à qui le numéro est affiché en ce moment, et heure de fin de l'affichage ; les appels arrivent jusqu'à la fin réelle (infobulle)" },
-    { k: 'pf', label: 'Plateforme', l: true, w: '186px', tip: "Où le numéro est routé en ce moment (adresse en infobulle) ; en rouge : routé ailleurs que là où il est attendu" },
+    { k: 'source', label: 'Affiché à', l: true, sort: 'assigned', w: '142px', tip: "Source à qui le numéro est affiché en ce moment, puis l'heure jusqu'à laquelle il lui est affiché ; les appels arrivent jusqu'à la fin réelle (infobulle)" },
+    { k: 'pf', label: 'Plateforme', l: true, w: '176px', tip: "Où le numéro est routé en ce moment (adresse en infobulle) ; en rouge : routé ailleurs que là où il est attendu" },
     { k: 'assign_30', label: 'Assignations 30 j', sort: 'assign_30', w: '132px', tip: 'Affichages commencés ces 30 derniers jours' },
     ...(has('total') ? [{ k: 'total_assignments', label: 'Depuis la création', sort: 'total', w: '140px', tip: 'Assignations depuis la création du numéro' }] : []),
     // Compteurs du numéro (total_calls, total_duration), comme l'ancienne page (décision du propriétaire, 01/12)
     ...(has('calls') ? [
-        { k: 'calls', label: 'Appels', sort: 'calls', w: '96px', tip: 'Appels reçus par le numéro (compteur du numéro)', cellCls: (r) => !r.total_calls && 'zero' },
-        { k: 'calls_dur', label: 'Durée', sort: 'calls_dur', w: '100px', tip: 'Durée totale des appels reçus par le numéro (compteur du numéro)', cellCls: (r) => !r.total_duration && 'zero' },
+        { k: 'calls', label: 'Appels', sort: 'calls', w: '80px', tip: 'Appels reçus par le numéro (compteur du numéro)', cellCls: (r) => !r.total_calls && 'zero' },
+        { k: 'calls_dur', label: 'Durée', sort: 'calls_dur', w: '84px', tip: 'Durée totale des appels reçus par le numéro (compteur du numéro)', cellCls: (r) => !r.total_duration && 'zero' },
     ] : []),
     // Seule colonne sans largeur : elle prend le reste (mise en page fixe, les colonnes ne bougent pas avec les données)
     { k: 'last', label: 'Dernier routage', l: true, sort: 'routed', tip: "Heure du dernier routage ; « Échec » en rouge s'il a échoué (motif et message en infobulle) ; clic sur la ligne : la fiche" },
@@ -112,9 +118,9 @@ const pfFault = (r) => !!issueCase(r.issue, r.provider)?.pf
 // Erreur du provider : la marque « à corriger » va dans Dernier routage (« Échec · à corriger »), la plateforme restant juste ;
 // ainsi chaque numéro compté dans À corriger porte une marque dans la liste (revue O2, finition 3)
 const lastFault = (r) => !!r.issue && !pfFault(r)
-// Largeur minimale de la liste : les colonnes de base tiennent à 1280 px (Dernier routage garde 173 px : « Échec · 29 nov. 23:31 »
-// en entier), les colonnes ajoutées l'élargissent
-const listMin = computed(() => `${859 + 173 + cols.value.filter((c) => ['dedicated', 'total_assignments', 'calls', 'calls_dur', 'created', 'deleted'].includes(c.k)).reduce((s, c) => s + parseInt(c.w), 0)}px`)
+// Largeur minimale de la liste : les colonnes de base (837 px) et Dernier routage (173 px : « Échec · 29 nov. 23:31 » en entier) ;
+// les colonnes ajoutées l'élargissent. Vue par défaut (Appels et durée) : 1 174 px, elle tient dans la carte à 1 440 (1 176 px)
+const listMin = computed(() => `${837 + 173 + cols.value.filter((c) => ['dedicated', 'total_assignments', 'calls', 'calls_dur', 'created', 'deleted'].includes(c.k)).reduce((s, c) => s + parseInt(c.w), 0)}px`)
 const pfTip = (r) => [r.platform?.current === 'free' ? 'scr.sip.twilio.com' : '', pfFault(r) ? `À corriger : ${issueText(r.issue, r.provider)}` : '', r.platform?.switching_to ? `bascule vers ${PLATFORMS[r.platform.switching_to]}` : ''].filter(Boolean).join(' · ') || null
 // Mention après le numéro (une seule, la plus importante) ; « Supprimé » n'est pas répété quand la colonne Supprimé le est là
 const numNote = (r) => (r.deleted_at && !showDeleted.value ? deletedOn(r.deleted_at) : r.will_be_deleted ? `sera supprimé à ${hm(r.real_end)}` : !r.sip_registered && !r.deleted_at ? 'pas encore déclaré chez Voxwide' : '')
@@ -133,7 +139,7 @@ const rsvaSel = () => {
     f.vue = 'rsva'
 }
 
-// ─── 3. Répartition (ignore les filtres : vue d'ensemble du parc) ───────────
+// ─── 3. Par Provider · Company (ignore les filtres : vue d'ensemble du parc) ───────────
 const split = reactive({ rows: null, peakAll: 0, error: '' })
 async function loadSplit() {
     split.error = ''
@@ -161,7 +167,7 @@ const splitT = computed(() => {
         { v: nf(r.no_call), c: r.no_call ? pct(r.no_call, r.numbers) : '' },
     ]
     return {
-        first: 'Company · Provider',
+        first: 'Provider · Company',
         cls: 'split',
         // Deux groupes titrés (comme le Dashboard) : maintenant, puis les 30 derniers jours ; le moment est dans le titre du
         // groupe, pas répété dans chaque en-tête (ni « Parc », nom de l'onglet ouvert, P3). Colonne des libellés à la largeur du plus
@@ -182,7 +188,7 @@ const splitT = computed(() => {
         ],
         rows: [
             { key: 'total', cls: 'r-total', label: 'Total', strong: true, cells: cells({ numbers: sum('numbers'), displayed: sum('displayed'), dedicated: sum('dedicated'), assign: sum('assign'), peak: split.peakAll, idle: sum('idle'), calls: sum('calls'), no_call: sum('no_call') }, true) },
-            ...rows.map((r) => ({ key: `${r.company_id}-${r.provider_id}`, label: `${r.company ?? '—'} · ${r.provider ?? '—'}`, ltip: `${r.company ?? '—'} · ${r.provider ?? '—'} · clic : ses numéros dans la liste`, link: r, cells: cells(r) })),
+            ...rows.map((r) => ({ key: `${r.company_id}-${r.provider_id}`, label: `${r.provider ?? '—'} · ${r.company ?? '—'}`, pc: { company: r.company, provider: r.provider }, ltip: `${r.provider ?? '—'} · ${r.company ?? '—'} · clic : ses numéros dans la liste`, link: r, cells: cells(r) })),
         ],
     }
 })
@@ -366,9 +372,9 @@ defineExpose({ uiStates: UI })
                 <template #c-number="{ r }"><div class="v numc"><span class="num">{{ fmtNum(r.number) }}</span><button v-if="act.softphone.value" type="button" class="ui-btn icon sm" :title="`Appeler ${fmtNum(r.number)} avec le softphone`" :aria-label="`Appeler ${fmtNum(r.number)}`" @click.stop="act.call(r.number)"><Phone :size="13" :stroke-width="2" /></button></div></template>
                 <template #c-since="{ r }"><div class="v" :title="dt(r.issue.since)">{{ since(r.issue.since, now) }}</div></template>
                 <template #c-case="{ r }"><div class="v clip" :title="issueCase(r.issue, r.provider).tip">{{ issueCase(r.issue, r.provider).text }}<span v-if="issueCase(r.issue, r.provider).note" class="ui-muted"> · {{ issueCase(r.issue, r.provider).note }}</span></div></template>
-                <template #c-provider="{ r }"><div class="v clip" :title="`${r.company ?? '—'} · ${r.provider ?? '—'}`">{{ r.provider ?? '—' }}</div></template>
+                <template #c-provider="{ r }"><div class="v clip" :title="`${r.provider ?? '—'} · ${r.company ?? '—'}`"><EntityName kind="provider" :name="r.provider" /></div></template>
                 <template #c-source="{ r }">
-                    <div v-if="r.source" class="v clip" :title="`${r.source} jusqu'à ${dt(r.display_end)} · fin réelle ${dt(r.real_end)} (les appels arrivent jusque-là)`">{{ r.source }}<span class="ui-muted"> · {{ hm(r.display_end) }}</span></div>
+                    <div v-if="r.source" class="v clip" :title="`${r.source} jusqu'à ${dt(r.display_end)} · fin réelle ${dt(r.real_end)} (les appels arrivent jusque-là)`"><EntityName kind="source" :name="r.source" /><span class="ui-muted"> · {{ hm(r.display_end) }}</span></div>
                     <div v-else class="v">—</div>
                 </template>
                 <template #c-last="{ r }">
@@ -421,9 +427,9 @@ defineExpose({ uiStates: UI })
                 <template #c-number="{ r }">
                     <div class="v numc"><span class="num">{{ fmtNum(r.number) }}</span><button v-if="act.softphone.value && !r.deleted_at" type="button" class="ui-btn icon sm" :title="`Appeler ${fmtNum(r.number)} avec le softphone`" :aria-label="`Appeler ${fmtNum(r.number)}`" @click.stop="act.call(r.number)"><Phone :size="13" :stroke-width="2" /></button><span v-if="numNote(r)" class="note" :title="numTip(r)">· {{ numNote(r) }}</span></div>
                 </template>
-                <template #c-pair="{ r }"><div class="v clip" :title="`${r.company ?? '—'} · ${r.provider ?? '—'}`">{{ r.company ?? '—' }} · {{ r.provider ?? '—' }}</div></template>
+                <template #c-pair="{ r }"><div class="v clip" :title="`${r.provider ?? '—'} · ${r.company ?? '—'}`"><PcTags :p="{ company: ent('company', r.company), provider: ent('provider', r.provider) }" /></div></template>
                 <template #c-source="{ r }">
-                    <div v-if="r.source" class="v clip" :title="`${r.source} jusqu'à ${dt(r.display_end)} · fin réelle ${dt(r.real_end)} (les appels arrivent jusque-là)`">{{ r.source }}<span class="ui-muted"> · {{ hm(r.display_end) }}</span></div>
+                    <div v-if="r.source" class="v clip" :title="`${r.source} jusqu'à ${dt(r.display_end)} · fin réelle ${dt(r.real_end)} (les appels arrivent jusque-là)`"><EntityName kind="source" :name="r.source" /><span class="ui-muted"> · {{ hm(r.display_end) }}</span></div>
                     <div v-else class="v">—</div>
                 </template>
                 <template #c-pf="{ r }">
@@ -454,12 +460,12 @@ defineExpose({ uiStates: UI })
         </SelectionBar>
     </section>
 
-    <!-- ═══ 3. Répartition ═══ -->
-    <section class="ui-block">
+    <!-- ═══ 3. Par Provider · Company (pas « Répartition » : c'est le mot de la répartition d'une source) ═══ -->
+    <section class="ui-block" id="par-provider-company">
         <div class="ui-sec">
-            <h2 class="ui-h2">Répartition</h2>
+            <h2 class="ui-h2">Par Provider · Company</h2>
         </div>
-        <Notice v-if="split.error" tone="error" text="Impossible de charger la répartition." action="Réessayer" :closable="false" :title="`Réponse du serveur : ${split.error}`" @act="loadSplit" />
+        <Notice v-if="split.error" tone="error" text="Impossible de charger les numéros par Provider · Company." action="Réessayer" :closable="false" :title="`Réponse du serveur : ${split.error}`" @act="loadSplit" />
         <div v-else-if="!split.rows" class="ui-card split-sk" aria-busy="true"><ModelTable :t="splitSk" /></div>
         <div v-else class="ui-card"><ModelTable :t="splitT" @row="pickPair" @cell="pickIdle" /></div>
     </section>

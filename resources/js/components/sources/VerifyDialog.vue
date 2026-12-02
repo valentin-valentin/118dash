@@ -5,8 +5,8 @@ import Notice from '@/components/kit/Notice.vue'
 import { day, de, eur2, eurSigned, getJson, send, sendFailure } from '@/lib/sources'
 
 /**
- * Vérifier le solde d'une source (question 4) : solde attendu = reverse de tous ses appels + ajouts + transferts reçus
- * − transferts envoyés − paiements versés (mêmes mots que la page : revue A2), comparé au solde enregistré (écart sous
+ * Vérifier le solde d'une source (question 4) : solde attendu = reverse de tous ses appels + crédits + transferts reçus
+ * − transferts envoyés − débits (mêmes mots que la liste des mouvements : relecture nuit 2), comparé au solde enregistré (écart sous
  * 0,01 € = juste). Écart : « Remplacer le solde… », puis confirmation dans la même fenêtre (un seul niveau de fenêtre),
  * qui dit l'ancien et le nouveau montant. Source sans reverse fixé : la période des appels valorisés est dite sous l'écart
  * (118500 : appels valorisés avant le suivi du solde, réponse S2). Pendant le calcul (jusqu'à 300 s) : squelette et
@@ -49,10 +49,10 @@ watch(open, async (o) => {
 onBeforeUnmount(stopTick)
 const LINES = [
     { k: 'reverse', l: 'Reverse de tous ses appels', s: '' },
-    { k: 'credits', l: 'Ajouts', s: '+' },
+    { k: 'credits', l: 'Crédits', s: '+' },
     { k: 'transfers_in', l: 'Transferts reçus', s: '+' },
     { k: 'transfers_out', l: 'Transferts envoyés', s: '−' },
-    { k: 'payments', l: 'Paiements versés', s: '−' },
+    { k: 'payments', l: 'Débits', s: '−' },
 ]
 const period = (p) => `Aucun reverse n'est fixé pour ${props.source.name} : l'écart vient d'appels valorisés du ${day(p.from)} au ${day(p.to)}, avant le suivi du solde.`
 // États de capture (lib/sourcesStates.js)
@@ -73,7 +73,7 @@ async function replace() {
 </script>
 
 <template>
-    <DetailDialog v-model:open="open" :title="`Vérifier le solde ${de(source?.name ?? '')}`" sub="recalculé à partir de ses appels et de ses mouvements" fit>
+    <DetailDialog v-model:open="open" :title="`Vérifier le solde ${de(source?.name ?? '')}`" sub="recalculé à partir de ses appels et de ses mouvements" fit link>
         <form id="verify-form" class="frm" novalidate @submit.prevent="step === 'confirm' ? replace() : (step = 'confirm')">
             <Notice v-if="error" tone="error" :closable="false" :text="`Impossible de calculer le solde : ${error}.`" />
             <template v-else-if="!r">

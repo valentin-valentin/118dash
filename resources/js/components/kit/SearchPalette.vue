@@ -2,8 +2,11 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { router } from '@inertiajs/vue3'
 import {
-    Ban, Briefcase, ChevronRight, Clock, Hash, LoaderCircle, Headphones, Inbox, Phone, PhoneIncoming, Radio, Search, Tag, TriangleAlert, UserRound,
+    Ban, Briefcase, Building2, ChevronRight, Clock, Hash, LoaderCircle, Headphones, Inbox, Phone, PhoneIncoming, Radio, Search, Tag, TriangleAlert, UserRound,
 } from 'lucide-vue-next'
+import EntityName from './EntityName.vue'
+import PcTags from '@/components/sources/PcTags.vue'
+import { ent } from '@/lib/entityColor'
 import { pushKeys } from './keys'
 import { formatPhone } from '@/lib/calls'
 import { findPages, groupsOf, palette, pushRecent, readRecent } from '@/lib/search'
@@ -37,7 +40,7 @@ let ctrl = null
 let timer = null
 let pendingEnter = false // Entrée tapée avant la réponse : ouvre le premier résultat à l'arrivée (ou rien en cas d'erreur, délai 10 s)
 
-const ICONS = { call: Phone, caller: PhoneIncoming, number: Hash, blacklist: Ban, 'blacklist-add': Ban, brand: Tag, request: Inbox, agent: UserRound, 'agent-alerts': TriangleAlert, 'brand-calls': PhoneIncoming, 'agent-review': Headphones, source: Radio, company: Briefcase, provider: Briefcase }
+const ICONS = { call: Phone, caller: PhoneIncoming, number: Hash, blacklist: Ban, 'blacklist-add': Ban, brand: Tag, request: Inbox, agent: UserRound, 'agent-alerts': TriangleAlert, 'brand-calls': PhoneIncoming, 'agent-review': Headphones, 'agent-centre': Building2, source: Radio, company: Briefcase, provider: Briefcase }
 const pageIcon = (href) => props.pages.find((p) => p.href === href)?.icon ?? Search
 const iconOf = (r) => (r.kind === 'page' ? r.icon ?? pageIcon(r.href) : ICONS[r.kind] ?? Search)
 
@@ -260,8 +263,10 @@ defineExpose({ focus: () => input.value?.focus() })
                     >
                         <component :is="iconOf(r)" class="sp-i" :size="16" :stroke-width="1.75" />
                         <span class="sp-t">
-                            <span class="sp-n"><span class="sp-nt">{{ r.title }}</span><span v-if="r.tag" class="ui-tag sp-tag" :class="r.bad && 'bad'">{{ r.tag }}</span></span>
-                            <span v-if="r.sub" class="sp-s">{{ r.sub }}</span>
+                            <span class="sp-n"><span class="sp-nt"><EntityName v-if="r.ent" :kind="r.ent" :name="r.title" /><template v-else>{{ r.title }}</template></span><span v-if="r.tag" class="ui-tag sp-tag" :class="r.bad && 'bad'">{{ r.tag }}</span></span>
+                            <!-- Numéro : company, provider et source en couleur, comme dans Numéros (PcTags : la company d'abord) -->
+                            <span v-if="r.pc || r.src" class="sp-s sp-ents" :aria-label="r.sub"><PcTags v-if="r.pc" :p="{ provider: ent('provider', r.pc.provider), company: ent('company', r.pc.company) }" /><template v-if="r.src"><template v-if="r.pc"> · </template>affiché à <EntityName kind="source" :name="r.src" /></template></span>
+                            <span v-else-if="r.sub" class="sp-s">{{ r.sub }}</span>
                         </span>
                     </a>
                     <a
@@ -313,6 +318,7 @@ kbd { font: 500 11px Inter, sans-serif; color: var(--tx-3); padding: 1px 6px; bo
 /* Titre long : « … » dans son propre élément (text-overflow ne coupe pas le texte posé directement dans un flex), l'étiquette reste */
 .sp-nt { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sp-s { font-size: 12px; line-height: 16px; color: var(--tx-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp-ents { display: block; }
 /* Page du menu ou vue : une ligne, la rubrique à droite (liste courte à parcourir) */
 .sp-o.one { min-height: 34px; }
 .sp-o.one .sp-t { flex-direction: row; align-items: baseline; gap: 12px; }

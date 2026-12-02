@@ -5,6 +5,7 @@
 import { computed, inject, onMounted, reactive, watch } from 'vue'
 import Notice from '@/components/kit/Notice.vue'
 import { PF_CLS, PLATFORMS, deletedOn, dts, fmtNum, getJson, reason, secs } from '@/lib/numeros'
+import EntityName from '@/components/kit/EntityName.vue'
 
 const props = defineProps({ id: { type: Number, required: true } })
 const emit = defineEmits(['title'])
@@ -14,10 +15,10 @@ async function load() {
     s.error = ''
     try {
         s.d = await getJson(`/data/routing-logs/${props.id}`)
-        // Sous-titre : le couple company · provider (le résultat, le motif et la source sont dans les faits, pas répétés)
+        // Sous-titre : le couple Provider · Company (le résultat, le motif et la source sont dans les faits, pas répétés)
         // Titre sans le numéro : il est dans le fait Numéro, en lien vers sa fiche
         // À la seconde, comme le journal de routage d'où on l'ouvre
-        emit('title', `Routage du ${dts(s.d.at)}`, [s.d.company, s.d.provider].filter(Boolean).join(' · '))
+        emit('title', `Routage du ${dts(s.d.at)}`, [s.d.provider, s.d.company].filter(Boolean).join(' · '))
     } catch (e) {
         s.missing = e.message.includes('404')
         s.error = e.message
@@ -50,7 +51,7 @@ const json = (v) => (v == null ? '—' : JSON.stringify(v, null, 2))
             <!-- Carré de plateforme devant le nom, comme partout (revue D7, finition 3) ; la plateforme demandée par ce routage -->
             <div><dt>Plateforme</dt><dd title="Plateforme demandée par ce routage ; en échec, le numéro n'y est pas arrivé"><i v-if="PF_CLS[s.d.platform]" class="ui-pf" :class="PF_CLS[s.d.platform]" />{{ PLATFORMS[s.d.platform] }}<span class="ui-muted"> · {{ s.d.endpoint ?? 'aucune adresse' }}</span></dd></div>
             <div><dt>Numéro</dt><dd><button type="button" class="ui-lnk" @click="act.openSheet(s.d.number_id)">{{ fmtNum(s.d.number) }}</button><span v-if="s.d.deleted" class="ui-muted"> · {{ deletedOn(s.d.deleted_at) }}</span></dd></div>
-            <div><dt>Source</dt><dd :class="!s.d.source && 'nil'">{{ s.d.source ?? '—' }}</dd></div>
+            <div><dt>Source</dt><dd :class="!s.d.source && 'nil'"><EntityName kind="source" :name="s.d.source" /></dd></div>
             <div><dt>Temps de réponse</dt><dd>{{ secs(s.d.duration_ms) }}</dd></div>
             <div><dt>Job</dt><dd class="mono" :class="!s.d.job && 'nil'">{{ s.d.job ?? '—' }}</dd></div>
         </dl>

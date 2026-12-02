@@ -81,6 +81,21 @@ export function agentLabel(agentName) {
     return internal ? `Service ${internal[1]}` : agentName
 }
 
+// Prénom d'un agent (table agents, comme Alertes agents : App\Support\Agents::names) : rien quand il répète l'identifiant
+// (prepose966) ou que c'est un code de poste (« CC5-3 », poste 3 du centre 5, pas un prénom)
+export function firstName(agentName, name) {
+    const n = String(name ?? '').trim()
+    return !n || n.toLowerCase() === String(agentName ?? '').toLowerCase() || /^CC\d+-\d+$/i.test(n) ? '' : n
+}
+
+// Un agent partout de la même façon : identifiant et prénom, « dedi031 Léontine » (names : identifiant → prénom)
+export function agentFull(agentName, names) {
+    const label = agentLabel(agentName)
+    if (!label) return null
+    const n = firstName(agentName, names?.[agentName])
+    return n ? `${label} ${n}` : label
+}
+
 const CARRIERS = {
     FRTE: 'Orange',
     SFR0: 'SFR',

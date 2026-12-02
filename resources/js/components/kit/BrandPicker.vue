@@ -4,6 +4,7 @@ import { ExternalLink, Plus } from 'lucide-vue-next'
 import DetailDialog from './DetailDialog.vue'
 import { brandKey } from '@/lib/brandName'
 import { formatPhone } from '@/lib/calls'
+import { typeLabel } from '@/lib/marques'
 
 /**
  * Palette de recherche d'une marque (640 px) : nom, autre nom ou numéro, comme le softphone (accents, casse, espaces ignorés).
@@ -12,7 +13,7 @@ import { formatPhone } from '@/lib/calls'
  * ↑ / ↓ : résultat précédent / suivant ; Entrée : choisit (émet « pick » avec la fiche, ou « create » avec le texte).
  * Sans aucune fiche trouvée, rien n'est en surbrillance : « Créer « X » » se choisit d'une flèche ou d'un clic, jamais par
  * un Entrée réflexe (O1 du tour 2).
- *   brands : [{ id, name, aliases, keys, enabled, phone, norm, type, t30 }] (null = chargement) ; error : message.
+ *   brands : [{ id, name, aliases, keys, enabled, phone, norm, type, country, t30 }] (null = chargement) ; error : message.
  */
 const open = defineModel('open', { type: Boolean, default: false })
 const props = defineProps({
@@ -95,7 +96,15 @@ function onKey(e) {
     }
     return false
 }
-const sub = (r) => [r.via && `autre nom : ${r.via}`, r.b.phone ? formatPhone(r.b.phone) : 'sans numéro', r.b.t30 ? `${nf(r.b.t30)} transferts sur 30 j${r.b.t30_shared > 1 ? ` (communs à ${r.b.t30_shared} fiches)` : ''}` : null].filter(Boolean).join(' · ')
+// Fiches au même nom (même clé) : le pays, le type et le n° de fiche en tête de la seconde ligne pour les distinguer
+// (« désactivée » est déjà à côté du nom), comme « 2 fiches · FR / BE » du dossier
+const twins = computed(() => {
+    const n = new Map()
+    for (const b of props.brands ?? []) if (b.keys[0]) n.set(b.keys[0], (n.get(b.keys[0]) ?? 0) + 1)
+    return n
+})
+const twinText = (b) => ((twins.value.get(b.keys[0]) ?? 0) > 1 ? [b.country || 'sans pays', typeLabel(b.type) || null, `n° ${b.id}`].filter(Boolean).join(' · ') : null)
+const sub = (r) => [twinText(r.b), r.via && `autre nom : ${r.via}`, r.b.phone ? formatPhone(r.b.phone) : 'sans numéro', r.b.t30 ? `${nf(r.b.t30)} transferts sur 30 j${r.b.t30_shared > 1 ? ` (communs à ${r.b.t30_shared} fiches)` : ''}` : null].filter(Boolean).join(' · ')
 </script>
 
 <template>

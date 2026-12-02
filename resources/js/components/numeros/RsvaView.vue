@@ -14,6 +14,7 @@ import SearchField from '@/components/kit/SearchField.vue'
 import { dt, fmtNum, getJson, hm, nf, qs } from '@/lib/numeros'
 import { until } from '@/lib/marques'
 import { GROUPS, audit, done, failed, minutesFor, startAudit, stopAudit } from '@/components/numeros/rsvaAudit'
+import EntityName from '@/components/kit/EntityName.vue'
 
 const { f, act, tick, parcFilter, busy } = inject('numeros')
 
@@ -59,15 +60,15 @@ const doneRows = computed(() => audit.rows.some((r) => r.group))
 const selected = ref([])
 const selRows = computed(() => audit.rows.filter((r) => selected.value.includes(r.id)))
 // Mise en page fixe : mêmes largeurs au pixel dans chaque section (Hors service, Mauvais tarif, En service) ; Titulaire prend le reste.
-// Deux lignes par numéro : provider sous la company, date de l'état officiel sous le statut
+// Deux lignes par numéro : company sous le provider (ordre « Provider · Company »), date de l'état officiel sous le statut
 const cols = [
     // Largeurs mesurées à 1440 (retraits de 14 px, 20 au bord) sur le texte le plus long, avec 2 à 5 px de marge (au pixel près,
     // l'arrondi des captures coupait encore le numéro) : Numéro entier (case 15 + 10, numéro 102 px à chiffres tabulaires) pour
     // cocher en sachant lequel ; « Vantage Conseil », « depuis le 2 mars 2025 », « 0,80 € / min », « EvenMedia SAS », « Numero08 ↗ »
     // entiers. Titulaire prend le reste (257 px à 1440, 112 à 1280 : un titulaire long y est coupé, entier en infobulle)
     { k: 'number', label: 'Numéro', l: true, w: '166px' },
-    { k: 'pair', label: 'Company · Provider', l: true, w: '140px' },
-    { k: 'source', label: 'Affiché à', l: true, w: '84px', tip: 'Source à qui le numéro est affiché en ce moment' },
+    { k: 'pair', label: 'Provider · Company', l: true, w: '157px' },
+    { k: 'source', label: 'Affiché à', l: true, w: '100px', tip: 'Source à qui le numéro est affiché en ce moment' },
     { k: 'status', label: 'Statut officiel', l: true, gs: true, w: '174px', tip: "État du numéro à l'annuaire officiel des numéros surtaxés (Numero08) ; dessous, depuis quand" },
     { k: 'tariff', label: 'Tarif', l: true, w: '107px', tip: 'Attendu : 0,80 € / min (code du tarif en infobulle)' },
     { k: 'operator', label: 'Opérateur', l: true, w: '131px' },
@@ -150,7 +151,7 @@ defineExpose({ uiStates: UI })
                     <span :class="counts.bad_tariff && 'ui-neg'">{{ counts.bad_tariff ? `${nf(counts.bad_tariff)} au mauvais tarif` : 'aucun au mauvais tarif' }}</span>
                 </template>
                 <template v-else-if="preview.n != null">{{ nf(preview.n) }} numéro{{ preview.n > 1 ? 's' : '' }} à vérifier · {{ mins(preview.n) }}</template>
-                <template v-if="!audit.running"> · <span title="Code D080. Règle de l'audit : rien d'autre ne l'impose, aux 08 99 de TelOn compris (question posée au propriétaire)">tarif attendu 0,80 € / min</span></template>
+                <template v-if="!audit.running"> · <span title="Code D080">tarif attendu 0,80 € / min</span></template>
                 <template v-if="fromSel?.length && !audit.running"> · sélection venue du Parc <button type="button" class="lk" @click="fromSel = null">utiliser les filtres</button></template>
             </span>
             <div class="ui-sec-tools">
@@ -180,8 +181,8 @@ defineExpose({ uiStates: UI })
                         <template v-else-if="r.will_be_deleted">Sera supprimé · {{ hm(r.display_end) }} <button type="button" class="lk sm" @click.stop="act.cancelDeletion({ id: r.id, number: r.phonenumber }), (r.will_be_deleted = false)">Annuler</button> <button type="button" class="lk sm" @click.stop="act.forceDelete({ id: r.id, number: r.phonenumber, source: r.source })">Supprimer maintenant</button></template>
                     </div>
                 </template>
-                <template #c-pair="{ r }"><div class="v clip" :title="`${r.company ?? '—'} · ${r.provider ?? '—'}`">{{ r.company ?? '—' }}</div><div class="d clip">{{ r.provider ?? '' }}</div></template>
-                <template #c-source="{ r }"><div class="v clip">{{ r.source ?? '—' }}</div></template>
+                <template #c-pair="{ r }"><div class="v clip" :title="`${r.provider ?? '—'} · ${r.company ?? '—'}`"><EntityName kind="provider" :name="r.provider" /></div><div class="d clip"><EntityName v-if="r.company" kind="company" :name="r.company" /></div></template>
+                <template #c-source="{ r }"><div class="v clip"><EntityName kind="source" :name="r.source" /></div></template>
                 <template #c-status="{ r }"><div v-if="g.key === 'error'" class="v err" :title="r.detail ? `${r.error} : ${r.detail}` : r.error">{{ r.error ?? '—' }}</div><template v-else><div class="v" :class="(g.key === 'inactive') && 'ui-neg'">{{ r.status_label ?? '—' }}</div><div class="d">{{ r.since ? `depuis le ${day(r.since)}` : '' }}</div></template></template>
                 <template #c-tariff="{ r }"><div class="v" :class="g.key === 'bad_tariff' && 'ui-neg'" :title="r.tariff_code ? `Code ${r.tariff_code}` : null">{{ r.tariff_label ?? r.tariff_code ?? '—' }}</div></template>
                 <template #c-operator="{ r }"><div class="v clip" :title="r.operator">{{ r.operator ?? '—' }}</div></template>

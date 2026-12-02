@@ -14,6 +14,7 @@ import Notice from '@/components/kit/Notice.vue'
 import ScrollBox from '@/components/kit/ScrollBox.vue'
 import { isNil } from '@/components/kit/table'
 import { PF_CLS, PLATFORMS, PLATFORMS_IN, dt, fmtNum, getJson, hm, issueText, nf, since } from '@/lib/numeros'
+import EntityName from '@/components/kit/EntityName.vue'
 
 const { act, now } = inject('numeros')
 
@@ -105,18 +106,20 @@ const lastCall = (r) => (r.ongoing ? (r.ongoing > 1 ? `${nf(r.ongoing)} en cours
 
 // Largeurs fixes : une rangée qui arrive ou part ne déplace pas les colonnes. Densité serrée (retraits de 9 px, comme les
 // tableaux de Live) : les neuf colonnes tiennent à 1440 ; Plateforme prend le reste (272 px à 1440 : « Notre serveur · attendu
-// Voxnode » en entier) ; « Company · Provider » à la largeur du couple le plus long (« Vantage Conseil · EvenMedia ») ; en-têtes
-// de temps sur deux lignes, leurs valeurs sont plus courtes qu'eux. En dessous (1280, téléphone), le tableau défile
+// Voxnode » en entier) ; « Provider · Company » à la largeur du couple le plus long (« EvenMedia · Vantage Conseil ») ; en-têtes
+// de temps sur deux lignes, leurs valeurs sont plus courtes qu'eux. Somme des largeurs : 1 170 px, sous la carte à 1 440
+// (1 176 px : rien n'est estompé ; relecture nuit 2). En dessous (1280, téléphone), le tableau défile.
+// « Affiché à » : le même en-tête que la liste du Parc pour la source à qui le numéro est affiché
 const COLS = [
     { k: 'number', label: 'Numéro', l: true, w: 162 },
-    { k: 'source', label: 'Source', l: true, w: 80, tip: 'Source à qui le numéro est attribué' },
-    { k: 'pair', label: 'Company · Provider', l: true, w: 222 },
+    { k: 'source', label: 'Affiché à', l: true, w: 96, tip: 'Source à qui le numéro est affiché en ce moment' },
+    { k: 'pair', label: 'Provider · Company', l: true, w: 222 },
     { k: 'pf', label: 'Plateforme', l: true, tip: "Où le numéro est routé en ce moment ; « attendu … » : pas encore là où il est attendu (routage de moins de 10 min) ; en rouge : à corriger, même règle que le bloc À corriger (le cas en infobulle)" },
     { k: 'start', label: 'Début', w: 62, tip: "Début de l'assignation" },
     { k: 'dend', label: "Fin\nd'affichage", w: 94, tip: "Temps qui reste avant la fin de l'affichage sur le site (heure en infobulle) ; passée : son heure" },
     { k: 'rend', label: 'Fin\nréelle', w: 98, tip: "Temps qui reste avant la fin réelle : les appels arrivent jusque-là (heure en infobulle)" },
     { k: 'calls', label: 'Appels', w: 64, tip: "Appels reçus depuis le début de l'assignation (hors tests), par le numéro appelé ; en cours compris" },
-    { k: 'last', label: 'Dernier\nappel', w: 120, tip: "En cours : durée totale pas encore reçue, appel commencé il y a moins de 30 min (règle d'Appels)" },
+    { k: 'last', label: 'Dernier\nappel', w: 112, tip: "En cours : durée totale pas encore reçue, appel commencé il y a moins de 30 min (règle d'Appels)" },
 ]
 const minW = `${COLS.reduce((t, c) => t + (c.w ?? 260), 0)}px`
 
@@ -201,8 +204,8 @@ defineExpose({ uiStates: UI, freeze: () => (frozen = true), live })
                             <tr v-if="r.grp" class="r-plain"><td :colspan="COLS.length" class="l ui-grp-row" :title="r.tip">{{ r.label }}</td></tr>
                             <tr v-else class="r-link" :class="[fresh.has(r.id) && 'in', over(r) && 'gone']" @click="act.openSheet(r.id)">
                                 <td class="l"><div class="v numc"><span class="num">{{ fmtNum(r.number) }}</span><button v-if="act.softphone.value" type="button" class="ui-btn icon sm" :title="`Appeler ${fmtNum(r.number)} avec le softphone`" :aria-label="`Appeler ${fmtNum(r.number)}`" @click.stop="act.call(r.number)"><Phone :size="13" :stroke-width="2" /></button></div></td>
-                                <td class="l" :class="!r.source && 'zero'"><div class="v clip" :title="r.source">{{ r.source ?? '—' }}</div></td>
-                                <td class="l"><div class="v clip pct" :title="`${r.company?.name ?? '—'} · ${r.provider?.name ?? '—'}`"><span class="ui-ctag cw" :class="`c-${r.company?.color}`">{{ r.company?.name ?? '—' }}</span><span class="ui-ctag pw" :class="`c-${r.provider?.color}`">{{ r.provider?.name ?? '—' }}</span></div></td>
+                                <td class="l" :class="!r.source && 'zero'"><div class="v clip" :title="r.source"><EntityName kind="source" :name="r.source" /></div></td>
+                                <td class="l"><div class="v clip pct" :title="`${r.provider?.name ?? '—'} · ${r.company?.name ?? '—'}`"><span class="ui-ctag pw" data-entity="provider" :class="`c-${r.provider?.color}`">{{ r.provider?.name ?? '—' }}</span><span class="ui-ctag cw" data-entity="company" :class="`c-${r.company?.color}`">{{ r.company?.name ?? '—' }}</span></div></td>
                                 <td class="l"><div class="v clip" :class="r.issue && 'ui-neg'" :title="pfTip(r)"><i v-if="PF_CLS[r.platform.current]" class="ui-pf" :class="PF_CLS[r.platform.current]" />{{ PLATFORMS[r.platform.current] }}<span v-if="pfTail(r)" :class="!r.issue && 'ui-muted'"> · {{ pfTail(r) }}</span></div></td>
                                 <td><div class="v" :title="dt(r.assigned_at)">{{ hm(r.assigned_at) }}</div></td>
                                 <td><div class="v" :class="!shown(r) && 'ui-muted'" :title="`Fin de l'affichage : ${dt(r.display_end)}`">{{ shown(r) ? left(r.display_end) : hm(r.display_end) }}</div></td>
@@ -227,7 +230,7 @@ defineExpose({ uiStates: UI, freeze: () => (frozen = true), live })
 .lv td .v.numc { display: flex; align-items: baseline; gap: 4px; overflow: visible; }
 .numc .num { flex: none; }
 .numc .ui-btn { flex: none; align-self: flex-start; margin: -4px 0 -3px; }
-.pct .cw { margin-right: 4px; }
+.pct .pw { margin-right: 4px; }
 .clip { overflow: hidden; text-overflow: ellipsis; }
 .cd { font-variant-numeric: tabular-nums; }
 /* Squelette : une barre par case, à la hauteur des rangées chargées (19 px) */
