@@ -1587,7 +1587,7 @@ class DashboardController extends Controller
      */
     public function filterOptions(): JsonResponse
     {
-        return response()->json(\Cache::remember('dashboard_filter_options_v2', 3600, function () {
+        return response()->json(\Cache::remember('dashboard_filter_options_v3', 3600, function () {
             return [
                 // Centres d'après le nom de l'agent (config/callcenters.php), comme les centres affichés sur les pages
                 'centers' => collect(config('callcenters'))->reject(fn ($c) => !empty($c['optional']))
@@ -1637,10 +1637,12 @@ class DashboardController extends Controller
                     ->map(fn($p) => ['value' => $p->id, 'label' => $p->name, 'color' => $p->color])
                     ->values()
                     ->toArray(),
-                'companies' => \App\Models\Company::select('id', 'name', 'color')
+                // Désactivées gardées (historique d'une company arrêtée), en fin de liste avec « désactivée » (off)
+                'companies' => \App\Models\Company::select('id', 'name', 'color', 'enabled')
+                    ->orderByDesc('enabled')
                     ->orderBy('name')
                     ->get()
-                    ->map(fn($c) => ['value' => $c->id, 'label' => $c->name, 'color' => $c->color])
+                    ->map(fn($c) => ['value' => $c->id, 'label' => $c->name, 'color' => $c->color] + ($c->enabled ? [] : ['off' => true]))
                     ->values()
                     ->toArray(),
                 'sources' => \App\Models\Source::select('id', 'name', 'color')

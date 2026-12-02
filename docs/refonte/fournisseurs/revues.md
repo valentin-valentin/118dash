@@ -396,6 +396,8 @@ Contrôles : `npm run ui:check -- /suppliers /sources` sans ✗ ; captures 1440 
 
 Autres usages de `Phonenumber::SELFHOSTED_DRIVER`, non touchés : `Phonenumber` (plateforme attendue d'un numéro, l. 175-198 ; numéros attribués mal routés, l. 236-244), donc le bloc À corriger, le filtre Routage, la pastille du menu et les vues Numéros (Parc, En direct).
 
+**Companies désactivées (02/12, demande du propriétaire)** : masquées par défaut (tableau, recherche, sommes des providers, Total, journal « p3:on » / « all:on »), case « Afficher les désactivées (N) » (`?desactivees=1`), étiquette « désactivée » sous le nom, « Aucune company active » ; filtres des pages de chiffres : gardées en fin de liste ; ajout de numéros et de couples : retirées ; 0 désactivée en dev, états simulés `desactivees-masquees` / `desactivees-affichees`, `ui:check` sans ✗.
+
 ## Points ouverts
 1. **Revue de la page réelle, tour 4** (agents neufs sur les captures r4, analyste, voxnode118 pour le recoupement des totaux) et réponses de voxnode118 aux demandes du tour 2 (plan.md, dont la question 2, qui fixe le sort des 13 numéros « affichage fini, pas encore redevenus libres ») : à lancer par le coordinateur.
 2. **Sort de la case « Actif »** (propriétaire) : sans effet ; gardée dans les fiches.

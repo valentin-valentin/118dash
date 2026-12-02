@@ -87,10 +87,14 @@ class SupplierController extends Controller
             ->groupBy('provider_id', 'company_id')->get()
             ->keyBy(fn ($r) => "{$r->provider_id}-{$r->company_id}");
         $iso = fn ($v) => $v ? \Illuminate\Support\Carbon::parse($v)->toIso8601String() : null;
+        // Companies désactivées : masquées par défaut dans la page ; la rangée provider et la ligne Total ont alors leurs chiffres
+        // du journal sans elles (clés « p3:on », « all:on »)
+        $off = $companies->reject(fn (Company $c) => $c->enabled)->pluck('id')->flip();
+        $keys = fn ($pid, $cid) => isset($off[$cid]) ? ["p{$pid}", 'all'] : ["p{$pid}", 'all', "p{$pid}:on", 'all:on'];
         // Rangée provider et ligne Total : sur tout le journal, comme le Maximum affichés (une seule base par ligne, revue A5)
         $assignTotals = [];
         foreach ($assign as $a) {
-            foreach (["p{$a->provider_id}", 'all'] as $k) {
+            foreach ($keys($a->provider_id, $a->company_id) as $k) {
                 $t = $assignTotals[$k] ?? ['assigned_7d' => 0, 'assigned_prev_7d' => 0, 'last_assigned_at' => null];
                 $t['assigned_7d'] += (int) $a->last7;
                 $t['assigned_prev_7d'] += (int) $a->prev7;
@@ -99,7 +103,7 @@ class SupplierController extends Controller
             }
         }
 
-        $peak = $this->peaks($now, $d7, $d14);
+        $peak = $this->peaks($now, $d7, $d14, $keys);
 
         // Poids total de chaque source : base de la part d'un couple dans sa répartition (tirage pondéré par weight)
         $sourceWeight = DB::table('sources_providers_companies')->selectRaw('source_id, SUM(weight) AS w')
@@ -183,7 +187,8 @@ class SupplierController extends Controller
 
     /**
      * Maximum de numéros affichés en même temps, par provider et company (clé « 3-18 »), par provider (« p3 ») et pour tout
-     * le catalogue (« all ») : sur les 7 derniers jours et sur les 7 d'avant.
+     * le catalogue (« all ») : sur les 7 derniers jours et sur les 7 d'avant. $keys donne les clés provider et catalogue d'un
+     * couple (avec « p3:on » et « all:on » si la company est active).
      * Intervalles [start_at, end_at] d'assignment_history (numéros supprimés compris). Une assignation sans fin se termine à
      * l'assignation suivante du même numéro ; sinon maintenant si le numéro est affiché (règle du glossaire), sinon à sa fin
      * réelle, à son dernier routage (retour sur la ligne libre) ou à sa suppression ; la suppression la plafonne toujours. Sans cela, une ligne restée ouverte
@@ -191,7 +196,7 @@ class SupplierController extends Controller
      *
      * @return array<string, array{0:int, 1:int}>
      */
-    private function peaks($now, $d7, $d14): array
+    private function peaks($now, $d7, $d14, callable $keys): array
     {
         $rows = DB::table('assignment_history as a')
             ->leftJoin('phonenumbers as p', 'p.id', '=', 'a.phonenumber_id')
@@ -220,7 +225,8 @@ class SupplierController extends Controller
                 $e = min($end, $to);
                 if ($e > $s) {
                     // Par company chez un provider, par provider (toutes ses companies au même moment) et pour tout le catalogue
-                    foreach (["{$r->provider_id}-{$r->company_id}", "p{$r->provider_id}", 'all'] as $k) {
+                    // (et les mêmes sans les companies désactivées : « p3:on », « all:on »)
+                    foreach (["{$r->provider_id}-{$r->company_id}", ...$keys($r->provider_id, $r->company_id)] as $k) {
                         $events[$k][$w][] = [$s, 1];
                         $events[$k][$w][] = [$e, -1];
                     }

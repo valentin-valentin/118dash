@@ -25,6 +25,8 @@ import { xsrfToken } from '@/lib/csrf'
  * Règles :
  *   - rangée provider : ses sommes seulement s'il a au moins deux companies (sinon la rangée company les donne déjà) ;
  *   - recherche : une company trouvée garde son provider ; un provider trouvé garde ses companies ; Total = tout le catalogue ;
+ *   - companies désactivées (companies.enabled = 0) masquées par défaut, dans le tableau, les recherches, les sommes des providers
+ *     et la ligne Total ; « Afficher les désactivées (N) » les remet (?desactivees=1), avec l'étiquette « désactivée » ;
  *   - une seule fenêtre à la fois ; la fiche ouverte est dans l'adresse (?provider=3, ?company=17, ?new=provider) ;
  *   - une saisie en cours n'est jamais perdue en silence (Échap, voile, croix : « Abandonner les modifications ? »).
  */
@@ -73,7 +75,7 @@ const COLOR_FR = { slate: 'ardoise', gray: 'gris', zinc: 'zinc', red: 'rouge', o
 const colorName = (c) => (c ? COLOR_FR[c] ?? c : '—')
 
 // ─── État dans l'adresse ──────────────────────────────────────────────────────
-const { filters: st } = useFilters({ q: '', provider: '', company: '', new: '', edit: '' }, undefined, 150)
+const { filters: st } = useFilters({ q: '', provider: '', company: '', new: '', edit: '', desactivees: '' }, undefined, 150)
 
 // ─── Données ──────────────────────────────────────────────────────────────────
 const D = reactive({ providers: null, companies: [], links: [], drivers: [], journal: {}, now: null, error: '', reloading: false })
@@ -112,6 +114,14 @@ function sum(links) {
     return s
 }
 const rate = (l) => l.payout ?? P.value[l.provider_id]?.payout ?? null
+// Companies désactivées : masquées sauf « Afficher les désactivées » ; offN : leur nombre (la case n'apparaît pas s'il vaut 0)
+const isOff = (id) => C.value[id]?.enabled === false
+const offN = computed(() => D.companies.filter((co) => !co.enabled).length)
+const showOff = computed({ get: () => st.desactivees === '1', set: (v) => (st.desactivees = v ? '1' : '') })
+const hiding = computed(() => !showOff.value && offN.value > 0)
+const visible = (l) => !hiding.value || !isOff(l.company_id)
+// Chiffres du journal d'une rangée provider (« p3 ») ou du Total (« all ») : sans les désactivées quand elles sont masquées
+const journal = (k) => D.journal?.[hiding.value ? `${k}:on` : k] ?? {}
 
 // ─── Tableau ──────────────────────────────────────────────────────────────────
 // Groupes : Numéros (état du parc), Assignations (journal), puis trois colonnes sans groupe, chacune derrière un filet
@@ -268,14 +278,15 @@ const table = computed(() => {
     let nC = 0
     const hit = (name) => !q.value || norm(name).includes(q.value)
     for (const p of D.providers) {
-        const links = linksOfProvider(p.id)
+        const all = linksOfProvider(p.id)
+        const links = all.filter(visible)
         const pHit = hit(p.name)
         const shownLinks = pHit ? links : links.filter((l) => hit(C.value[l.company_id]?.name))
         if (!pHit && !shownLinks.length) continue
         nP++
         nC += shownLinks.length
         // Chiffres du journal (assignations, maximum) : sur tout le journal du provider, une seule base pour la rangée
-        const s = { ...sum(links), ...(D.journal?.[`p${p.id}`] ?? {}) }
+        const s = { ...sum(links), ...journal(`p${p.id}`) }
         // Sommes du provider dès qu'il a deux companies ou plus. Une seule : ses chiffres sont sur la rangée de la company ;
         // aucune : rien à sommer (« Aucune company » sous le nom). La case vide d'une rangée provider a ainsi un seul sens.
         // Recherche qui ne montre qu'une partie de ses companies : ses sommes ne s'additionneraient plus sous lui, cases vides
@@ -283,7 +294,8 @@ const table = computed(() => {
         const gr = group(`p${p.id}`)
         gr.push({
             key: `p${p.id}`, kind: 'provider', id: p.id, name: p.name, color: p.color,
-            note: [p.selfhosted && 'Sur notre serveur', !links.length && (p.selfhosted ? 'aucune company' : 'Aucune company')].filter(Boolean).join(' · '),
+            // Ses companies toutes désactivées et masquées : la rangée reste, « Aucune company active »
+            note: [p.selfhosted && 'Sur notre serveur', !links.length && `${p.selfhosted ? 'aucune' : 'Aucune'} company${all.length ? ' active' : ''}`].filter(Boolean).join(' · '),
             noteTip: p.selfhosted ? 'Routable sur notre serveur SIP : les numéros de ce provider peuvent y arriver' : undefined,
             cells: [
                 ...numberCells(s, { blank: !many, sub: true }),
@@ -294,27 +306,29 @@ const table = computed(() => {
         })
         for (const l of shownLinks) {
             const co = C.value[l.company_id]
-            gr.push({ key: `l${l.id}`, kind: 'company', id: l.company_id, name: co?.name ?? `#${l.company_id}`, color: co?.color, in: true, cells: linkCells(l) })
+            gr.push({ key: `l${l.id}`, kind: 'company', id: l.company_id, name: co?.name ?? `#${l.company_id}`, color: co?.color, off: co?.enabled === false, in: true, cells: linkCells(l) })
         }
     }
     // Companies sans provider : à la fin, sous leur propre intitulé
-    const alone = D.companies.filter((co) => !D.links.some((l) => l.company_id === co.id) && hit(co.name))
+    const alone = D.companies.filter((co) => !D.links.some((l) => l.company_id === co.id) && (!hiding.value || co.enabled) && hit(co.name))
     nC += alone.length
     if (alone.length) {
         // Intitulé écrit comme une rangée provider (même hauteur, même libellé, filets), sans pastille ni chiffres
         const gr = group('none')
         gr.push({ key: 'g-none', grp: true, name: 'Sans provider', cells: Array.from({ length: COLS.length }, () => c('')) })
         const zero = Object.fromEntries(NUM.map((k) => [k, 0]))
-        for (const co of alone) gr.push({ key: `c${co.id}`, kind: 'company', id: co.id, name: co.name, color: co.color, in: true, cells: [...numberCells({ ...zero, last_assigned_at: null }), c('—', '', { tip: 'Sans provider : aucun tarif', cls: 'rate' }), sourcesCell([])] })
+        for (const co of alone) gr.push({ key: `c${co.id}`, kind: 'company', id: co.id, name: co.name, color: co.color, off: !co.enabled, in: true, cells: [...numberCells({ ...zero, last_assigned_at: null }), c('—', '', { tip: 'Sans provider : aucun tarif', cls: 'rate' }), sourcesCell([])] })
     }
-    const t = { ...sum(D.links), ...(D.journal?.all ?? {}) }
+    const t = { ...sum(D.links.filter(visible)), ...journal('all') }
     const total = [...numberCells(t), c('—'), c('', '', { cls: 'l' })]
     rows.push(...groups.flatMap((g) => g.rows))
     return { rows, groups, total, nP, nC }
 })
 const sub = computed(() => {
     if (!D.providers) return ''
-    const base = `${plural(D.providers.length, 'provider', 'providers')} · ${plural(D.companies.length, 'company', 'companies')}`
+    // Companies comptées : celles qui sont affichées ; les désactivées masquées sont dites à part
+    const nCo = D.companies.filter((co) => !hiding.value || co.enabled).length
+    const base = `${plural(D.providers.length, 'provider', 'providers')} · ${plural(nCo, 'company', 'companies')}${hiding.value ? ` · ${plural(offN.value, 'désactivée masquée', 'désactivées masquées')}` : ''}`
     if (!q.value) return base
     const t = table.value
     if (!t.nP && !t.nC) return `${base} · trouvés : aucun`
@@ -594,7 +608,7 @@ const provSheet = computed(() => {
     const rows = links.map((l) => {
         const lc = linkCells(l)
         const rt = l.payout != null ? lc[8] : c('', '', { tip: `Celui du provider : ${eur2(p.payout)}`, cls: 'rate' })
-        return { key: l.id, id: l.company_id, name: C.value[l.company_id]?.name ?? `#${l.company_id}`, color: C.value[l.company_id]?.color, cells: pick(lc, lc[9], rt) }
+        return { key: l.id, id: l.company_id, name: C.value[l.company_id]?.name ?? `#${l.company_id}`, color: C.value[l.company_id]?.color, off: isOff(l.company_id), cells: pick(lc, lc[9], rt) }
     })
     // Seconde ligne : seulement dans une case qui a un texte à y écrire (comme le tableau principal, retour du propriétaire du 02/12)
     return { cols, total, rows, count: s.total, w: cols.reduce((a, x) => a + colW(x), 0) }
@@ -631,6 +645,11 @@ if (import.meta.env.DEV) {
     // Provider à plusieurs companies (le plus grand), company qui a des sources, company à rattachement sans source mais avec des numéros
     const bigProvider = () => [...D.providers].sort((a, b) => linksOfProvider(b.id).length - linksOfProvider(a.id).length)[0]
     const companyWith = (fn) => { const l = D.links.find(fn); if (!l) throw new Error('aucune company pour cet état'); return l.company_id }
+    const simulateOff = () => {
+        const single = D.providers.map((p) => linksOfProvider(p.id)).find((ls) => ls.length === 1)?.[0]?.company_id
+        const long = [...D.companies].sort((a, b) => b.name.length - a.name.length)[0]?.id
+        for (const co of D.companies) if (co.id === single || co.id === long) co.enabled = false
+    }
     const editCompany = async (id) => { open('company', id); await nextTick(); startEdit(); await settle() }
     const STATES = {
         chargement: async () => { await ready(); Object.assign(D, { providers: null, error: '' }) },
@@ -693,6 +712,10 @@ if (import.meta.env.DEV) {
         'erreur-enregistrement': async () => { await ready(); await editCompany(companyWith((l) => l.sources.length)); errors.value = { _: ["Impossible d'enregistrer."] }; saveErr.value = 'réponse 500'; await settle() },
         conflit: async () => { await ready(); await editCompany(companyWith((l) => l.sources.length)); conflict.value = "Modifiée par quelqu'un d'autre depuis l'ouverture de la fiche. « Recharger » affiche la nouvelle version et efface votre saisie."; await settle() },
         enregistrement: async () => { await ready(); await editCompany(companyWith((l) => l.sources.length)); saving.value = true; await settle() },
+        // Companies désactivées (aucune en dev) : simulées dans la page sur la company au nom le plus long et sur la seule company
+        // d'un provider (« Aucune company active ») ; les chiffres du journal sans elles (« p3:on ») ne sont pas recalculés
+        'desactivees-masquees': async () => { await ready(); simulateOff(); await settle() },
+        'desactivees-affichees': async () => { await ready(); simulateOff(); showOff.value = true; await settle() },
     }
     // Déclarés sur l'adresse nue seulement : chaque état part de la page sans fiche ni recherche (les adresses ?provider=,
     // ?company=, ?new=, ?q= sont des vues capturées pour elles-mêmes)
@@ -732,7 +755,10 @@ if (import.meta.env.DEV) {
                 <div class="ui-sec">
                     <h2 class="ui-h2">Providers et companies</h2>
                     <span class="ui-sec-sub">{{ sub }}</span>
-                    <div v-if="D.providers" class="ui-sec-tools"><SearchField v-model="st.q" placeholder="Provider ou company" label="Rechercher un provider ou une company" /></div>
+                    <div v-if="D.providers" class="ui-sec-tools">
+                        <label v-if="offN" class="ui-opt off-opt" title="Companies dont l'état est « Désactivé » : masquées du tableau, des recherches et des sommes"><input v-model="showOff" type="checkbox" class="ui-check" /><span>Afficher les désactivées ({{ nf(offN) }})</span></label>
+                        <SearchField v-model="st.q" placeholder="Provider ou company" label="Rechercher un provider ou une company" />
+                    </div>
                 </div>
                 <Notice v-if="D.error && !D.providers" tone="error"  text="Impossible de charger les fournisseurs." :title="`Réponse du serveur : ${D.error}`" action="Réessayer" :closable="false" @act="load" />
                 <div v-else class="ui-card" :class="D.reloading && 'ui-dim'" v-bind="shot('provider', 'r-prov', 'EvenMedia')">
@@ -754,7 +780,7 @@ if (import.meta.env.DEV) {
                                 <template v-else>
                                     <tbody>
                                         <tr class="r-total">
-                                            <td class="l ge"><div class="lbl">{{ q ? 'Tout le catalogue' : 'Total' }}</div></td>
+                                            <td class="l ge" :title="hiding ? `Sans les ${plural(offN, 'company désactivée', 'companies désactivées')}, masquées` : undefined"><div class="lbl">{{ q ? 'Tout le catalogue' : 'Total' }}</div></td>
                                             <td v-for="(x, i) in table.total" :key="i" :class="cellCls(x, i)" :title="x.tip"><div v-if="x.names" class="srcs"><template v-for="(n, j) in x.names" :key="j">{{ j ? ' ' : '' }}<span class="sn" data-entity="source"><i class="ui-sw" :class="`c-${n.color}`" />{{ n.name }}{{ j < x.names.length - 1 ? ',' : '' }}</span></template></div><template v-else><div class="v">{{ x.v || '\u00a0' }}</div><div v-if="x.d" class="d">{{ x.d }}</div></template></td>
                                         </tr>
                                         <tr v-if="!table.rows.length"><td :colspan="COLS.length + 1" class="l empty">{{ q ? `Aucun provider ni company ne correspond à « ${st.q.trim()} ».` : 'Aucun fournisseur.' }}</td></tr>
@@ -768,7 +794,7 @@ if (import.meta.env.DEV) {
                                                 <td v-for="(x, i) in r.cells" :key="i" :class="cellCls(x, i)"><div class="v">&nbsp;</div></td>
                                             </tr>
                                             <tr v-else class="r-link" :class="[r.kind === 'provider' ? 'r-prov' : 'r-co', hovR === r.key && 'r-hov']" :title="`Fiche de ${r.name}`" @mouseenter="hovG = g.key" @click="open(r.kind, r.id)">
-                                                <td class="l ge" :class="r.in && 'in'"><div :class="r.in ? 'co' : 'lbl'" :data-entity="r.kind"><i class="ui-sw" :class="`c-${r.color}`" />{{ r.name }}</div><div v-if="r.note" class="sub" :title="r.noteTip">{{ r.note }}</div></td>
+                                                <td class="l ge" :class="r.in && 'in'"><div :class="r.in ? 'co' : 'lbl'" :data-entity="r.kind"><i class="ui-sw" :class="`c-${r.color}`" />{{ r.name }}</div><div v-if="r.note" class="sub" :title="r.noteTip">{{ r.note }}</div><div v-if="r.off" class="sub off"><span class="ui-tag sm" title="Company désactivée : masquée sauf « Afficher les désactivées »">désactivée</span></div></td>
                                                 <td v-for="(x, i) in r.cells" :key="i" :class="cellCls(x, i)" :title="x.tip"><div v-if="x.names" class="srcs"><template v-for="(n, j) in x.names" :key="j">{{ j ? ' ' : '' }}<span class="sn" data-entity="source"><i class="ui-sw" :class="`c-${n.color}`" />{{ n.name }}{{ j < x.names.length - 1 ? ',' : '' }}</span></template></div><template v-else><div class="v">{{ x.v || '\u00a0' }}</div><div v-if="x.d" class="d">{{ x.d }}</div></template></td>
                                             </tr>
                                         </template>
@@ -831,7 +857,7 @@ if (import.meta.env.DEV) {
                                             <td v-for="(x, i) in provSheet.total" :key="i" :class="miniCls(x, provSheet.cols[i])" :title="x.tip"><div v-if="x.names" class="srcs"><template v-for="(n, j) in x.names" :key="j">{{ j ? ' ' : '' }}<span class="sn" data-entity="source"><i class="ui-sw" :class="`c-${n.color}`" />{{ n.name }}{{ j < x.names.length - 1 ? ',' : '' }}</span></template></div><template v-else><div class="v">{{ x.v || '\u00a0' }}</div><div v-if="x.d" class="d">{{ x.d }}</div></template></td>
                                         </tr>
                                         <tr v-for="r in provSheet.rows" :key="r.key" class="r-link" :title="`Fiche de ${r.name}`" @click="open('company', r.id, { kind: 'provider', id: dlgProvider.id, name: dlgProvider.name })">
-                                            <td class="l" data-entity="company"><i class="ui-sw" :class="`c-${r.color}`" />{{ r.name }}</td>
+                                            <td class="l" data-entity="company"><i class="ui-sw" :class="`c-${r.color}`" />{{ r.name }}<span v-if="r.off" class="ui-tag sm" title="Company désactivée">désactivée</span></td>
                                             <td v-for="(x, i) in r.cells" :key="i" :class="miniCls(x, provSheet.cols[i])" :title="x.tip"><div v-if="x.names" class="srcs"><template v-for="(n, j) in x.names" :key="j">{{ j ? ' ' : '' }}<span class="sn" data-entity="source"><i class="ui-sw" :class="`c-${n.color}`" />{{ n.name }}{{ j < x.names.length - 1 ? ',' : '' }}</span></template></div><template v-else><div class="v">{{ x.v || '\u00a0' }}</div><div v-if="x.d" class="d">{{ x.d }}</div></template></td>
                                         </tr>
                                     </tbody>
@@ -970,6 +996,13 @@ if (import.meta.env.DEV) {
 /* Nom et pastille sur une ligne, colonne figée comprise (téléphone) */
 .sup td.l > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sup td.l.in { color: var(--tx); }
+/* Company désactivée (affichée sur demande) : étiquette grise « désactivée » (celle de Marques) sous le nom, au x du nom (17 px =
+   pastille + écart). À côté du nom, elle couperait les noms longs à 1 440 px (« Vant… ») ; dessous, nom et étiquette restent entiers */
+.ui-tag.sm { flex: none; height: 16px; padding: 0 6px; margin-left: 6px; font-size: 11px; vertical-align: 1px; }
+.sup td.l > .sub.off { padding-left: 17px; }
+.sup td.l > .sub.off .ui-tag.sm { margin-left: 0; vertical-align: top; }
+/* Case « Afficher les désactivées » dans les outils du bloc : à sa largeur, à côté de la recherche */
+.off-opt { width: auto; flex: none; white-space: nowrap; }
 .sup tbody tr.r-link td { vertical-align: top; }
 /* Début de chaque groupe (provider, « Sans provider ») : le filet --line-2 du kit (celui de .r-week), pas un filet double */
 .sup tbody tr.r-prov td, .sup tbody tr.r-plain td { box-shadow: 0 -1px 0 var(--line-2); }

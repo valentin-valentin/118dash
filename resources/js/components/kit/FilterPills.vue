@@ -10,7 +10,8 @@ import { colorOf } from '@/lib/entityColor'
  * même nom sans le numéro final (Franck, Franck 2, Franck 3 → Franck).
  *   filters : objet réactif de la page (valeurs en tableaux ; min_duration en booléen, faux par défaut), modifié directement
  *   fields  : [{ k, label, opt (clé dans options) | fixed (liste), search, single, groups }]
- *   options : listes de choix (sources, providers…), comme renvoyées par /data/dashboard/filter-options
+ *   options : listes de choix (sources, providers…), comme renvoyées par /data/dashboard/filter-options ; un choix { off: true }
+ *             (company désactivée) porte l'étiquette « désactivée »
  */
 const props = defineProps({
     filters: { type: Object, required: true },
@@ -99,6 +100,8 @@ function resetAll() {
                         <input :type="fd.single ? 'radio' : 'checkbox'" :checked="filters[fd.k].includes(o.value)" @change="toggleValue(fd, o.value)" />
                         <span v-if="entityOf(fd)" class="ui-ent" :data-entity="entityOf(fd)"><i class="ui-sw" :class="swOf(fd, o.label) && `c-${swOf(fd, o.label)}`" />{{ o.label }}</span>
                         <span v-else>{{ o.label }}</span>
+                        <!-- Choix désactivé (company arrêtée) : gardé pour lire son historique, en fin de liste, étiquette grise comme les marques -->
+                        <span v-if="o.off" class="ui-tag off">désactivée</span>
                     </label>
                     <div v-if="!shownOpts(fd).length" class="ui-opt empty">Aucun résultat</div>
                 </div>
@@ -128,6 +131,7 @@ function resetAll() {
 .px:hover { color: var(--tx); }
 .reset { height: 30px; padding: 0 6px; border: 0; background: transparent; color: var(--acc); font-size: 13px; font-weight: 500; }
 .reset:hover { color: var(--acc-ink); }
+.ui-opt .ui-tag.off { flex: none; height: 17px; padding: 0 6px; margin-left: -4px; font-size: 11px; overflow: visible; }
 .pop-q { flex: none; width: auto; height: 32px; margin: 2px 2px 5px; }
 .pop-g { flex: none; display: flex; flex-wrap: wrap; gap: 5px; padding: 6px 7px 9px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
 .pop-gl { width: 100%; padding-bottom: 2px; font-size: 11.5px; font-weight: 500; color: var(--tx-3); }

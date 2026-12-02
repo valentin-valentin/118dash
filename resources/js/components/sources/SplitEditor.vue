@@ -134,7 +134,8 @@ const fold = (t) => String(t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toL
 const options = computed(() => {
     const used = new Set(rows.value.map((r) => r.pc_id))
     const words = fold(q.value).split(/[\s·]+/).filter(Boolean)
-    return props.pcs.filter((p) => !used.has(p.id) && words.every((w) => fold(p.label).includes(w)))
+    // Company désactivée : pas proposée à l'ajout (une ligne déjà dans la répartition reste, modifiable)
+    return props.pcs.filter((p) => !p.off && !used.has(p.id) && words.every((w) => fold(p.label).includes(w)))
 })
 watch(q, (v) => {
     hi.value = 0

@@ -43,6 +43,8 @@ const runCheck = useDebounceFn(async () => {
 }, 400)
 watch(text, runCheck)
 
+// Nouvelle saisie : pas de company désactivée (opt.companies les garde, en fin de liste, pour le filtre)
+const companies = computed(() => opt.companies.filter((c) => !c.off))
 const providers = computed(() => {
     const ids = opt.pairs.filter((p) => p.company_id === Number(company.value)).map((p) => p.provider_id)
     return opt.providers.filter((p) => ids.includes(p.value))
@@ -81,7 +83,7 @@ async function submit() {
                 <TextArea v-model="text" :rows="14" :placeholder="PH" label="Numéros, un par ligne" />
             </div>
             <div class="add-r">
-                <FormRow label="Company"><SelectField v-model="company" :options="opt.companies" placeholder="Choisir" label="Company" /></FormRow>
+                <FormRow label="Company"><SelectField v-model="company" :options="companies" placeholder="Choisir" label="Company" /></FormRow>
                 <FormRow label="Provider" :hint="company && !providers.length ? 'Aucun provider pour cette company.' : ''"><SelectField v-model="provider" :options="providers" placeholder="Choisir" label="Provider" :disabled="!company" /></FormRow>
                 <FormRow label="Source dédiée"><SelectField v-model="dedicated" :options="sources" label="Source dédiée" :disabled="!provider" /></FormRow>
                 <!-- Le résumé n'apparaît qu'avec la liste : l'exemple de la zone de texte dit déjà quoi y coller -->

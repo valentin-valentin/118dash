@@ -526,6 +526,8 @@ class SourceController extends Controller
                 'label' => "{$pc->provider->name} · {$pc->company->name}",
                 'provider' => $this->providerOf($pc->provider),
                 'company' => ['name' => $pc->company->name, 'color' => $pc->company->color],
+                // Company désactivée : pas proposée à l'ajout d'un couple (SplitEditor) ; une ligne déjà dans une répartition reste
+                'off' => ! $pc->company->enabled,
                 'payout' => $pc->payout !== null ? (float) $pc->payout : null,
                 'free' => (int) $c->whereNull('only_source_id')->sum('n'),
                 'dedicated' => $c->whereNotNull('only_source_id')->mapWithKeys(fn ($r) => [$r->only_source_id => (int) $r->n])->all() ?: (object) [],

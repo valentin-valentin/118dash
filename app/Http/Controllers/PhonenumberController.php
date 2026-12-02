@@ -41,7 +41,8 @@ class PhonenumberController extends Controller
         return Inertia::render('Phonenumbers', [
             'today' => now('Europe/Paris')->format('Y-m-d'),
             'options' => [
-                'companies' => Company::orderBy('name')->get(['id', 'name'])->map(fn ($c) => ['value' => $c->id, 'label' => $c->name]),
+                // Désactivées en fin de liste (off) : gardées dans le filtre, retirées du choix d'Ajouter (AddNumbers, EditNumbers)
+                'companies' => Company::orderByDesc('enabled')->orderBy('name')->get(['id', 'name', 'enabled'])->map(fn ($c) => ['value' => $c->id, 'label' => $c->name] + ($c->enabled ? [] : ['off' => true])),
                 'providers' => Provider::orderBy('name')->get(['id', 'name'])->map(fn ($p) => ['value' => $p->id, 'label' => $p->name]),
                 'sources' => Source::orderBy('name')->get(['id', 'name'])->map(fn ($s) => ['value' => $s->id, 'label' => $s->name]),
                 // Couples company-provider et sources qui y ont droit : listes des fenêtres Ajouter et Modifier

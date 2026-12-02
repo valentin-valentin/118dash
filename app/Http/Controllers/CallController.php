@@ -856,14 +856,15 @@ class CallController extends Controller
      */
     public function filterOptions(): JsonResponse
     {
-        return response()->json(Cache::remember('calls_filter_options_v2', 600, fn () => [
+        return response()->json(Cache::remember('calls_filter_options_v3', 600, fn () => [
             'brands' => Call::select('brand_name')->distinct()->whereNotNull('brand_name')->where('brand_name', '!=', '')->orderBy('brand_name')->pluck('brand_name'),
             'agents' => Call::select('agent_name')->distinct()->whereNotNull('agent_name')->where('agent_name', '!=', '')->orderBy('agent_name')->pluck('agent_name'),
             'carriers' => Call::select('carrier')->distinct()->whereNotNull('carrier')->where('carrier', '!=', '')->pluck('carrier')
                 ->map(fn ($code) => ['value' => $code, 'label' => CarrierHelper::getDisplayName($code), 'defined' => CarrierHelper::isDefined($code)])
                 ->sortBy(fn ($c) => [$c['defined'] ? 0 : 1, $c['label']])->map(fn ($c) => ['value' => $c['value'], 'label' => $c['label']])->values(),
             'providers' => \App\Models\Provider::orderBy('name')->get(['id', 'name'])->map(fn ($p) => ['value' => $p->id, 'label' => $p->name])->values(),
-            'companies' => \App\Models\Company::orderBy('name')->get(['id', 'name'])->map(fn ($c) => ['value' => $c->id, 'label' => $c->name])->values(),
+            // Désactivées gardées (historique d'une company arrêtée), en fin de liste avec « désactivée » (off)
+            'companies' => \App\Models\Company::orderByDesc('enabled')->orderBy('name')->get(['id', 'name', 'enabled'])->map(fn ($c) => ['value' => $c->id, 'label' => $c->name] + ($c->enabled ? [] : ['off' => true]))->values(),
             'sources' => \App\Models\Source::orderBy('name')->get(['id', 'name'])->map(fn ($s) => ['value' => $s->id, 'label' => $s->name])->values(),
         ]));
     }
