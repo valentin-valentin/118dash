@@ -1,0 +1,5371 @@
+{
+    "date": "2026-11-26",
+    "timezone": "UTC",
+    "note": "Appels laissés en file chez Voxnode alors que des agents étaient libres (P7). entered_at, seen_at en UTC.",
+    "examples": [
+        {
+            "voxnode_id": "cfb7bfd1-0380-4ffc-a83b-d65cc9a162da",
+            "entered_at": "2026-11-26 07:04:16",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 07:05:42",
+            "free_agents": 28,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "a3fa6e93-141b-4461-99dc-3d92a7811146",
+            "entered_at": "2026-11-26 07:06:14",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 07:06:21",
+            "free_agents": 27,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "89174b95-11b5-4a0c-9e98-daaea17f0fbf",
+            "entered_at": "2026-11-26 07:06:24",
+            "wait_sec": 200,
+            "lost": 0,
+            "seen_at": "2026-11-26 07:06:31",
+            "free_agents": 27,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "3240f1b9-1e74-458a-88c6-6c344966eb18",
+            "entered_at": "2026-11-26 07:06:37",
+            "wait_sec": 79,
+            "lost": 0,
+            "seen_at": "2026-11-26 07:06:42",
+            "free_agents": 27,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "b4373587-e6ae-496c-8da6-6c554ec5b60f",
+            "entered_at": "2026-11-26 07:06:40",
+            "wait_sec": 99,
+            "lost": 0,
+            "seen_at": "2026-11-26 07:06:42",
+            "free_agents": 27,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "17eede87-6c2b-4a2b-a921-89999d0f1999",
+            "entered_at": "2026-11-26 07:08:14",
+            "wait_sec": 180,
+            "lost": 0,
+            "seen_at": "2026-11-26 07:08:42",
+            "free_agents": 24,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "440d169a-552c-4a1e-b173-ccaa1ba3328e",
+            "entered_at": "2026-11-26 07:09:38",
+            "wait_sec": 29,
+            "lost": 0,
+            "seen_at": "2026-11-26 07:09:42",
+            "free_agents": 25,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "22ccf150-c8eb-43ca-a3e0-f90071ef9b06",
+            "entered_at": "2026-11-26 07:10:18",
+            "wait_sec": 91,
+            "lost": 0,
+            "seen_at": "2026-11-26 07:10:21",
+            "free_agents": 22,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "56f40254-b9e3-45bb-8a60-da4018b77015",
+            "entered_at": "2026-11-26 07:10:34",
+            "wait_sec": 119,
+            "lost": 0,
+            "seen_at": "2026-11-26 07:10:42",
+            "free_agents": 23,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "a016f905-beaf-4ecc-957e-2bcae59b25aa",
+            "entered_at": "2026-11-26 07:11:31",
+            "wait_sec": 69,
+            "lost": 0,
+            "seen_at": "2026-11-26 07:12:21",
+            "free_agents": 22,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "2238b68f-712d-4b45-a86d-9e629326a8ec",
+            "entered_at": "2026-11-26 07:11:33",
+            "wait_sec": 39,
+            "lost": 1,
+            "seen_at": "2026-11-26 07:12:11",
+            "free_agents": 22,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "f3b29cc7-f293-4e57-8985-e92ce2dd97a5",
+            "entered_at": "2026-11-26 07:12:35",
+            "wait_sec": 161,
+            "lost": 0,
+            "seen_at": "2026-11-26 07:14:42",
+            "free_agents": 22,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "b7599517-e461-48a0-bbec-a68195a36169",
+            "entered_at": "2026-11-26 07:15:38",
+            "wait_sec": 99,
+            "lost": 0,
+            "seen_at": "2026-11-26 07:16:42",
+            "free_agents": 23,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "8195f5aa-5d89-409e-b610-cab6233b3e33",
+            "entered_at": "2026-11-26 07:17:07",
+            "wait_sec": 20,
+            "lost": 1,
+            "seen_at": "2026-11-26 07:17:21",
+            "free_agents": 23,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "c918f38c-5e53-40fb-a498-e1d520985274",
+            "entered_at": "2026-11-26 07:19:44",
+            "wait_sec": 100,
+            "lost": 0,
+            "seen_at": "2026-11-26 07:19:52",
+            "free_agents": 24,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "69f6fe17-c13c-456b-8076-c8b21c9d179a",
+            "entered_at": "2026-11-26 07:22:34",
+            "wait_sec": 60,
+            "lost": 1,
+            "seen_at": "2026-11-26 07:22:42",
+            "free_agents": 23,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "0259f68b-db95-44db-9467-59b6ef4dc3c4",
+            "entered_at": "2026-11-26 07:23:11",
+            "wait_sec": 121,
+            "lost": 0,
+            "seen_at": "2026-11-26 07:23:42",
+            "free_agents": 21,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "3edd39f9-4ca9-45aa-b951-c5bf76a961eb",
+            "entered_at": "2026-11-26 07:24:18",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 07:24:21",
+            "free_agents": 21,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "0299c9fe-01b3-44e0-9a87-5cec30d6812c",
+            "entered_at": "2026-11-26 07:25:18",
+            "wait_sec": 129,
+            "lost": 0,
+            "seen_at": "2026-11-26 07:26:42",
+            "free_agents": 20,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "a4c8357b-9b5f-4c51-8341-cce98fb5a76e",
+            "entered_at": "2026-11-26 07:31:12",
+            "wait_sec": 130,
+            "lost": 0,
+            "seen_at": "2026-11-26 07:31:42",
+            "free_agents": 20,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "b1da48dd-0678-4f12-9270-1759609c32ca",
+            "entered_at": "2026-11-26 07:34:12",
+            "wait_sec": 141,
+            "lost": 0,
+            "seen_at": "2026-11-26 07:34:21",
+            "free_agents": 19,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "0483bba1-fe77-45a8-88e8-20839625784b",
+            "entered_at": "2026-11-26 07:36:50",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 07:37:02",
+            "free_agents": 18,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "32b2e57f-2427-4f9a-87d2-d139ddd6fed6",
+            "entered_at": "2026-11-26 07:39:34",
+            "wait_sec": 149,
+            "lost": 0,
+            "seen_at": "2026-11-26 07:39:42",
+            "free_agents": 15,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "da94b48b-65a0-4180-a766-473b604ba280",
+            "entered_at": "2026-11-26 07:40:32",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 07:40:42",
+            "free_agents": 15,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "cae00b59-486b-4a6e-bc5e-be26907d6e62",
+            "entered_at": "2026-11-26 07:40:54",
+            "wait_sec": 111,
+            "lost": 0,
+            "seen_at": "2026-11-26 07:41:01",
+            "free_agents": 15,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "927657b3-c470-49db-a653-05abadac73cc",
+            "entered_at": "2026-11-26 07:42:37",
+            "wait_sec": 159,
+            "lost": 0,
+            "seen_at": "2026-11-26 07:45:02",
+            "free_agents": 12,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "ecf40a94-e194-4e1d-89f2-0c8766ab31b9",
+            "entered_at": "2026-11-26 07:45:42",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 07:47:02",
+            "free_agents": 15,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "f1e97ea3-ddf9-4529-aad9-24ae94cb6860",
+            "entered_at": "2026-11-26 07:48:17",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 07:50:02",
+            "free_agents": 12,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "f7a15a45-18ff-4848-a487-899adbea6b6c",
+            "entered_at": "2026-11-26 07:49:02",
+            "wait_sec": 130,
+            "lost": 0,
+            "seen_at": "2026-11-26 07:50:02",
+            "free_agents": 12,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "5190f735-4678-4113-ac3d-7c78dd31c519",
+            "entered_at": "2026-11-26 07:51:29",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 07:51:31",
+            "free_agents": 9,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "a785b1ae-621f-458c-b74d-c5e2718924c2",
+            "entered_at": "2026-11-26 07:55:50",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 07:57:32",
+            "free_agents": 12,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "7592ea8e-e849-47fd-b7de-80a1c9a21861",
+            "entered_at": "2026-11-26 07:56:56",
+            "wait_sec": 31,
+            "lost": 1,
+            "seen_at": "2026-11-26 07:57:12",
+            "free_agents": 10,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "fde62005-0f9b-437b-93c1-bfcbcd08f591",
+            "entered_at": "2026-11-26 07:58:04",
+            "wait_sec": 90,
+            "lost": 0,
+            "seen_at": "2026-11-26 07:58:21",
+            "free_agents": 11,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "9f556ee0-e866-4b90-b674-e7d2a1449276",
+            "entered_at": "2026-11-26 08:01:15",
+            "wait_sec": 160,
+            "lost": 0,
+            "seen_at": "2026-11-26 08:01:21",
+            "free_agents": 10,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "09cc2d07-168b-4d5e-923b-4606ed6956db",
+            "entered_at": "2026-11-26 08:02:11",
+            "wait_sec": 31,
+            "lost": 1,
+            "seen_at": "2026-11-26 08:02:21",
+            "free_agents": 9,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "736d05d1-106c-4e7f-b853-0bea961760fc",
+            "entered_at": "2026-11-26 08:02:28",
+            "wait_sec": 140,
+            "lost": 0,
+            "seen_at": "2026-11-26 08:03:42",
+            "free_agents": 12,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "3e6be2fd-cf1c-4d0b-a364-f4536a4471be",
+            "entered_at": "2026-11-26 08:03:29",
+            "wait_sec": 71,
+            "lost": 0,
+            "seen_at": "2026-11-26 08:03:42",
+            "free_agents": 12,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "f08fe42d-92a2-4a70-a553-5740f36d63d7",
+            "entered_at": "2026-11-26 08:07:02",
+            "wait_sec": 60,
+            "lost": 0,
+            "seen_at": "2026-11-26 08:07:02",
+            "free_agents": 10,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "781f653e-eb24-4cbb-be1d-248109ff7215",
+            "entered_at": "2026-11-26 08:14:20",
+            "wait_sec": 150,
+            "lost": 0,
+            "seen_at": "2026-11-26 08:14:22",
+            "free_agents": 8,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "4da4c997-112e-4717-8d6e-420c05b3da20",
+            "entered_at": "2026-11-26 08:53:11",
+            "wait_sec": 130,
+            "lost": 0,
+            "seen_at": "2026-11-26 08:53:42",
+            "free_agents": 7,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "07375103-1421-40c6-b922-9d3904cc4f7e",
+            "entered_at": "2026-11-26 08:54:52",
+            "wait_sec": 159,
+            "lost": 0,
+            "seen_at": "2026-11-26 08:54:52",
+            "free_agents": 6,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "577400b4-a3d6-4968-ad1b-35292ff60ebe",
+            "entered_at": "2026-11-26 08:59:41",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:00:32",
+            "free_agents": 11,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "47bf92fd-84e7-48c9-bc53-b7d81f7c5bc7",
+            "entered_at": "2026-11-26 09:00:20",
+            "wait_sec": 119,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:02:02",
+            "free_agents": 12,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "0652db84-4d6c-4ad6-8b65-35edfe8dec71",
+            "entered_at": "2026-11-26 09:01:30",
+            "wait_sec": 61,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:02:02",
+            "free_agents": 12,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "b274e848-683b-4f50-aed2-bc0c7fd1b3a4",
+            "entered_at": "2026-11-26 09:02:39",
+            "wait_sec": 149,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:02:42",
+            "free_agents": 9,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "be36bf0c-5092-4e99-8489-60a4855cd6cf",
+            "entered_at": "2026-11-26 09:02:47",
+            "wait_sec": 189,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:05:02",
+            "free_agents": 12,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "a5e26909-0255-4c84-80c2-188754fa6e4c",
+            "entered_at": "2026-11-26 09:03:08",
+            "wait_sec": 141,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:05:02",
+            "free_agents": 12,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "b3e5f03c-5bd4-4e3d-b170-c7c30b92786b",
+            "entered_at": "2026-11-26 09:04:32",
+            "wait_sec": 119,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:06:21",
+            "free_agents": 11,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "b4b75831-926d-41d7-8c64-40d6fa60de5f",
+            "entered_at": "2026-11-26 09:05:28",
+            "wait_sec": 149,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:06:42",
+            "free_agents": 12,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "ede6494a-31c4-42fa-bc8f-227c881d0822",
+            "entered_at": "2026-11-26 09:06:26",
+            "wait_sec": 131,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:06:42",
+            "free_agents": 12,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "16f93ede-17fc-4b0d-8598-c372b8098488",
+            "entered_at": "2026-11-26 09:06:51",
+            "wait_sec": 111,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:08:42",
+            "free_agents": 13,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "d1094b8c-4ec4-4a73-ad8f-a17c5caf1940",
+            "entered_at": "2026-11-26 09:06:59",
+            "wait_sec": 111,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:08:42",
+            "free_agents": 13,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "fca48b0b-97cb-4b2b-a306-318b828bdb20",
+            "entered_at": "2026-11-26 09:07:23",
+            "wait_sec": 39,
+            "lost": 1,
+            "seen_at": "2026-11-26 09:07:42",
+            "free_agents": 13,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "b98289c0-5f14-42d5-be63-b7fa03b51368",
+            "entered_at": "2026-11-26 09:08:06",
+            "wait_sec": 170,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:08:42",
+            "free_agents": 13,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "5a992882-8dbf-4cdc-bf46-e1612fca937a",
+            "entered_at": "2026-11-26 09:09:33",
+            "wait_sec": 139,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:10:02",
+            "free_agents": 12,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "fdcde559-175a-49ae-9ea6-7852e1dcf9bf",
+            "entered_at": "2026-11-26 09:10:04",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:10:21",
+            "free_agents": 11,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "a57cc994-ee0e-4bf9-a7de-25fdeb960641",
+            "entered_at": "2026-11-26 09:10:48",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:11:42",
+            "free_agents": 13,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "8bbeb84e-1500-4f81-bde8-a4a198c4e3b2",
+            "entered_at": "2026-11-26 09:10:52",
+            "wait_sec": 149,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:11:42",
+            "free_agents": 13,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "8b6190b5-ea42-4111-abb0-04a2959d963a",
+            "entered_at": "2026-11-26 09:11:14",
+            "wait_sec": 141,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:11:42",
+            "free_agents": 13,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "244ff5e3-0aa4-465d-b1c4-a2c02f7b61e1",
+            "entered_at": "2026-11-26 09:11:25",
+            "wait_sec": 150,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:11:42",
+            "free_agents": 13,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "e7f50ec6-6df8-40db-9194-60f332a3fa92",
+            "entered_at": "2026-11-26 09:12:16",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:13:02",
+            "free_agents": 13,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "d9f1cff3-f574-41f5-89bf-270f195f9103",
+            "entered_at": "2026-11-26 09:12:16",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:13:02",
+            "free_agents": 13,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "87aa030f-f2bd-458d-a02f-3289a3682aed",
+            "entered_at": "2026-11-26 09:12:45",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:13:02",
+            "free_agents": 13,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "587485b2-4176-471c-a21c-91246488437f",
+            "entered_at": "2026-11-26 09:13:15",
+            "wait_sec": 91,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:13:21",
+            "free_agents": 13,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "2d299458-1311-41d9-a9f0-a24a6dd6efab",
+            "entered_at": "2026-11-26 09:13:15",
+            "wait_sec": 151,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:13:21",
+            "free_agents": 13,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "74cefe20-19c6-4736-8984-22a81672d2d0",
+            "entered_at": "2026-11-26 09:13:48",
+            "wait_sec": 129,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:14:02",
+            "free_agents": 10,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "8342cd23-bd65-4f20-8780-4a10f465d792",
+            "entered_at": "2026-11-26 09:14:46",
+            "wait_sec": 139,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:17:02",
+            "free_agents": 5,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "3e1cb06a-0756-4574-853f-ec320398cf01",
+            "entered_at": "2026-11-26 09:14:47",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:16:31",
+            "free_agents": 5,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "e595183d-3f1e-4a70-b62b-3e33d73b87d1",
+            "entered_at": "2026-11-26 09:15:26",
+            "wait_sec": 160,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:18:02",
+            "free_agents": 6,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "a1f4e51a-b380-47a4-8740-94f01345ff4f",
+            "entered_at": "2026-11-26 09:15:40",
+            "wait_sec": 49,
+            "lost": 1,
+            "seen_at": "2026-11-26 09:16:21",
+            "free_agents": 5,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "1e5c8c9c-92f3-4bdc-b6c6-83212d139818",
+            "entered_at": "2026-11-26 09:17:41",
+            "wait_sec": 19,
+            "lost": 1,
+            "seen_at": "2026-11-26 09:17:42",
+            "free_agents": 4,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "334edc4e-e288-40da-a058-550341b7a62b",
+            "entered_at": "2026-11-26 09:17:43",
+            "wait_sec": 99,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:18:42",
+            "free_agents": 6,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "4c26d876-0433-4e24-bc5a-0cf258b0ce52",
+            "entered_at": "2026-11-26 09:19:50",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:21:11",
+            "free_agents": 12,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "2580ec62-dbdc-4cd9-84ea-9b60ef380fae",
+            "entered_at": "2026-11-26 09:20:13",
+            "wait_sec": 141,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:21:11",
+            "free_agents": 12,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "07492867-40d2-4151-9c4c-2addaf61386e",
+            "entered_at": "2026-11-26 09:21:25",
+            "wait_sec": 160,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:23:11",
+            "free_agents": 15,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "0de2bf67-2b80-4b3c-bf50-f83bf2bff111",
+            "entered_at": "2026-11-26 09:22:14",
+            "wait_sec": 100,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:23:11",
+            "free_agents": 15,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "6f7ed443-7fbb-4dfc-b833-ba3a8b20738d",
+            "entered_at": "2026-11-26 09:22:19",
+            "wait_sec": 21,
+            "lost": 1,
+            "seen_at": "2026-11-26 09:22:21",
+            "free_agents": 10,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "78e535d2-025a-44c9-ac43-bd80749cc104",
+            "entered_at": "2026-11-26 09:22:23",
+            "wait_sec": 191,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:23:11",
+            "free_agents": 15,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "8bc404cd-2041-4451-946e-a3e936dfdf7d",
+            "entered_at": "2026-11-26 09:22:31",
+            "wait_sec": 181,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:23:11",
+            "free_agents": 15,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "e67787b7-1124-4f3d-ae0a-a67cf3f5068f",
+            "entered_at": "2026-11-26 09:23:06",
+            "wait_sec": 91,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:23:11",
+            "free_agents": 15,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "ce40770c-4072-4771-bcd8-1a0631107d42",
+            "entered_at": "2026-11-26 09:24:10",
+            "wait_sec": 141,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:24:21",
+            "free_agents": 12,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "57fb461a-f273-4808-99d8-d2118f8b687b",
+            "entered_at": "2026-11-26 09:24:35",
+            "wait_sec": 30,
+            "lost": 1,
+            "seen_at": "2026-11-26 09:24:42",
+            "free_agents": 12,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "864550a9-7b0d-4627-a50b-272111aa4c66",
+            "entered_at": "2026-11-26 09:24:51",
+            "wait_sec": 80,
+            "lost": 1,
+            "seen_at": "2026-11-26 09:25:12",
+            "free_agents": 11,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "72b9555f-6641-4053-9802-71b45c43c588",
+            "entered_at": "2026-11-26 09:24:52",
+            "wait_sec": 111,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:25:12",
+            "free_agents": 11,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "425be8df-cd7e-472b-a7d4-166ae18af88d",
+            "entered_at": "2026-11-26 09:25:00",
+            "wait_sec": 60,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:25:12",
+            "free_agents": 11,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "d97cd325-dbac-4f7d-96b0-1fdeae8162ef",
+            "entered_at": "2026-11-26 09:25:26",
+            "wait_sec": 159,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:26:21",
+            "free_agents": 9,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "919d6c41-6e85-4652-98fa-af8727900905",
+            "entered_at": "2026-11-26 09:26:10",
+            "wait_sec": 41,
+            "lost": 1,
+            "seen_at": "2026-11-26 09:26:21",
+            "free_agents": 9,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "6fdaa81e-4302-41b1-839f-8bb8efec98ad",
+            "entered_at": "2026-11-26 09:26:25",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:26:31",
+            "free_agents": 9,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "51ebd7f9-52e0-4528-b82a-4b5e38d85bb1",
+            "entered_at": "2026-11-26 09:26:48",
+            "wait_sec": 99,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:28:02",
+            "free_agents": 9,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "8b627a9a-1bdf-428e-b35b-a99de47ae684",
+            "entered_at": "2026-11-26 09:27:39",
+            "wait_sec": 109,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:28:02",
+            "free_agents": 9,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "91f5c266-2b59-4733-a0f0-3c39c90c4ac9",
+            "entered_at": "2026-11-26 09:28:03",
+            "wait_sec": 121,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:28:22",
+            "free_agents": 7,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "873a9a86-bb5d-441f-bf3c-4d46eeed5836",
+            "entered_at": "2026-11-26 09:28:33",
+            "wait_sec": 19,
+            "lost": 1,
+            "seen_at": "2026-11-26 09:28:42",
+            "free_agents": 6,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "d0c27ad3-0caf-40cc-8404-fc792a76f592",
+            "entered_at": "2026-11-26 09:28:41",
+            "wait_sec": 149,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:28:42",
+            "free_agents": 6,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "cb7b398d-b325-4190-989c-0b78f7fa5ae0",
+            "entered_at": "2026-11-26 09:29:53",
+            "wait_sec": 150,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:31:42",
+            "free_agents": 7,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "ca947c96-79ab-4632-9854-e15986d56d38",
+            "entered_at": "2026-11-26 09:30:13",
+            "wait_sec": 109,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:31:42",
+            "free_agents": 7,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "1f976a3b-c9f1-4027-985e-255ce15c3b6a",
+            "entered_at": "2026-11-26 09:31:09",
+            "wait_sec": 21,
+            "lost": 1,
+            "seen_at": "2026-11-26 09:31:21",
+            "free_agents": 5,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "77831844-781b-48cd-ae4d-d38ac86befae",
+            "entered_at": "2026-11-26 09:32:44",
+            "wait_sec": 149,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:34:42",
+            "free_agents": 12,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "02d43c88-0521-4df8-8b4b-098141226935",
+            "entered_at": "2026-11-26 09:33:05",
+            "wait_sec": 190,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:34:42",
+            "free_agents": 12,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "e6d26d6b-115e-4aba-9c5d-804da422143b",
+            "entered_at": "2026-11-26 09:33:16",
+            "wait_sec": 80,
+            "lost": 1,
+            "seen_at": "2026-11-26 09:34:02",
+            "free_agents": 12,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "d828fd56-0959-4e44-8fe9-0d8b943b148b",
+            "entered_at": "2026-11-26 09:35:06",
+            "wait_sec": 170,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:35:21",
+            "free_agents": 10,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "b475ef08-9f6f-4e67-930e-36be3f74740e",
+            "entered_at": "2026-11-26 09:35:52",
+            "wait_sec": 79,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:36:42",
+            "free_agents": 12,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "e47fe9de-d301-4440-a28e-3c6ac1ff4b2d",
+            "entered_at": "2026-11-26 09:36:08",
+            "wait_sec": 101,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:36:42",
+            "free_agents": 12,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "c5987f28-34f0-422b-b491-f03884a1fa2f",
+            "entered_at": "2026-11-26 09:36:13",
+            "wait_sec": 141,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:36:42",
+            "free_agents": 12,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "144bc062-ce29-4d48-b7aa-315ec7d55762",
+            "entered_at": "2026-11-26 09:37:41",
+            "wait_sec": 109,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:37:42",
+            "free_agents": 12,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "ec77d7e7-25c9-493a-9880-75fba6d44059",
+            "entered_at": "2026-11-26 09:37:44",
+            "wait_sec": 129,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:37:52",
+            "free_agents": 12,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "ea2826d8-45b0-4101-b2eb-846916dc41c0",
+            "entered_at": "2026-11-26 09:38:08",
+            "wait_sec": 80,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:38:21",
+            "free_agents": 11,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "830a3504-9feb-41fe-9b01-eb22c4b5ffbc",
+            "entered_at": "2026-11-26 09:38:20",
+            "wait_sec": 81,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:38:21",
+            "free_agents": 11,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "125f8d8a-db8a-4f9d-b7a1-9a0b48419501",
+            "entered_at": "2026-11-26 09:40:09",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:41:11",
+            "free_agents": 6,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "772f46e7-1aa6-4c0b-8556-7ce468db0808",
+            "entered_at": "2026-11-26 09:42:09",
+            "wait_sec": 141,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:43:42",
+            "free_agents": 6,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "9ad4f453-4609-45aa-b562-8f43f6702654",
+            "entered_at": "2026-11-26 09:42:47",
+            "wait_sec": 100,
+            "lost": 0,
+            "seen_at": "2026-11-26 09:43:42",
+            "free_agents": 6,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "0a6c9c6c-f00e-49fd-9502-88715507a556",
+            "entered_at": "2026-11-26 10:26:02",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:27:02",
+            "free_agents": 12,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "a1ceb5bb-4144-4dab-ab4a-3995eca0f22b",
+            "entered_at": "2026-11-26 10:26:06",
+            "wait_sec": 50,
+            "lost": 1,
+            "seen_at": "2026-11-26 10:26:21",
+            "free_agents": 7,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "0624c6dc-043b-4e6d-a4e2-b4bdd84e5366",
+            "entered_at": "2026-11-26 10:26:18",
+            "wait_sec": 121,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:27:02",
+            "free_agents": 12,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "89887bb1-6dc2-4a0b-959b-a166d22b349f",
+            "entered_at": "2026-11-26 10:26:27",
+            "wait_sec": 69,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:27:02",
+            "free_agents": 12,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "de37d890-25c7-4b99-9bbd-555b4492a479",
+            "entered_at": "2026-11-26 10:26:32",
+            "wait_sec": 170,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:27:02",
+            "free_agents": 12,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "e4f31aa8-184d-43fe-a57e-400f38fe6f64",
+            "entered_at": "2026-11-26 10:27:18",
+            "wait_sec": 171,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:28:42",
+            "free_agents": 12,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "ed76218a-0f0c-465d-bcb5-15dfccfbcd49",
+            "entered_at": "2026-11-26 10:27:20",
+            "wait_sec": 111,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:28:42",
+            "free_agents": 12,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "948e91fb-a470-4fb8-880e-00d1a7090c87",
+            "entered_at": "2026-11-26 10:27:56",
+            "wait_sec": 180,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:28:42",
+            "free_agents": 12,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "0f6a8fef-2978-45b5-b6b5-cece78169f23",
+            "entered_at": "2026-11-26 10:28:59",
+            "wait_sec": 20,
+            "lost": 1,
+            "seen_at": "2026-11-26 10:29:12",
+            "free_agents": 13,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "e8acc3fb-6f47-430b-b9a2-f6e5df2a39ae",
+            "entered_at": "2026-11-26 10:29:00",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:30:03",
+            "free_agents": 11,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "cd8ed8d7-b6bc-4733-b072-f594ba16a02e",
+            "entered_at": "2026-11-26 10:30:23",
+            "wait_sec": 119,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:31:42",
+            "free_agents": 10,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "65a240b0-a24c-462b-81d1-fadb2aa2c1ad",
+            "entered_at": "2026-11-26 10:30:27",
+            "wait_sec": 119,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:31:42",
+            "free_agents": 10,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "a59b228e-09a7-4dab-b487-5b0785162dcf",
+            "entered_at": "2026-11-26 10:30:29",
+            "wait_sec": 109,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:31:42",
+            "free_agents": 10,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "27ef251c-ca85-44aa-a498-969008655db3",
+            "entered_at": "2026-11-26 10:32:17",
+            "wait_sec": 131,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:33:42",
+            "free_agents": 14,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "a1305410-f295-4a0a-b57a-f5897b36e6c0",
+            "entered_at": "2026-11-26 10:32:18",
+            "wait_sec": 131,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:33:42",
+            "free_agents": 14,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "bd205dd9-1b9f-4054-b559-2511ca505a4c",
+            "entered_at": "2026-11-26 10:32:42",
+            "wait_sec": 139,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:33:42",
+            "free_agents": 14,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "245775c1-3535-4ed5-b16c-664ccd4dde4b",
+            "entered_at": "2026-11-26 10:32:45",
+            "wait_sec": 160,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:33:42",
+            "free_agents": 14,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "6cbedb58-7167-4f79-b8e0-1e8e80cc6680",
+            "entered_at": "2026-11-26 10:33:03",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:33:42",
+            "free_agents": 14,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "011424a2-9cfd-4544-8fe3-a79903fbfc0a",
+            "entered_at": "2026-11-26 10:34:16",
+            "wait_sec": 81,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:34:21",
+            "free_agents": 14,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "1ac96da6-7397-43be-97a3-c480b811743f",
+            "entered_at": "2026-11-26 10:34:28",
+            "wait_sec": 140,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:35:02",
+            "free_agents": 15,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "3363224e-c510-418b-9f92-eb13954b1179",
+            "entered_at": "2026-11-26 10:34:38",
+            "wait_sec": 169,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:35:02",
+            "free_agents": 15,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "5ab6d263-f1cf-4815-b358-fd2613657321",
+            "entered_at": "2026-11-26 10:34:40",
+            "wait_sec": 79,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:35:02",
+            "free_agents": 15,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "3837f1a3-f798-4051-8abd-f515320e3d3f",
+            "entered_at": "2026-11-26 10:35:17",
+            "wait_sec": 91,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:35:21",
+            "free_agents": 13,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "91c438bc-b9d6-4380-9e65-5f5254ce4475",
+            "entered_at": "2026-11-26 10:35:28",
+            "wait_sec": 99,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:35:31",
+            "free_agents": 12,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "770fd2c1-6fd0-4cf9-bbdf-69195eb6ffda",
+            "entered_at": "2026-11-26 10:35:39",
+            "wait_sec": 70,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:36:21",
+            "free_agents": 12,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "b1605fe7-3795-4df5-ada8-1b0dc3548c77",
+            "entered_at": "2026-11-26 10:36:10",
+            "wait_sec": 70,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:36:21",
+            "free_agents": 12,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "9d3b3385-020b-4abd-9586-42de5f46d13b",
+            "entered_at": "2026-11-26 10:43:03",
+            "wait_sec": 140,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:43:42",
+            "free_agents": 8,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "a4118520-14e1-4b56-91d2-659a9be8e4a7",
+            "entered_at": "2026-11-26 10:43:42",
+            "wait_sec": 19,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:43:42",
+            "free_agents": 8,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "32d64eda-9f34-4e4d-adaf-d61aec3c34db",
+            "entered_at": "2026-11-26 10:43:46",
+            "wait_sec": 89,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:44:02",
+            "free_agents": 9,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "4f5079d1-6480-4e2a-87d5-762ef1b8ed4b",
+            "entered_at": "2026-11-26 10:44:13",
+            "wait_sec": 40,
+            "lost": 1,
+            "seen_at": "2026-11-26 10:44:21",
+            "free_agents": 8,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "2869b098-9f49-409c-850c-68eb15b30b1a",
+            "entered_at": "2026-11-26 10:44:31",
+            "wait_sec": 29,
+            "lost": 1,
+            "seen_at": "2026-11-26 10:44:31",
+            "free_agents": 8,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "9e7cb259-c612-4510-8a99-cd5b552e94b2",
+            "entered_at": "2026-11-26 10:44:52",
+            "wait_sec": 89,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:45:42",
+            "free_agents": 7,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "74bdf1c2-8a82-45f4-a88d-f803fcf2cb5d",
+            "entered_at": "2026-11-26 10:47:57",
+            "wait_sec": 80,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:48:42",
+            "free_agents": 5,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "8bbce199-6ceb-4cde-9215-365d79bb1dc0",
+            "entered_at": "2026-11-26 10:52:36",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:53:11",
+            "free_agents": 6,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "199726be-3064-4965-8066-5e5e3e49c327",
+            "entered_at": "2026-11-26 10:53:53",
+            "wait_sec": 140,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:56:02",
+            "free_agents": 9,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "2e1e6ee9-07c8-48c6-b1a6-6127f69edabc",
+            "entered_at": "2026-11-26 10:54:27",
+            "wait_sec": 80,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:55:02",
+            "free_agents": 7,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "af314333-ad7d-499d-9d0f-b28333faef28",
+            "entered_at": "2026-11-26 10:55:45",
+            "wait_sec": 139,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:56:02",
+            "free_agents": 9,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "2d108565-efbc-4f2f-a89f-6b960b8bd433",
+            "entered_at": "2026-11-26 10:56:29",
+            "wait_sec": 131,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:56:42",
+            "free_agents": 9,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "40529f56-bb2d-4d1e-a10d-82a4c1480e5b",
+            "entered_at": "2026-11-26 10:57:02",
+            "wait_sec": 31,
+            "lost": 1,
+            "seen_at": "2026-11-26 10:57:02",
+            "free_agents": 6,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "e351fdd0-04dd-47a7-81a6-74d1dd4af7fa",
+            "entered_at": "2026-11-26 10:57:19",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:59:02",
+            "free_agents": 9,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "587077da-c978-4eae-b08f-16fab70f9fb8",
+            "entered_at": "2026-11-26 10:57:26",
+            "wait_sec": 130,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:59:02",
+            "free_agents": 9,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "cf3b8861-e6a9-4ec8-a690-aeefe9c3dcd2",
+            "entered_at": "2026-11-26 10:57:35",
+            "wait_sec": 139,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:59:02",
+            "free_agents": 9,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "170e2df9-352c-400e-a923-5d9e498b2d8c",
+            "entered_at": "2026-11-26 10:57:40",
+            "wait_sec": 150,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:59:02",
+            "free_agents": 9,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "279546c6-7a25-4fc3-b2c9-d67822479628",
+            "entered_at": "2026-11-26 10:57:47",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 10:59:02",
+            "free_agents": 9,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "af4d2eb9-10ff-4965-b687-310eb1b7b4f3",
+            "entered_at": "2026-11-26 10:59:20",
+            "wait_sec": 121,
+            "lost": 0,
+            "seen_at": "2026-11-26 11:01:02",
+            "free_agents": 9,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "7950c756-8868-47ce-8436-5bc2eaadeb5b",
+            "entered_at": "2026-11-26 10:59:58",
+            "wait_sec": 101,
+            "lost": 0,
+            "seen_at": "2026-11-26 11:01:02",
+            "free_agents": 9,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "f45addb8-f665-4506-a159-fb46b75c7911",
+            "entered_at": "2026-11-26 11:01:14",
+            "wait_sec": 189,
+            "lost": 0,
+            "seen_at": "2026-11-26 11:02:02",
+            "free_agents": 12,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "e254016e-901c-4a93-ac5e-417a77a3f4e0",
+            "entered_at": "2026-11-26 11:01:15",
+            "wait_sec": 119,
+            "lost": 0,
+            "seen_at": "2026-11-26 11:02:02",
+            "free_agents": 12,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "48725745-306a-4554-948c-640a7f54bcc3",
+            "entered_at": "2026-11-26 11:01:16",
+            "wait_sec": 99,
+            "lost": 0,
+            "seen_at": "2026-11-26 11:02:02",
+            "free_agents": 12,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "10ccdee9-716a-4ac2-aae8-4f39937f08eb",
+            "entered_at": "2026-11-26 11:01:38",
+            "wait_sec": 149,
+            "lost": 0,
+            "seen_at": "2026-11-26 11:02:02",
+            "free_agents": 12,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "1ad963f5-4e95-47c8-ae50-cdb40a66cafb",
+            "entered_at": "2026-11-26 11:02:28",
+            "wait_sec": 90,
+            "lost": 0,
+            "seen_at": "2026-11-26 11:02:31",
+            "free_agents": 11,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "3bb75920-e7b9-45a9-93fb-d1a9f86a2e83",
+            "entered_at": "2026-11-26 11:02:49",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 11:02:52",
+            "free_agents": 7,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "4522acfd-b81b-468b-920f-67e6c6f8f9ae",
+            "entered_at": "2026-11-26 11:09:14",
+            "wait_sec": 140,
+            "lost": 0,
+            "seen_at": "2026-11-26 11:09:22",
+            "free_agents": 5,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "4cb5ead0-f3dc-4a22-981a-a471c66ec172",
+            "entered_at": "2026-11-26 11:09:14",
+            "wait_sec": 150,
+            "lost": 0,
+            "seen_at": "2026-11-26 11:09:22",
+            "free_agents": 5,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "91233e34-ed3b-4448-baa4-0db5f64fb8c7",
+            "entered_at": "2026-11-26 11:10:18",
+            "wait_sec": 109,
+            "lost": 0,
+            "seen_at": "2026-11-26 11:12:02",
+            "free_agents": 4,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "5df5e1ac-991e-42bc-931e-d6d2162a932d",
+            "entered_at": "2026-11-26 11:30:05",
+            "wait_sec": 161,
+            "lost": 0,
+            "seen_at": "2026-11-26 11:31:02",
+            "free_agents": 10,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "313dcb76-63ef-4468-9459-b5040f55cc74",
+            "entered_at": "2026-11-26 11:30:40",
+            "wait_sec": 39,
+            "lost": 1,
+            "seen_at": "2026-11-26 11:31:02",
+            "free_agents": 10,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "3ff4d767-f036-4cc6-a561-be4093d8fc3c",
+            "entered_at": "2026-11-26 11:31:05",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 11:31:42",
+            "free_agents": 8,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "c154797e-2539-4800-b62f-2a9a08e2208c",
+            "entered_at": "2026-11-26 11:31:09",
+            "wait_sec": 180,
+            "lost": 0,
+            "seen_at": "2026-11-26 11:31:42",
+            "free_agents": 8,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "143aa115-423f-4b03-a5ee-8ef716c75fc8",
+            "entered_at": "2026-11-26 11:31:19",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 11:31:42",
+            "free_agents": 8,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "1e53ed7f-b3c5-4738-8a4a-4b8bcff1dccd",
+            "entered_at": "2026-11-26 11:31:19",
+            "wait_sec": 71,
+            "lost": 1,
+            "seen_at": "2026-11-26 11:31:42",
+            "free_agents": 8,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "1acfdd51-4e12-4d09-afd1-4ab39c8253fd",
+            "entered_at": "2026-11-26 11:32:07",
+            "wait_sec": 130,
+            "lost": 0,
+            "seen_at": "2026-11-26 11:32:21",
+            "free_agents": 8,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "2583589f-2cd1-46ae-bff4-999d92e8a026",
+            "entered_at": "2026-11-26 11:32:32",
+            "wait_sec": 99,
+            "lost": 0,
+            "seen_at": "2026-11-26 11:33:02",
+            "free_agents": 10,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "3844d8a3-2a0d-4a21-9244-8ae37f3504fc",
+            "entered_at": "2026-11-26 11:32:40",
+            "wait_sec": 149,
+            "lost": 0,
+            "seen_at": "2026-11-26 11:33:02",
+            "free_agents": 10,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "b239bb89-d892-4889-a0f7-d888133ff8da",
+            "entered_at": "2026-11-26 11:32:46",
+            "wait_sec": 119,
+            "lost": 0,
+            "seen_at": "2026-11-26 11:33:02",
+            "free_agents": 10,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "9cf53297-b2f3-4e02-8a40-3989ab745476",
+            "entered_at": "2026-11-26 11:32:52",
+            "wait_sec": 129,
+            "lost": 0,
+            "seen_at": "2026-11-26 11:33:02",
+            "free_agents": 10,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "3adafd43-cdc9-4020-ab06-7e6fc6f04cb6",
+            "entered_at": "2026-11-26 11:33:07",
+            "wait_sec": 50,
+            "lost": 1,
+            "seen_at": "2026-11-26 11:33:21",
+            "free_agents": 8,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "b9b4483d-7b58-41a1-a40f-709de8dc6649",
+            "entered_at": "2026-11-26 11:41:14",
+            "wait_sec": 91,
+            "lost": 0,
+            "seen_at": "2026-11-26 11:41:42",
+            "free_agents": 10,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "5abdbe9e-abe2-4af2-9bd0-28edabfd9f78",
+            "entered_at": "2026-11-26 11:42:24",
+            "wait_sec": 30,
+            "lost": 1,
+            "seen_at": "2026-11-26 11:42:41",
+            "free_agents": 10,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "ae4cd80d-9e17-4211-931a-bf53b05302b8",
+            "entered_at": "2026-11-26 11:50:12",
+            "wait_sec": 151,
+            "lost": 0,
+            "seen_at": "2026-11-26 11:50:36",
+            "free_agents": 9,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "7b40c079-1688-466b-b7be-e2e977796187",
+            "entered_at": "2026-11-26 11:50:42",
+            "wait_sec": 130,
+            "lost": 0,
+            "seen_at": "2026-11-26 11:50:51",
+            "free_agents": 9,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "7431e3da-4aa8-46e0-b75c-80abdd365da0",
+            "entered_at": "2026-11-26 11:51:03",
+            "wait_sec": 161,
+            "lost": 0,
+            "seen_at": "2026-11-26 11:51:11",
+            "free_agents": 10,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "c230ab85-0e4d-4fd2-8a51-a8735fd05702",
+            "entered_at": "2026-11-26 11:51:12",
+            "wait_sec": 40,
+            "lost": 1,
+            "seen_at": "2026-11-26 11:51:41",
+            "free_agents": 12,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "fa20dd4f-a28a-47ee-a0a9-bd128cc609d0",
+            "entered_at": "2026-11-26 11:51:14",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 11:52:11",
+            "free_agents": 13,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "0e6a8b4b-38e2-44ed-801d-d036b990f4f4",
+            "entered_at": "2026-11-26 11:51:26",
+            "wait_sec": 150,
+            "lost": 0,
+            "seen_at": "2026-11-26 11:52:11",
+            "free_agents": 13,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "099e576e-26ed-485d-ae8e-70928229adaf",
+            "entered_at": "2026-11-26 11:51:48",
+            "wait_sec": 181,
+            "lost": 0,
+            "seen_at": "2026-11-26 11:52:11",
+            "free_agents": 13,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "8812f8b0-ed55-4e39-b57a-a4d82b9d22c2",
+            "entered_at": "2026-11-26 11:51:49",
+            "wait_sec": 130,
+            "lost": 0,
+            "seen_at": "2026-11-26 11:52:11",
+            "free_agents": 13,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "87f817cb-e46e-4d4b-b546-701b73efb146",
+            "entered_at": "2026-11-26 11:52:33",
+            "wait_sec": 199,
+            "lost": 0,
+            "seen_at": "2026-11-26 11:52:42",
+            "free_agents": 13,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "ec8a91de-e105-4bc2-a6d5-f03d5d4af97b",
+            "entered_at": "2026-11-26 11:52:57",
+            "wait_sec": 60,
+            "lost": 1,
+            "seen_at": "2026-11-26 11:53:42",
+            "free_agents": 12,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "63c8d67c-a68d-4660-8e9f-1c21319d3e7e",
+            "entered_at": "2026-11-26 11:53:17",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 11:53:42",
+            "free_agents": 12,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "c24ba6ca-6853-408f-9285-b1844eae04ec",
+            "entered_at": "2026-11-26 11:53:45",
+            "wait_sec": 149,
+            "lost": 0,
+            "seen_at": "2026-11-26 11:56:02",
+            "free_agents": 6,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "7bc91ed5-a458-43f9-a6c1-2e92783d1005",
+            "entered_at": "2026-11-26 11:53:46",
+            "wait_sec": 129,
+            "lost": 0,
+            "seen_at": "2026-11-26 11:53:52",
+            "free_agents": 11,
+            "queued": 9
+        },
+        {
+            "voxnode_id": "e9f33ebc-74c1-4871-887c-6c78cf68be9d",
+            "entered_at": "2026-11-26 11:56:24",
+            "wait_sec": 79,
+            "lost": 0,
+            "seen_at": "2026-11-26 11:56:31",
+            "free_agents": 4,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "ef41b98e-d177-481a-8a56-93fb03c35032",
+            "entered_at": "2026-11-26 12:00:14",
+            "wait_sec": 100,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:01:11",
+            "free_agents": 7,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "ff39202a-88f2-4be8-a62b-9301a0033354",
+            "entered_at": "2026-11-26 12:00:52",
+            "wait_sec": 41,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:01:11",
+            "free_agents": 7,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "eb40336b-4990-44e9-bb60-4eb9a768673f",
+            "entered_at": "2026-11-26 12:01:37",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:03:11",
+            "free_agents": 7,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "8b6faaff-ae90-4240-ab26-55769ec6cce9",
+            "entered_at": "2026-11-26 12:02:12",
+            "wait_sec": 81,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:03:11",
+            "free_agents": 7,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "3edbabad-127c-4367-a57f-04af54376de1",
+            "entered_at": "2026-11-26 12:02:32",
+            "wait_sec": 111,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:03:11",
+            "free_agents": 7,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "828a3609-bdd7-4e95-870f-9b5a5a782b98",
+            "entered_at": "2026-11-26 12:02:42",
+            "wait_sec": 90,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:03:11",
+            "free_agents": 7,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "194821c2-6ae7-4566-bae7-e81c2ca4454c",
+            "entered_at": "2026-11-26 12:03:13",
+            "wait_sec": 100,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:04:32",
+            "free_agents": 7,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "3a9caa9b-704b-4eea-afff-ca94b00ef02f",
+            "entered_at": "2026-11-26 12:03:14",
+            "wait_sec": 71,
+            "lost": 1,
+            "seen_at": "2026-11-26 12:04:11",
+            "free_agents": 9,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "929ee636-0f76-4ffe-aeff-1b0b6145fe0f",
+            "entered_at": "2026-11-26 12:03:17",
+            "wait_sec": 130,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:05:02",
+            "free_agents": 9,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "b1d0b13c-11d1-4287-a489-0707d719c58b",
+            "entered_at": "2026-11-26 12:03:55",
+            "wait_sec": 150,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:05:02",
+            "free_agents": 9,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "716127f9-10af-4931-ad12-37b355bbe8b4",
+            "entered_at": "2026-11-26 12:05:07",
+            "wait_sec": 101,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:05:21",
+            "free_agents": 8,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "e6bd5124-e389-48dd-8a04-34c6521094dd",
+            "entered_at": "2026-11-26 12:05:21",
+            "wait_sec": 190,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:05:21",
+            "free_agents": 8,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "11e8a66f-cb5e-4592-8df9-c376c06ef0d6",
+            "entered_at": "2026-11-26 12:05:29",
+            "wait_sec": 141,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:05:31",
+            "free_agents": 6,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "7b99f84d-0bb0-4f64-bdae-c9a842ecb346",
+            "entered_at": "2026-11-26 12:05:43",
+            "wait_sec": 149,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:06:02",
+            "free_agents": 8,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "8432d0ca-0c99-44c9-9f03-3eac43ec8d46",
+            "entered_at": "2026-11-26 12:05:51",
+            "wait_sec": 99,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:06:02",
+            "free_agents": 8,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "b4063758-a63c-4b97-903f-f9d20216633c",
+            "entered_at": "2026-11-26 12:06:08",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:06:33",
+            "free_agents": 10,
+            "queued": 9
+        },
+        {
+            "voxnode_id": "eb2df44b-9a89-4e95-a759-fca16e99c76b",
+            "entered_at": "2026-11-26 12:06:13",
+            "wait_sec": 189,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:09:02",
+            "free_agents": 10,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "88c4bd34-b435-4699-b4b4-a4f6eb04a30d",
+            "entered_at": "2026-11-26 12:06:33",
+            "wait_sec": 190,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:09:33",
+            "free_agents": 10,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "e03e83bc-c59e-4934-b142-a02e1a8f6ae6",
+            "entered_at": "2026-11-26 12:07:17",
+            "wait_sec": 109,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:09:02",
+            "free_agents": 10,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "d8985882-ea9d-4e00-aa06-0cfd039004eb",
+            "entered_at": "2026-11-26 12:07:34",
+            "wait_sec": 131,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:09:33",
+            "free_agents": 10,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "6570b3a7-3d43-43f9-81f0-856c61faf3d2",
+            "entered_at": "2026-11-26 12:08:15",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:09:33",
+            "free_agents": 10,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "732f2dd9-445d-4b7a-824e-da337096f714",
+            "entered_at": "2026-11-26 12:08:19",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:09:33",
+            "free_agents": 10,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "ef374724-b022-418f-b18e-aa1ba36f1248",
+            "entered_at": "2026-11-26 12:08:41",
+            "wait_sec": 139,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:10:42",
+            "free_agents": 10,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "7fe05f16-2131-4daf-acde-6befc5ae6187",
+            "entered_at": "2026-11-26 12:09:21",
+            "wait_sec": 109,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:10:42",
+            "free_agents": 10,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "9ad43f35-b69b-46fa-90ba-d59d66660edc",
+            "entered_at": "2026-11-26 12:09:41",
+            "wait_sec": 121,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:10:42",
+            "free_agents": 10,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "0a76d659-dd60-4ff7-812d-323eea39519a",
+            "entered_at": "2026-11-26 12:10:01",
+            "wait_sec": 161,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:10:42",
+            "free_agents": 10,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "1eb5ed79-401e-40f4-add2-73ff5e1b2703",
+            "entered_at": "2026-11-26 12:11:32",
+            "wait_sec": 70,
+            "lost": 1,
+            "seen_at": "2026-11-26 12:12:42",
+            "free_agents": 12,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "3a58cd37-522b-4931-825c-d7a5814805fb",
+            "entered_at": "2026-11-26 12:11:33",
+            "wait_sec": 70,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:12:42",
+            "free_agents": 12,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "394b34be-6396-47b4-bbbf-f0578055b45b",
+            "entered_at": "2026-11-26 12:11:37",
+            "wait_sec": 29,
+            "lost": 1,
+            "seen_at": "2026-11-26 12:12:02",
+            "free_agents": 9,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "74cacd2a-3f3a-4264-b117-3164128e291c",
+            "entered_at": "2026-11-26 12:12:06",
+            "wait_sec": 60,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:13:02",
+            "free_agents": 12,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "ba6fcc33-3807-481b-a172-74429e446a01",
+            "entered_at": "2026-11-26 12:12:19",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:14:02",
+            "free_agents": 17,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "f3954ede-6c99-4402-bd33-15b65914e71a",
+            "entered_at": "2026-11-26 12:12:26",
+            "wait_sec": 21,
+            "lost": 1,
+            "seen_at": "2026-11-26 12:12:42",
+            "free_agents": 12,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "f9edb79e-52dd-4393-9dfd-a7ca929f8a23",
+            "entered_at": "2026-11-26 12:12:42",
+            "wait_sec": 100,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:14:02",
+            "free_agents": 17,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "94b63188-4c05-4567-9fb1-63fcd8e42c18",
+            "entered_at": "2026-11-26 12:13:10",
+            "wait_sec": 111,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:14:02",
+            "free_agents": 17,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "d75bc7fd-ff71-4d31-bad2-4600d8869022",
+            "entered_at": "2026-11-26 12:13:15",
+            "wait_sec": 121,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:14:02",
+            "free_agents": 17,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "5deb5e1a-ae57-4bb5-b163-468722ab52f3",
+            "entered_at": "2026-11-26 12:13:27",
+            "wait_sec": 160,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:14:02",
+            "free_agents": 17,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "6d8353cc-7c9d-45e6-8700-c2ea842b5976",
+            "entered_at": "2026-11-26 12:14:03",
+            "wait_sec": 71,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:14:21",
+            "free_agents": 15,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "e2c0fac8-41dd-476d-b3da-8376cb7cc7d0",
+            "entered_at": "2026-11-26 12:14:17",
+            "wait_sec": 151,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:14:21",
+            "free_agents": 15,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "f5723f5e-79a5-4ac3-b32f-155358503405",
+            "entered_at": "2026-11-26 12:14:31",
+            "wait_sec": 159,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:15:32",
+            "free_agents": 14,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "93cc7acd-a3a5-41d6-8788-11302b82eae0",
+            "entered_at": "2026-11-26 12:15:00",
+            "wait_sec": 189,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:15:32",
+            "free_agents": 14,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "9b539a94-e88c-4348-be40-1fefd8b2e931",
+            "entered_at": "2026-11-26 12:15:11",
+            "wait_sec": 139,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:15:32",
+            "free_agents": 14,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "876d7fac-cfd3-4e3a-aab7-04e997b77455",
+            "entered_at": "2026-11-26 12:16:05",
+            "wait_sec": 41,
+            "lost": 1,
+            "seen_at": "2026-11-26 12:16:11",
+            "free_agents": 14,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "944706d3-694a-4a59-9100-2d89f033e1e2",
+            "entered_at": "2026-11-26 12:16:25",
+            "wait_sec": 121,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:17:02",
+            "free_agents": 12,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "323e2b5a-e8d0-48d8-87d9-d9273a7d46bf",
+            "entered_at": "2026-11-26 12:17:06",
+            "wait_sec": 49,
+            "lost": 1,
+            "seen_at": "2026-11-26 12:17:21",
+            "free_agents": 11,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "7d639f23-35fd-490e-b432-f3198b5cb67c",
+            "entered_at": "2026-11-26 12:17:47",
+            "wait_sec": 29,
+            "lost": 1,
+            "seen_at": "2026-11-26 12:18:02",
+            "free_agents": 8,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "d185bc4c-16b3-4520-a77c-acef30f68a0d",
+            "entered_at": "2026-11-26 12:18:15",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:19:02",
+            "free_agents": 8,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "2172fa26-a8fe-49e4-9965-b6bf3b417741",
+            "entered_at": "2026-11-26 12:18:16",
+            "wait_sec": 141,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:19:02",
+            "free_agents": 8,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "7a08a9a9-d0ad-42bc-963a-e4dffac4d9de",
+            "entered_at": "2026-11-26 12:18:19",
+            "wait_sec": 11,
+            "lost": 1,
+            "seen_at": "2026-11-26 12:18:21",
+            "free_agents": 7,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "3c086140-9473-4c82-a1f3-24ee120217e8",
+            "entered_at": "2026-11-26 12:19:16",
+            "wait_sec": 81,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:20:02",
+            "free_agents": 12,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "f165e692-bfc2-4f1d-9f0b-ae0d00da625d",
+            "entered_at": "2026-11-26 12:19:43",
+            "wait_sec": 139,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:20:02",
+            "free_agents": 12,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "9f469091-0e30-49d8-8347-ad5891ee785b",
+            "entered_at": "2026-11-26 12:20:02",
+            "wait_sec": 31,
+            "lost": 1,
+            "seen_at": "2026-11-26 12:20:02",
+            "free_agents": 12,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "e8b167df-8ebf-46dc-8668-23ddc6549dff",
+            "entered_at": "2026-11-26 12:20:05",
+            "wait_sec": 91,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:20:42",
+            "free_agents": 12,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "2b17823f-d320-4015-a528-ee2c9b20487d",
+            "entered_at": "2026-11-26 12:20:13",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:20:42",
+            "free_agents": 12,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "9f5d3625-1771-4131-9266-e61ab65760d8",
+            "entered_at": "2026-11-26 12:20:21",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:20:42",
+            "free_agents": 12,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "1c79adb1-34e7-4caf-95b3-7601cd1405b1",
+            "entered_at": "2026-11-26 12:20:50",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:22:02",
+            "free_agents": 13,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "15f48559-c7bb-4beb-b486-9d203fcc8635",
+            "entered_at": "2026-11-26 12:21:11",
+            "wait_sec": 131,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:22:42",
+            "free_agents": 12,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "def40053-7902-41cc-a077-cb0188202a50",
+            "entered_at": "2026-11-26 12:21:22",
+            "wait_sec": 150,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:22:42",
+            "free_agents": 12,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "5aca6e6d-9f70-4db7-a4ae-0886f52e162a",
+            "entered_at": "2026-11-26 12:21:48",
+            "wait_sec": 89,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:22:42",
+            "free_agents": 12,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "4b8358b3-d7fa-47af-a62f-c35bbbefec90",
+            "entered_at": "2026-11-26 12:22:08",
+            "wait_sec": 190,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:24:42",
+            "free_agents": 11,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "7cd703ea-9914-463c-a638-f3af6e0da5fd",
+            "entered_at": "2026-11-26 12:22:50",
+            "wait_sec": 149,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:24:42",
+            "free_agents": 11,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "bc2e992e-bac8-4ad5-af44-b2fe1fc64385",
+            "entered_at": "2026-11-26 12:23:23",
+            "wait_sec": 119,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:24:42",
+            "free_agents": 11,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "1871b9ba-f5f4-4544-9b9b-d42233e7e81f",
+            "entered_at": "2026-11-26 12:23:24",
+            "wait_sec": 70,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:24:02",
+            "free_agents": 10,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "910f70e9-c4c1-4417-bdd3-7c22345e0a7b",
+            "entered_at": "2026-11-26 12:25:05",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:26:42",
+            "free_agents": 9,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "f3666350-b00a-4342-8444-18051b233604",
+            "entered_at": "2026-11-26 12:25:15",
+            "wait_sec": 91,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:26:42",
+            "free_agents": 9,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "489e34f7-8ca5-4ad6-a9d9-550ba28b3a20",
+            "entered_at": "2026-11-26 12:25:50",
+            "wait_sec": 41,
+            "lost": 1,
+            "seen_at": "2026-11-26 12:26:11",
+            "free_agents": 9,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "eb31be86-4d3f-4e85-b773-40d2d27da2bb",
+            "entered_at": "2026-11-26 12:25:59",
+            "wait_sec": 70,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:26:42",
+            "free_agents": 9,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "ad16853f-6d52-44c3-9d1c-37d018f59f89",
+            "entered_at": "2026-11-26 12:26:48",
+            "wait_sec": 19,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:26:52",
+            "free_agents": 9,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "b24a13a2-6e1a-4df5-b2cf-4a004cb9f370",
+            "entered_at": "2026-11-26 12:29:03",
+            "wait_sec": 80,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:29:21",
+            "free_agents": 9,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "050aa3bf-6215-4f73-8072-088962827192",
+            "entered_at": "2026-11-26 12:30:10",
+            "wait_sec": 190,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:30:42",
+            "free_agents": 9,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "402a679b-2a8a-4edd-a6ef-ada2e1a4690d",
+            "entered_at": "2026-11-26 12:30:33",
+            "wait_sec": 19,
+            "lost": 1,
+            "seen_at": "2026-11-26 12:30:42",
+            "free_agents": 9,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "2b89f096-0386-41af-b0e2-5b80cc915eeb",
+            "entered_at": "2026-11-26 12:31:23",
+            "wait_sec": 149,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:31:31",
+            "free_agents": 7,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "d2da3d2d-f432-4451-9122-8dfe2c7a9239",
+            "entered_at": "2026-11-26 12:38:31",
+            "wait_sec": 40,
+            "lost": 1,
+            "seen_at": "2026-11-26 12:39:02",
+            "free_agents": 5,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "eb5d87a4-d293-43ee-8381-5087ba2675e9",
+            "entered_at": "2026-11-26 12:39:48",
+            "wait_sec": 129,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:41:42",
+            "free_agents": 5,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "ac934703-1f98-487d-8b0f-cfd0a77d21a5",
+            "entered_at": "2026-11-26 12:45:47",
+            "wait_sec": 149,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:47:12",
+            "free_agents": 5,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "403560e8-28c8-4df9-ad85-cea7df23d73b",
+            "entered_at": "2026-11-26 12:48:56",
+            "wait_sec": 70,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:49:01",
+            "free_agents": 3,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "b9b36295-419c-4165-8336-202f132d2081",
+            "entered_at": "2026-11-26 12:49:06",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:49:11",
+            "free_agents": 5,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "0e2eebea-f43b-400f-830b-985d1779013b",
+            "entered_at": "2026-11-26 12:49:10",
+            "wait_sec": 91,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:49:11",
+            "free_agents": 5,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "b50dbfb5-5619-47a4-a2a9-31d97b785be3",
+            "entered_at": "2026-11-26 12:50:29",
+            "wait_sec": 99,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:52:02",
+            "free_agents": 6,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "17555827-9f49-4dc7-8bc8-cd1a378c9f7b",
+            "entered_at": "2026-11-26 12:52:12",
+            "wait_sec": 201,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:54:37",
+            "free_agents": 10,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "35f071d1-413e-4f14-9a0e-a6dcbd2a622f",
+            "entered_at": "2026-11-26 12:52:20",
+            "wait_sec": 100,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:52:26",
+            "free_agents": 5,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "ff58e71e-cbbc-4e58-94fa-4b785918214b",
+            "entered_at": "2026-11-26 12:52:36",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:52:37",
+            "free_agents": 6,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "fdbf59ca-6415-4cf0-8609-c93e2206cf00",
+            "entered_at": "2026-11-26 12:52:36",
+            "wait_sec": 100,
+            "lost": 1,
+            "seen_at": "2026-11-26 12:52:37",
+            "free_agents": 6,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "054706bc-2b8d-4258-912a-f79bc65d53f9",
+            "entered_at": "2026-11-26 12:52:37",
+            "wait_sec": 139,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:54:37",
+            "free_agents": 10,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "74ccda2e-8dd5-4267-ba37-4d9066b6b711",
+            "entered_at": "2026-11-26 12:54:28",
+            "wait_sec": 70,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:54:37",
+            "free_agents": 10,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "b0d66af0-db39-46ee-a0ba-3aeb49d48194",
+            "entered_at": "2026-11-26 12:55:49",
+            "wait_sec": 169,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:56:02",
+            "free_agents": 7,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "e18ef73a-ca95-48c5-8897-6c310d4a2034",
+            "entered_at": "2026-11-26 12:56:17",
+            "wait_sec": 140,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:56:37",
+            "free_agents": 8,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "1d3a6a2f-7832-4f40-956b-59a457292c80",
+            "entered_at": "2026-11-26 12:56:19",
+            "wait_sec": 71,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:56:37",
+            "free_agents": 8,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "d1dd4451-5e6f-4c6d-83e2-1f0c6b9980aa",
+            "entered_at": "2026-11-26 12:56:45",
+            "wait_sec": 79,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:57:42",
+            "free_agents": 12,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "37e8b0bd-e504-4c66-8eb5-14d3ecdd88e4",
+            "entered_at": "2026-11-26 12:56:51",
+            "wait_sec": 99,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:57:42",
+            "free_agents": 12,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "dee00163-d79c-4a39-8f09-63b62d884e69",
+            "entered_at": "2026-11-26 12:57:28",
+            "wait_sec": 39,
+            "lost": 1,
+            "seen_at": "2026-11-26 12:57:42",
+            "free_agents": 12,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "4b7c1030-39ee-4e5e-85a1-43c3008549b3",
+            "entered_at": "2026-11-26 12:58:20",
+            "wait_sec": 39,
+            "lost": 0,
+            "seen_at": "2026-11-26 12:58:26",
+            "free_agents": 9,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "eda2550f-4c88-4ca7-9826-0323bc4b8d9c",
+            "entered_at": "2026-11-26 13:00:04",
+            "wait_sec": 90,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:01:11",
+            "free_agents": 15,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "ae8051bc-da18-44b2-9bae-0193bf8237bb",
+            "entered_at": "2026-11-26 13:00:27",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:01:11",
+            "free_agents": 15,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "6359dcde-f10b-47de-91c3-db7b239f5edd",
+            "entered_at": "2026-11-26 13:00:29",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:01:11",
+            "free_agents": 15,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "4e9fd0d9-34b6-4470-9d2f-10554d472f46",
+            "entered_at": "2026-11-26 13:01:02",
+            "wait_sec": 121,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:01:11",
+            "free_agents": 15,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "6053ad67-3012-4833-aca0-2635cdf518e0",
+            "entered_at": "2026-11-26 13:01:03",
+            "wait_sec": 151,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:03:12",
+            "free_agents": 11,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "046c12ef-5985-42cb-9afb-9d09d6062315",
+            "entered_at": "2026-11-26 13:01:19",
+            "wait_sec": 91,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:01:21",
+            "free_agents": 15,
+            "queued": 9
+        },
+        {
+            "voxnode_id": "240a4b52-b002-4b2d-a05d-f95b836658db",
+            "entered_at": "2026-11-26 13:02:01",
+            "wait_sec": 121,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:03:12",
+            "free_agents": 11,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "ae70fb6b-989b-4c5e-aa46-13b17c4f9f8b",
+            "entered_at": "2026-11-26 13:02:39",
+            "wait_sec": 61,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:03:12",
+            "free_agents": 11,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "234a0c1a-a5f3-4532-b0bf-02fd536e7398",
+            "entered_at": "2026-11-26 13:03:30",
+            "wait_sec": 70,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:03:37",
+            "free_agents": 8,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "dc26655c-8e50-47ca-93f8-2f2c3a235545",
+            "entered_at": "2026-11-26 13:03:48",
+            "wait_sec": 89,
+            "lost": 1,
+            "seen_at": "2026-11-26 13:05:02",
+            "free_agents": 6,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "3b497db1-ab30-4158-ae8f-209023a7dbdc",
+            "entered_at": "2026-11-26 13:04:42",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:06:02",
+            "free_agents": 13,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "3d22cbaa-831b-4cfc-9919-22ea48974c56",
+            "entered_at": "2026-11-26 13:06:11",
+            "wait_sec": 50,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:06:21",
+            "free_agents": 13,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "eafc0976-65d6-4186-a2e2-f41587d0fa30",
+            "entered_at": "2026-11-26 13:06:19",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:07:52",
+            "free_agents": 16,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "f96bd0d0-08c9-4400-adee-f279ad443192",
+            "entered_at": "2026-11-26 13:06:22",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:07:52",
+            "free_agents": 16,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "723a1719-a307-47ef-be89-39acea620247",
+            "entered_at": "2026-11-26 13:06:50",
+            "wait_sec": 60,
+            "lost": 1,
+            "seen_at": "2026-11-26 13:07:02",
+            "free_agents": 14,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "2482cbbc-dc7c-42d3-9005-7cae4fc2c86d",
+            "entered_at": "2026-11-26 13:07:19",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:07:52",
+            "free_agents": 16,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "ec227bc7-6169-4d8b-a87a-a0cc0f54a8a2",
+            "entered_at": "2026-11-26 13:07:23",
+            "wait_sec": 159,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:07:52",
+            "free_agents": 16,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "e5b11323-73ff-4058-b54a-46cf4439b964",
+            "entered_at": "2026-11-26 13:07:39",
+            "wait_sec": 100,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:07:52",
+            "free_agents": 16,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "9dd2c771-beef-4e1e-90a4-36e2d1d6e582",
+            "entered_at": "2026-11-26 13:08:06",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:08:21",
+            "free_agents": 15,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "df0fc0c1-e26f-43ef-9b5d-706f50a7f48a",
+            "entered_at": "2026-11-26 13:08:15",
+            "wait_sec": 130,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:08:21",
+            "free_agents": 15,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "7bf4e642-5ab1-4f4d-a29f-e8ae191a8593",
+            "entered_at": "2026-11-26 13:08:17",
+            "wait_sec": 140,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:08:21",
+            "free_agents": 15,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "7d4a6198-2ee6-4beb-be1b-3462a6e70965",
+            "entered_at": "2026-11-26 13:08:23",
+            "wait_sec": 149,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:08:31",
+            "free_agents": 14,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "c7a90727-d22a-42b7-93ce-9db0469e3efc",
+            "entered_at": "2026-11-26 13:08:42",
+            "wait_sec": 160,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:08:42",
+            "free_agents": 14,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "b5176945-a4d8-40ba-bf06-c43045eaf8e5",
+            "entered_at": "2026-11-26 13:08:48",
+            "wait_sec": 99,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:10:02",
+            "free_agents": 16,
+            "queued": 10
+        },
+        {
+            "voxnode_id": "1d334eb4-7ec6-405d-b74a-dabcdfc98dc3",
+            "entered_at": "2026-11-26 13:09:14",
+            "wait_sec": 150,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:10:02",
+            "free_agents": 16,
+            "queued": 10
+        },
+        {
+            "voxnode_id": "220e4b35-aa56-4cc5-9a8c-60550f3ca94c",
+            "entered_at": "2026-11-26 13:09:19",
+            "wait_sec": 99,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:10:02",
+            "free_agents": 16,
+            "queued": 10
+        },
+        {
+            "voxnode_id": "eb529530-1151-4a57-9041-6415b4a1b6ca",
+            "entered_at": "2026-11-26 13:09:33",
+            "wait_sec": 139,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:10:02",
+            "free_agents": 16,
+            "queued": 10
+        },
+        {
+            "voxnode_id": "b06de22c-cc93-4089-a45b-8c3ab7ec053e",
+            "entered_at": "2026-11-26 13:10:43",
+            "wait_sec": 160,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:10:51",
+            "free_agents": 11,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "504441bb-b243-4a3f-aa1d-6a1ec83b14a6",
+            "entered_at": "2026-11-26 13:11:10",
+            "wait_sec": 79,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:12:02",
+            "free_agents": 8,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "e67a0615-4c0c-4ee4-91f6-e9983a8ca995",
+            "entered_at": "2026-11-26 13:11:20",
+            "wait_sec": 39,
+            "lost": 1,
+            "seen_at": "2026-11-26 13:11:42",
+            "free_agents": 11,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "38ab3fc3-dae8-4c6e-b25e-c917ac2ec9d2",
+            "entered_at": "2026-11-26 13:11:23",
+            "wait_sec": 129,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:12:42",
+            "free_agents": 8,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "8d516139-46c2-4def-92f6-cdb2279aae61",
+            "entered_at": "2026-11-26 13:11:35",
+            "wait_sec": 119,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:12:42",
+            "free_agents": 8,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "ad6e80a0-9e4d-4ae0-850e-82d4ddadbdb2",
+            "entered_at": "2026-11-26 13:12:49",
+            "wait_sec": 109,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:14:02",
+            "free_agents": 6,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "f87553d3-2823-407f-80d1-3f504a6cb73c",
+            "entered_at": "2026-11-26 13:14:15",
+            "wait_sec": 99,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:14:22",
+            "free_agents": 6,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "7c0d72d7-17e6-474a-845b-82c703509fff",
+            "entered_at": "2026-11-26 13:14:32",
+            "wait_sec": 90,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:14:33",
+            "free_agents": 8,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "574474d6-befd-4e11-bef1-4eb3c443f9ac",
+            "entered_at": "2026-11-26 13:14:37",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:15:02",
+            "free_agents": 8,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "808b056b-128a-4a38-aa9b-ce83a6e3d9b4",
+            "entered_at": "2026-11-26 13:14:50",
+            "wait_sec": 129,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:15:02",
+            "free_agents": 8,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "e082971a-59bb-4efb-9340-682cdecb5f15",
+            "entered_at": "2026-11-26 13:17:12",
+            "wait_sec": 91,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:18:42",
+            "free_agents": 9,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "46c4cdac-a020-4428-bb5b-a2637ad67dc4",
+            "entered_at": "2026-11-26 13:17:32",
+            "wait_sec": 99,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:18:42",
+            "free_agents": 9,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "9b7724f1-1bfd-4d67-ac2f-9402d25613fd",
+            "entered_at": "2026-11-26 13:18:01",
+            "wait_sec": 151,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:18:42",
+            "free_agents": 9,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "49fe7b70-d2af-4770-b429-392fabfb23c4",
+            "entered_at": "2026-11-26 13:18:17",
+            "wait_sec": 180,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:20:42",
+            "free_agents": 9,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "744345fe-2d40-4f36-8cd5-fa2f0958c078",
+            "entered_at": "2026-11-26 13:19:28",
+            "wait_sec": 11,
+            "lost": 1,
+            "seen_at": "2026-11-26 13:19:31",
+            "free_agents": 6,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "95694d5e-c398-411e-8e0f-857fd3d446db",
+            "entered_at": "2026-11-26 13:20:38",
+            "wait_sec": 139,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:21:42",
+            "free_agents": 10,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "fe4c177d-2343-4821-99f0-73ae9a7574ec",
+            "entered_at": "2026-11-26 13:30:30",
+            "wait_sec": 140,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:32:42",
+            "free_agents": 15,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "f8eb8a19-a3b1-4dd8-8bdd-827dcd8aafbb",
+            "entered_at": "2026-11-26 13:30:39",
+            "wait_sec": 89,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:31:42",
+            "free_agents": 13,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "5b5d80b2-cb9b-4ca7-a059-e4177117ea22",
+            "entered_at": "2026-11-26 13:30:46",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:32:42",
+            "free_agents": 15,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "aab06de0-8288-4490-94d7-04e6f8330fb6",
+            "entered_at": "2026-11-26 13:30:47",
+            "wait_sec": 189,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:32:42",
+            "free_agents": 15,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "3aa31024-2f7c-4a3c-aa58-64d3076fadab",
+            "entered_at": "2026-11-26 13:31:06",
+            "wait_sec": 141,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:32:42",
+            "free_agents": 15,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "378f62d5-5b45-4577-9b99-3806ac5c893e",
+            "entered_at": "2026-11-26 13:31:14",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:32:42",
+            "free_agents": 15,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "143214b7-cf2c-4bd3-b1b5-f7d88b672751",
+            "entered_at": "2026-11-26 13:31:16",
+            "wait_sec": 141,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:32:42",
+            "free_agents": 15,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "a86bb9e0-185a-4311-a68b-d88e9f72419e",
+            "entered_at": "2026-11-26 13:32:02",
+            "wait_sec": 81,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:32:42",
+            "free_agents": 15,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "6f758863-6d86-432d-b3a3-bcbb3623dd93",
+            "entered_at": "2026-11-26 13:32:07",
+            "wait_sec": 60,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:32:42",
+            "free_agents": 15,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "01adef2c-fb4c-45b8-b66b-371278c70516",
+            "entered_at": "2026-11-26 13:32:49",
+            "wait_sec": 19,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:33:02",
+            "free_agents": 16,
+            "queued": 10
+        },
+        {
+            "voxnode_id": "2a414757-3b32-40d7-b011-253e8d793b76",
+            "entered_at": "2026-11-26 13:33:11",
+            "wait_sec": 60,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:33:21",
+            "free_agents": 14,
+            "queued": 10
+        },
+        {
+            "voxnode_id": "11fb67a5-b181-4331-99f7-b790b74eee06",
+            "entered_at": "2026-11-26 13:33:15",
+            "wait_sec": 91,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:33:21",
+            "free_agents": 14,
+            "queued": 10
+        },
+        {
+            "voxnode_id": "0cf4f9c7-11f1-4700-9c9e-119b007684e6",
+            "entered_at": "2026-11-26 13:33:17",
+            "wait_sec": 91,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:33:21",
+            "free_agents": 14,
+            "queued": 10
+        },
+        {
+            "voxnode_id": "d328e4b6-8ecb-45b5-8db9-fcb7ff016c79",
+            "entered_at": "2026-11-26 13:38:14",
+            "wait_sec": 31,
+            "lost": 1,
+            "seen_at": "2026-11-26 13:38:21",
+            "free_agents": 9,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "db5bd771-07fe-4067-8b63-ea9075001eb3",
+            "entered_at": "2026-11-26 13:38:29",
+            "wait_sec": 100,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:39:11",
+            "free_agents": 6,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "cf1f5073-1137-46e9-9754-03e17c2ee6e5",
+            "entered_at": "2026-11-26 13:38:48",
+            "wait_sec": 99,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:40:11",
+            "free_agents": 13,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "9f513963-8b63-46f4-ab71-98ef0e90a20b",
+            "entered_at": "2026-11-26 13:39:17",
+            "wait_sec": 70,
+            "lost": 1,
+            "seen_at": "2026-11-26 13:40:11",
+            "free_agents": 13,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "3bda297a-92e3-4482-a631-11f35c45f8fc",
+            "entered_at": "2026-11-26 13:40:14",
+            "wait_sec": 21,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:40:31",
+            "free_agents": 12,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "0977af41-11f6-4455-9b6f-b07a570dc9c1",
+            "entered_at": "2026-11-26 13:46:39",
+            "wait_sec": 79,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:47:11",
+            "free_agents": 7,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "a76a996f-5a90-4a2f-9a3a-55f3526b59b5",
+            "entered_at": "2026-11-26 13:47:12",
+            "wait_sec": 190,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:47:21",
+            "free_agents": 7,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "11dadd0d-ff0b-4e6e-a9e9-39ed2f97246e",
+            "entered_at": "2026-11-26 13:47:45",
+            "wait_sec": 109,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:47:51",
+            "free_agents": 6,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "1f169ef8-cc84-4f57-ae0d-cb642232b647",
+            "entered_at": "2026-11-26 13:53:49",
+            "wait_sec": 199,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:56:02",
+            "free_agents": 5,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "db43fc5c-3066-456f-b0bd-90201ff02a71",
+            "entered_at": "2026-11-26 13:54:29",
+            "wait_sec": 131,
+            "lost": 0,
+            "seen_at": "2026-11-26 13:56:02",
+            "free_agents": 5,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "6be3d832-7648-40ff-bca1-a6e436e9676c",
+            "entered_at": "2026-11-26 14:01:02",
+            "wait_sec": 40,
+            "lost": 1,
+            "seen_at": "2026-11-26 14:01:36",
+            "free_agents": 7,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "194f4e40-757f-4262-adc4-1f36bb9b1a8d",
+            "entered_at": "2026-11-26 14:02:11",
+            "wait_sec": 119,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:03:02",
+            "free_agents": 12,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "5c6b66a8-a836-42ed-a678-530a280a53c7",
+            "entered_at": "2026-11-26 14:04:16",
+            "wait_sec": 60,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:04:33",
+            "free_agents": 11,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "038425e2-c78b-4d94-b21e-c8e53cce7b50",
+            "entered_at": "2026-11-26 14:05:52",
+            "wait_sec": 79,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:05:52",
+            "free_agents": 13,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "b5a107bd-d6f3-46e8-b7a7-196b9276db70",
+            "entered_at": "2026-11-26 14:06:05",
+            "wait_sec": 121,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:06:21",
+            "free_agents": 12,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "c5dc13b0-a21c-4748-bded-be276781f19a",
+            "entered_at": "2026-11-26 14:06:17",
+            "wait_sec": 151,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:06:21",
+            "free_agents": 12,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "f794b45e-61c6-4d54-8036-4a38e45240eb",
+            "entered_at": "2026-11-26 14:06:42",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:06:42",
+            "free_agents": 11,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "f18edaf3-a9ff-4ac4-a2b9-13b9ee4b97c0",
+            "entered_at": "2026-11-26 14:06:47",
+            "wait_sec": 159,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:06:52",
+            "free_agents": 10,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "18a087e9-12eb-41cc-85c1-f2b5768a2550",
+            "entered_at": "2026-11-26 14:07:12",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:07:42",
+            "free_agents": 10,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "218096cb-b01d-4187-9b7d-c8e7279566bc",
+            "entered_at": "2026-11-26 14:07:53",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:08:01",
+            "free_agents": 10,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "a2e4eab3-a828-4542-ad43-99a24043cc6f",
+            "entered_at": "2026-11-26 14:08:43",
+            "wait_sec": 159,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:10:36",
+            "free_agents": 10,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "1ecd8130-ff25-4cb6-9877-4d032cbd6f8c",
+            "entered_at": "2026-11-26 14:08:44",
+            "wait_sec": 129,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:10:36",
+            "free_agents": 10,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "66b3beac-2af0-49f7-956a-d73a99f97399",
+            "entered_at": "2026-11-26 14:09:18",
+            "wait_sec": 80,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:10:36",
+            "free_agents": 10,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "1e6bf27e-e149-4e91-97e6-894752d121ba",
+            "entered_at": "2026-11-26 14:09:44",
+            "wait_sec": 119,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:10:36",
+            "free_agents": 10,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "d6285ea1-5e95-4826-a1e8-207fba4d9040",
+            "entered_at": "2026-11-26 14:09:51",
+            "wait_sec": 89,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:10:36",
+            "free_agents": 10,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "9c2b1461-8636-45cf-8f14-f3b60b64fc3c",
+            "entered_at": "2026-11-26 14:10:51",
+            "wait_sec": 111,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:12:12",
+            "free_agents": 10,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "6fcbab78-559c-46d4-bdc9-7e78afab1d0b",
+            "entered_at": "2026-11-26 14:11:38",
+            "wait_sec": 100,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:13:02",
+            "free_agents": 16,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "bdd8dc48-7ca4-44bb-873f-bd815025911a",
+            "entered_at": "2026-11-26 14:12:13",
+            "wait_sec": 140,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:13:02",
+            "free_agents": 16,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "828341ae-f009-4622-9f43-69b746af5695",
+            "entered_at": "2026-11-26 14:12:16",
+            "wait_sec": 130,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:13:02",
+            "free_agents": 16,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "b447a687-a60e-44f8-b7aa-f11bf1a024ed",
+            "entered_at": "2026-11-26 14:12:18",
+            "wait_sec": 79,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:13:02",
+            "free_agents": 16,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "473dfb90-d70f-45b6-b794-2653aaeb3e24",
+            "entered_at": "2026-11-26 14:12:47",
+            "wait_sec": 19,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:13:02",
+            "free_agents": 16,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "03510c8b-004f-4bb1-bd04-67fc954c21ac",
+            "entered_at": "2026-11-26 14:13:08",
+            "wait_sec": 111,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:13:13",
+            "free_agents": 15,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "d18f2d37-72a8-45b7-add2-1510276b2cec",
+            "entered_at": "2026-11-26 14:13:27",
+            "wait_sec": 111,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:15:02",
+            "free_agents": 14,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "708d44bb-ac21-47af-be12-6bf0b659538e",
+            "entered_at": "2026-11-26 14:13:28",
+            "wait_sec": 111,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:15:02",
+            "free_agents": 14,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "ab770039-1c64-4943-b354-81e44974eb40",
+            "entered_at": "2026-11-26 14:13:34",
+            "wait_sec": 111,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:15:02",
+            "free_agents": 14,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "bf88934d-2c1a-4481-86ab-885d69599a42",
+            "entered_at": "2026-11-26 14:14:03",
+            "wait_sec": 151,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:15:42",
+            "free_agents": 13,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "d4616c35-be57-4e32-bd4a-726431e83f58",
+            "entered_at": "2026-11-26 14:14:06",
+            "wait_sec": 81,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:15:02",
+            "free_agents": 14,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "a999cb41-ce82-4554-9e19-98ec9ca758d8",
+            "entered_at": "2026-11-26 14:14:11",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:15:42",
+            "free_agents": 13,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "c5962a55-0b15-4ec9-aa1c-82dbaee11082",
+            "entered_at": "2026-11-26 14:25:03",
+            "wait_sec": 91,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:25:42",
+            "free_agents": 10,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "becf2829-0ad9-4ce9-ae6a-a92657e454f5",
+            "entered_at": "2026-11-26 14:25:41",
+            "wait_sec": 159,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:25:42",
+            "free_agents": 10,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "e9baf1aa-649c-4efc-ae35-2ec8f6919648",
+            "entered_at": "2026-11-26 14:25:47",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:25:52",
+            "free_agents": 10,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "b59fc2c0-efd8-448b-8fb3-15b440b6a009",
+            "entered_at": "2026-11-26 14:26:05",
+            "wait_sec": 101,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:27:33",
+            "free_agents": 10,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "d5390750-5587-402d-a9cc-83d80b79f6eb",
+            "entered_at": "2026-11-26 14:26:30",
+            "wait_sec": 190,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:28:42",
+            "free_agents": 8,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "3315ddfd-4685-45a6-8d93-ba8d3d84a2f8",
+            "entered_at": "2026-11-26 14:27:35",
+            "wait_sec": 181,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:28:42",
+            "free_agents": 8,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "2598ecce-286d-4668-841f-4c4edc48c67f",
+            "entered_at": "2026-11-26 14:30:41",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:31:38",
+            "free_agents": 6,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "6a5fd0fd-5f10-461b-bd12-c30818bebb61",
+            "entered_at": "2026-11-26 14:31:49",
+            "wait_sec": 150,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:32:12",
+            "free_agents": 7,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "3699bbc3-f029-4d9a-9dee-e3cff2e26c2e",
+            "entered_at": "2026-11-26 14:33:01",
+            "wait_sec": 11,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:33:01",
+            "free_agents": 6,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "d0d0be3b-536a-45e5-afe7-3804b922e72f",
+            "entered_at": "2026-11-26 14:35:18",
+            "wait_sec": 160,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:36:42",
+            "free_agents": 10,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "7eb46965-483b-403b-bcd8-3284cb57c502",
+            "entered_at": "2026-11-26 14:35:20",
+            "wait_sec": 91,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:36:42",
+            "free_agents": 10,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "873b8b3b-82ec-4e8d-a768-4b18c23ede39",
+            "entered_at": "2026-11-26 14:37:14",
+            "wait_sec": 140,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:37:42",
+            "free_agents": 7,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "cb4d031b-c608-4395-9329-719adade3d73",
+            "entered_at": "2026-11-26 14:38:30",
+            "wait_sec": 39,
+            "lost": 1,
+            "seen_at": "2026-11-26 14:38:31",
+            "free_agents": 3,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "0046d741-0b40-4564-9c1c-307e2961aff3",
+            "entered_at": "2026-11-26 14:40:54",
+            "wait_sec": 41,
+            "lost": 1,
+            "seen_at": "2026-11-26 14:41:02",
+            "free_agents": 8,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "3a580267-022b-4d6b-b024-5cd975813eed",
+            "entered_at": "2026-11-26 14:41:39",
+            "wait_sec": 90,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:41:52",
+            "free_agents": 5,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "bfe5835c-9e66-4c1f-82ce-9435f09e537c",
+            "entered_at": "2026-11-26 14:42:01",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:42:02",
+            "free_agents": 4,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "b690a673-b16a-4bae-8baa-3335f5bdab5d",
+            "entered_at": "2026-11-26 14:43:27",
+            "wait_sec": 200,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:46:02",
+            "free_agents": 9,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "03da07b8-97ce-44a3-8420-fddaf9bbf831",
+            "entered_at": "2026-11-26 14:43:37",
+            "wait_sec": 39,
+            "lost": 1,
+            "seen_at": "2026-11-26 14:43:42",
+            "free_agents": 5,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "c1a9df7d-9ab2-4d26-bcba-301545846781",
+            "entered_at": "2026-11-26 14:44:19",
+            "wait_sec": 151,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:46:02",
+            "free_agents": 9,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "89c48573-4c5c-42ca-a403-a65e0705913c",
+            "entered_at": "2026-11-26 14:44:53",
+            "wait_sec": 189,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:47:02",
+            "free_agents": 9,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "f7338728-5912-47aa-bded-574c8fefacca",
+            "entered_at": "2026-11-26 14:47:13",
+            "wait_sec": 190,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:47:42",
+            "free_agents": 10,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "c650ce31-9044-4d61-adb0-36e8eede1efd",
+            "entered_at": "2026-11-26 14:47:21",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:47:42",
+            "free_agents": 10,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "58957510-ed11-4e8e-8467-bd2c92f6fa6b",
+            "entered_at": "2026-11-26 14:48:15",
+            "wait_sec": 130,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:48:21",
+            "free_agents": 9,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "db414f95-7825-43c0-a315-fca3c5b3c598",
+            "entered_at": "2026-11-26 14:49:18",
+            "wait_sec": 70,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:49:42",
+            "free_agents": 9,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "6f85fe75-2525-49a8-8786-b2b5e5dc7a4b",
+            "entered_at": "2026-11-26 14:50:11",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:50:52",
+            "free_agents": 9,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "8a1f83da-6c2a-43a9-bd1f-b242ab91c383",
+            "entered_at": "2026-11-26 14:51:17",
+            "wait_sec": 190,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:52:42",
+            "free_agents": 13,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "c663bfd2-3f69-4a6b-8127-3ca8007d4811",
+            "entered_at": "2026-11-26 14:51:22",
+            "wait_sec": 99,
+            "lost": 1,
+            "seen_at": "2026-11-26 14:52:42",
+            "free_agents": 13,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "5d86370e-1972-4c04-a5ca-4579fc0f8280",
+            "entered_at": "2026-11-26 14:51:42",
+            "wait_sec": 159,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:52:42",
+            "free_agents": 13,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "0a37a2c7-68cf-474f-a2f4-bfa09e7983da",
+            "entered_at": "2026-11-26 14:52:18",
+            "wait_sec": 100,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:52:42",
+            "free_agents": 13,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "c7135b89-22d8-4910-9264-5f7f9b272325",
+            "entered_at": "2026-11-26 14:53:17",
+            "wait_sec": 131,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:53:21",
+            "free_agents": 11,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "b4786923-f332-4e5c-9e2f-c9ba5b1ac6e8",
+            "entered_at": "2026-11-26 14:53:30",
+            "wait_sec": 71,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:53:31",
+            "free_agents": 11,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "b2225642-310b-4c36-bd04-e24d90ce70ea",
+            "entered_at": "2026-11-26 14:53:46",
+            "wait_sec": 139,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:53:52",
+            "free_agents": 11,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "1d0b83f2-9802-427d-9334-7a4dc738fbeb",
+            "entered_at": "2026-11-26 14:53:52",
+            "wait_sec": 129,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:53:52",
+            "free_agents": 11,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "d3cfbd62-df0e-4424-9cef-a09bfe2deca9",
+            "entered_at": "2026-11-26 14:54:29",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:54:42",
+            "free_agents": 9,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "ce07ee65-278d-4ba2-bcf3-0e6d20ae4acf",
+            "entered_at": "2026-11-26 14:55:19",
+            "wait_sec": 131,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:56:42",
+            "free_agents": 6,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "8b146ac7-57ee-4d0c-9362-4f3822a1355f",
+            "entered_at": "2026-11-26 14:57:26",
+            "wait_sec": 119,
+            "lost": 0,
+            "seen_at": "2026-11-26 14:58:33",
+            "free_agents": 7,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "01008ff0-4c9f-49c5-bd69-77f1328b3dea",
+            "entered_at": "2026-11-26 14:58:47",
+            "wait_sec": 89,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:00:03",
+            "free_agents": 10,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "0ce3e2a8-2f65-429d-aabf-8fc1f08cd478",
+            "entered_at": "2026-11-26 15:00:14",
+            "wait_sec": 100,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:00:42",
+            "free_agents": 16,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "c06e4d7b-2e5f-41e2-a400-469f6afb8351",
+            "entered_at": "2026-11-26 15:01:25",
+            "wait_sec": 131,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:01:28",
+            "free_agents": 14,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "3b3a3c13-5135-450f-b517-b5d2e6e6fceb",
+            "entered_at": "2026-11-26 15:01:39",
+            "wait_sec": 60,
+            "lost": 1,
+            "seen_at": "2026-11-26 15:01:42",
+            "free_agents": 14,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "2a1200c5-b919-43ce-8445-3307d7f3f883",
+            "entered_at": "2026-11-26 15:01:51",
+            "wait_sec": 201,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:02:01",
+            "free_agents": 13,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "440d3991-e7da-4eeb-b798-888dd383e144",
+            "entered_at": "2026-11-26 15:01:52",
+            "wait_sec": 41,
+            "lost": 1,
+            "seen_at": "2026-11-26 15:02:01",
+            "free_agents": 13,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "e5551b71-5f91-43b4-8bc1-d127d9aac0b2",
+            "entered_at": "2026-11-26 15:01:56",
+            "wait_sec": 101,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:02:01",
+            "free_agents": 13,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "1b27c678-9280-4c4e-8782-50c02b322230",
+            "entered_at": "2026-11-26 15:01:56",
+            "wait_sec": 70,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:02:01",
+            "free_agents": 13,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "cdf1ecc2-c3f1-4d03-abbe-9d50ab0428ee",
+            "entered_at": "2026-11-26 15:02:24",
+            "wait_sec": 149,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:04:44",
+            "free_agents": 13,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "51018df4-11df-47fb-bc0d-4f0a30ff4e59",
+            "entered_at": "2026-11-26 15:02:29",
+            "wait_sec": 129,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:03:42",
+            "free_agents": 11,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "088ec4d8-4b84-4c44-8586-254828cfb656",
+            "entered_at": "2026-11-26 15:02:29",
+            "wait_sec": 119,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:03:42",
+            "free_agents": 11,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "ee31f3dc-e8d9-41e3-81a4-927ff5cb1371",
+            "entered_at": "2026-11-26 15:02:44",
+            "wait_sec": 79,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:03:42",
+            "free_agents": 11,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "92f4c5ca-e587-4021-b1e3-f9235977233e",
+            "entered_at": "2026-11-26 15:03:33",
+            "wait_sec": 139,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:04:44",
+            "free_agents": 13,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "1cf36edf-4786-4518-97f7-758545e4f1f9",
+            "entered_at": "2026-11-26 15:04:13",
+            "wait_sec": 151,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:04:44",
+            "free_agents": 13,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "b5b9d3b2-e07a-41d9-afa4-669d32354d31",
+            "entered_at": "2026-11-26 15:04:17",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:04:44",
+            "free_agents": 13,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "4fcd6455-2400-41a6-b0bc-22fbcca20d97",
+            "entered_at": "2026-11-26 15:04:25",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:04:44",
+            "free_agents": 13,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "dfe279ff-2933-4a8d-ae51-335ecd8da4d0",
+            "entered_at": "2026-11-26 15:04:34",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:04:44",
+            "free_agents": 13,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "bc77781f-276b-4cc2-a4ba-d2900c907a5a",
+            "entered_at": "2026-11-26 15:04:37",
+            "wait_sec": 170,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:04:44",
+            "free_agents": 13,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "30f1989d-4325-476d-910b-1ca22c6c0eb4",
+            "entered_at": "2026-11-26 15:05:15",
+            "wait_sec": 159,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:05:22",
+            "free_agents": 10,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "e836125d-56eb-489e-9c50-26e2b3451f9c",
+            "entered_at": "2026-11-26 15:06:19",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:07:42",
+            "free_agents": 7,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "4cc18b51-9b5f-49fc-b4b4-0956393587db",
+            "entered_at": "2026-11-26 15:07:16",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:09:02",
+            "free_agents": 8,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "ce4f08bf-d492-4e05-a961-50c76a9dfe39",
+            "entered_at": "2026-11-26 15:08:00",
+            "wait_sec": 111,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:09:42",
+            "free_agents": 10,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "1108ff95-5e41-42a1-b7e0-9a5864e2227a",
+            "entered_at": "2026-11-26 15:08:31",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:09:42",
+            "free_agents": 10,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "523e2d4b-2ae2-4ac2-9ebc-3fc4ab8ec8b0",
+            "entered_at": "2026-11-26 15:08:39",
+            "wait_sec": 79,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:09:42",
+            "free_agents": 10,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "9f82fcd1-0ee0-416d-a7a1-1d25e0644f4a",
+            "entered_at": "2026-11-26 15:09:18",
+            "wait_sec": 60,
+            "lost": 1,
+            "seen_at": "2026-11-26 15:09:42",
+            "free_agents": 10,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "10046155-1272-4900-9c2e-fce094aa03f0",
+            "entered_at": "2026-11-26 15:10:40",
+            "wait_sec": 30,
+            "lost": 1,
+            "seen_at": "2026-11-26 15:10:42",
+            "free_agents": 10,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "eac68ddd-a439-4b91-99e5-bea28e8fa0c9",
+            "entered_at": "2026-11-26 15:10:54",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:12:42",
+            "free_agents": 16,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "a7d9e5c7-6141-46d7-b09d-d0d31168b597",
+            "entered_at": "2026-11-26 15:11:22",
+            "wait_sec": 140,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:12:42",
+            "free_agents": 16,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "0b54ad15-2883-4026-9f22-4c801dd018a2",
+            "entered_at": "2026-11-26 15:11:44",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:12:42",
+            "free_agents": 16,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "e0524231-f0ef-465e-b6c1-fb65e42a6a76",
+            "entered_at": "2026-11-26 15:12:03",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:12:42",
+            "free_agents": 16,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "7259d68a-b093-4d9a-906a-415b4624af43",
+            "entered_at": "2026-11-26 15:12:11",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:12:42",
+            "free_agents": 16,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "a3bba20f-c39c-4c93-a0b9-19cd886b7ef1",
+            "entered_at": "2026-11-26 15:12:26",
+            "wait_sec": 151,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:12:42",
+            "free_agents": 16,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "e14ed1fe-c921-4e23-8d68-dfbbd955d653",
+            "entered_at": "2026-11-26 15:12:42",
+            "wait_sec": 150,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:12:42",
+            "free_agents": 16,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "7b58d48d-076f-4a95-8b48-f4fb167b8fa7",
+            "entered_at": "2026-11-26 15:12:52",
+            "wait_sec": 130,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:12:52",
+            "free_agents": 16,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "bffe497f-5ac6-45e6-a25e-4a5d70e6828e",
+            "entered_at": "2026-11-26 15:14:07",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:15:32",
+            "free_agents": 16,
+            "queued": 9
+        },
+        {
+            "voxnode_id": "30b87da2-a29a-45c3-8dea-75e697297d3e",
+            "entered_at": "2026-11-26 15:14:07",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:15:32",
+            "free_agents": 16,
+            "queued": 9
+        },
+        {
+            "voxnode_id": "01e93ea5-f458-47f0-abbb-a4ddfb7c9b53",
+            "entered_at": "2026-11-26 15:14:11",
+            "wait_sec": 101,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:15:32",
+            "free_agents": 16,
+            "queued": 9
+        },
+        {
+            "voxnode_id": "bef433e7-c61e-4e09-b95c-b9b479ab0b54",
+            "entered_at": "2026-11-26 15:14:43",
+            "wait_sec": 189,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:16:42",
+            "free_agents": 15,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "f3d7b431-c2ff-4e8a-8511-2af8ef4852c8",
+            "entered_at": "2026-11-26 15:14:44",
+            "wait_sec": 30,
+            "lost": 1,
+            "seen_at": "2026-11-26 15:15:02",
+            "free_agents": 15,
+            "queued": 11
+        },
+        {
+            "voxnode_id": "edb26cf1-c607-4203-96ec-6b690adc4537",
+            "entered_at": "2026-11-26 15:14:50",
+            "wait_sec": 139,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:16:42",
+            "free_agents": 15,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "69cd7d6d-b7ad-4c53-8918-640cf5374e36",
+            "entered_at": "2026-11-26 15:14:52",
+            "wait_sec": 149,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:16:42",
+            "free_agents": 15,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "c338f9b9-2437-486e-a94f-5ba9bcc42b55",
+            "entered_at": "2026-11-26 15:14:54",
+            "wait_sec": 79,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:15:32",
+            "free_agents": 16,
+            "queued": 9
+        },
+        {
+            "voxnode_id": "89c1b84f-3029-48d8-b185-18ed53142258",
+            "entered_at": "2026-11-26 15:15:05",
+            "wait_sec": 189,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:16:42",
+            "free_agents": 15,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "9f92a46f-77de-4544-b011-cfd194ad76ce",
+            "entered_at": "2026-11-26 15:15:22",
+            "wait_sec": 119,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:16:42",
+            "free_agents": 15,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "bbadcceb-5603-4fbd-8d8b-223217927f80",
+            "entered_at": "2026-11-26 15:16:04",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:16:42",
+            "free_agents": 15,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "3ca56c12-f70e-4f1a-8c63-843e8f346d72",
+            "entered_at": "2026-11-26 15:17:14",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:17:23",
+            "free_agents": 14,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "3cb68ffa-ab39-434c-bd25-2b064e6ae070",
+            "entered_at": "2026-11-26 15:17:24",
+            "wait_sec": 180,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:18:42",
+            "free_agents": 11,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "d5728678-72ce-424d-9562-ec165811d24c",
+            "entered_at": "2026-11-26 15:17:35",
+            "wait_sec": 139,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:18:42",
+            "free_agents": 11,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "e0766d97-b81c-4a38-a5be-248d0d112d9e",
+            "entered_at": "2026-11-26 15:18:15",
+            "wait_sec": 91,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:18:42",
+            "free_agents": 11,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "d78e5a2f-f515-4fd5-9b88-e1752be7c759",
+            "entered_at": "2026-11-26 15:18:53",
+            "wait_sec": 41,
+            "lost": 1,
+            "seen_at": "2026-11-26 15:19:08",
+            "free_agents": 12,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "62ef5000-077b-4df9-8db8-3e8139d48f7c",
+            "entered_at": "2026-11-26 15:19:14",
+            "wait_sec": 90,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:20:34",
+            "free_agents": 10,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "c919f583-24a7-4eb1-b955-b2b855bb35ae",
+            "entered_at": "2026-11-26 15:19:26",
+            "wait_sec": 11,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:19:31",
+            "free_agents": 9,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "f1489156-d4d3-499c-aead-d30299a94ce1",
+            "entered_at": "2026-11-26 15:20:02",
+            "wait_sec": 30,
+            "lost": 1,
+            "seen_at": "2026-11-26 15:20:02",
+            "free_agents": 7,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "ad248f4d-6bce-44e4-824f-cb422030f7d1",
+            "entered_at": "2026-11-26 15:20:12",
+            "wait_sec": 30,
+            "lost": 1,
+            "seen_at": "2026-11-26 15:20:34",
+            "free_agents": 10,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "957f33b6-19e9-4a17-86ce-13c992f4475a",
+            "entered_at": "2026-11-26 15:20:21",
+            "wait_sec": 50,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:20:34",
+            "free_agents": 10,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "db4f2320-11b1-4cb9-93b0-e0ee6955c60f",
+            "entered_at": "2026-11-26 15:20:39",
+            "wait_sec": 71,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:21:22",
+            "free_agents": 10,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "b8fe6345-88ba-4af8-ab17-1e3dca8114b6",
+            "entered_at": "2026-11-26 15:20:44",
+            "wait_sec": 150,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:21:22",
+            "free_agents": 10,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "89389341-db3b-4a50-aaf1-4387d5f741ec",
+            "entered_at": "2026-11-26 15:20:59",
+            "wait_sec": 180,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:21:22",
+            "free_agents": 10,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "06c318c6-ec72-41fb-a210-ed6c0f9d9d87",
+            "entered_at": "2026-11-26 15:22:02",
+            "wait_sec": 60,
+            "lost": 1,
+            "seen_at": "2026-11-26 15:23:02",
+            "free_agents": 5,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "b33dbdd7-1587-4599-9f6f-9313aa7f2561",
+            "entered_at": "2026-11-26 15:24:19",
+            "wait_sec": 40,
+            "lost": 1,
+            "seen_at": "2026-11-26 15:24:21",
+            "free_agents": 8,
+            "queued": 0
+        },
+        {
+            "voxnode_id": "05120b16-36a7-4bdf-9d09-f3e36312afa1",
+            "entered_at": "2026-11-26 15:25:07",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:25:42",
+            "free_agents": 9,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "1a39b52b-8c92-4230-b0d5-dd939168f7dd",
+            "entered_at": "2026-11-26 15:25:12",
+            "wait_sec": 21,
+            "lost": 1,
+            "seen_at": "2026-11-26 15:25:21",
+            "free_agents": 9,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "5df19caf-e31a-402e-b0c6-d9ffbc54ab90",
+            "entered_at": "2026-11-26 15:26:36",
+            "wait_sec": 39,
+            "lost": 1,
+            "seen_at": "2026-11-26 15:26:42",
+            "free_agents": 11,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "03285f89-67d9-4e5f-86ac-71b5a6e5bb9d",
+            "entered_at": "2026-11-26 15:30:21",
+            "wait_sec": 151,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:32:02",
+            "free_agents": 15,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "23b650ee-6e21-4467-9455-a22a28a00266",
+            "entered_at": "2026-11-26 15:31:56",
+            "wait_sec": 149,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:33:02",
+            "free_agents": 17,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "74f9ed25-ef19-4a75-8dfa-50d6c43f28b5",
+            "entered_at": "2026-11-26 15:32:19",
+            "wait_sec": 21,
+            "lost": 1,
+            "seen_at": "2026-11-26 15:32:21",
+            "free_agents": 14,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "1141617c-65c4-4735-96d1-3be91462daf5",
+            "entered_at": "2026-11-26 15:33:09",
+            "wait_sec": 101,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:33:31",
+            "free_agents": 16,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "e7ab549f-7414-4c53-9e36-7513451af71f",
+            "entered_at": "2026-11-26 15:33:11",
+            "wait_sec": 141,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:33:31",
+            "free_agents": 16,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "a4378ad8-f03d-45a9-824b-b76efa51b964",
+            "entered_at": "2026-11-26 15:34:12",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:35:42",
+            "free_agents": 16,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "ab8eef79-931f-4863-a60d-261d7ffe4127",
+            "entered_at": "2026-11-26 15:34:17",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:35:42",
+            "free_agents": 16,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "33bb9ffb-42b0-4b52-a6f1-37802f188a58",
+            "entered_at": "2026-11-26 15:34:43",
+            "wait_sec": 139,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:35:42",
+            "free_agents": 16,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "fe0f2135-4085-41cd-86be-4b6029a08075",
+            "entered_at": "2026-11-26 15:35:04",
+            "wait_sec": 80,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:35:42",
+            "free_agents": 16,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "8f606cca-6869-40d2-a219-fab64f54de41",
+            "entered_at": "2026-11-26 15:35:05",
+            "wait_sec": 80,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:35:42",
+            "free_agents": 16,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "30d5a03c-d166-47b3-9531-356414c2e9fc",
+            "entered_at": "2026-11-26 15:36:13",
+            "wait_sec": 130,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:38:02",
+            "free_agents": 10,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "1be1aba8-0cbb-4fbb-97f9-b1d7726ed422",
+            "entered_at": "2026-11-26 15:36:15",
+            "wait_sec": 81,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:36:21",
+            "free_agents": 13,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "e790769f-74be-4e17-81ca-09d99df25cad",
+            "entered_at": "2026-11-26 15:36:17",
+            "wait_sec": 191,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:38:02",
+            "free_agents": 10,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "3e39641d-a31a-48e5-80f1-1fbc9f1ee52f",
+            "entered_at": "2026-11-26 15:36:23",
+            "wait_sec": 90,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:37:42",
+            "free_agents": 8,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "7712b198-b048-414c-af99-58cf860977ef",
+            "entered_at": "2026-11-26 15:36:25",
+            "wait_sec": 11,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:36:31",
+            "free_agents": 11,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "434996b7-85e2-4c1c-b5cf-bf66aff48f08",
+            "entered_at": "2026-11-26 15:37:08",
+            "wait_sec": 91,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:38:02",
+            "free_agents": 10,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "37a85f16-ccce-4736-8de6-2491d60fc0bb",
+            "entered_at": "2026-11-26 15:38:14",
+            "wait_sec": 21,
+            "lost": 1,
+            "seen_at": "2026-11-26 15:38:31",
+            "free_agents": 10,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "c6aefa02-401a-4483-b21f-7b8c453164f1",
+            "entered_at": "2026-11-26 15:38:34",
+            "wait_sec": 109,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:39:42",
+            "free_agents": 12,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "45b50f61-e35e-4e40-8d7b-d8c681567504",
+            "entered_at": "2026-11-26 15:38:36",
+            "wait_sec": 139,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:39:42",
+            "free_agents": 12,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "46be1386-cef8-41d4-98a1-209f68e258ed",
+            "entered_at": "2026-11-26 15:40:49",
+            "wait_sec": 160,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:43:02",
+            "free_agents": 13,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "dc88d672-1e74-4507-bd78-a2ad708ddf05",
+            "entered_at": "2026-11-26 15:43:02",
+            "wait_sec": 50,
+            "lost": 1,
+            "seen_at": "2026-11-26 15:43:02",
+            "free_agents": 13,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "d46a5fe5-48d9-4170-91f0-76db98962636",
+            "entered_at": "2026-11-26 15:48:24",
+            "wait_sec": 70,
+            "lost": 1,
+            "seen_at": "2026-11-26 15:48:31",
+            "free_agents": 8,
+            "queued": 0
+        },
+        {
+            "voxnode_id": "0ccc5aa5-377d-4381-a9a9-cf6e2e19f3d2",
+            "entered_at": "2026-11-26 15:49:10",
+            "wait_sec": 151,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:51:02",
+            "free_agents": 15,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "24141f1a-c57c-4a82-951e-ca146b397988",
+            "entered_at": "2026-11-26 15:49:12",
+            "wait_sec": 150,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:51:42",
+            "free_agents": 15,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "fa8545c2-ea5f-490a-ae6b-741ab1c7988c",
+            "entered_at": "2026-11-26 15:49:21",
+            "wait_sec": 129,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:51:02",
+            "free_agents": 15,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "d7ecc762-fcb5-4144-92dd-1d15d344f951",
+            "entered_at": "2026-11-26 15:49:35",
+            "wait_sec": 121,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:51:02",
+            "free_agents": 15,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "c37e1cc9-4f94-4e5a-9ee1-cd928e2f49a6",
+            "entered_at": "2026-11-26 15:49:37",
+            "wait_sec": 71,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:49:52",
+            "free_agents": 10,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "6219c999-5d84-4048-9bd0-feb3256c8c25",
+            "entered_at": "2026-11-26 15:49:49",
+            "wait_sec": 99,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:51:02",
+            "free_agents": 15,
+            "queued": 8
+        },
+        {
+            "voxnode_id": "4f6c3bbd-46f2-40ba-8ab2-b090f9cdac76",
+            "entered_at": "2026-11-26 15:50:19",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:51:42",
+            "free_agents": 15,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "66a80c6e-25e7-4ccf-bb17-b6787933315e",
+            "entered_at": "2026-11-26 15:50:28",
+            "wait_sec": 131,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:51:42",
+            "free_agents": 15,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "20bf9c8c-8070-45cd-8fb8-7fb0cafcbf22",
+            "entered_at": "2026-11-26 15:50:35",
+            "wait_sec": 159,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:53:02",
+            "free_agents": 15,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "66efba44-fa98-4702-b21e-a77dc891dd4e",
+            "entered_at": "2026-11-26 15:51:29",
+            "wait_sec": 140,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:53:02",
+            "free_agents": 15,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "386cf05b-c264-4776-b4fa-1b5f8e2b872d",
+            "entered_at": "2026-11-26 15:51:50",
+            "wait_sec": 39,
+            "lost": 1,
+            "seen_at": "2026-11-26 15:51:52",
+            "free_agents": 14,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "53bcd211-9d23-4532-9a40-c0f418b8c553",
+            "entered_at": "2026-11-26 15:52:19",
+            "wait_sec": 151,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:53:02",
+            "free_agents": 15,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "3abf5d58-326c-4e48-8b58-531a5aa678b2",
+            "entered_at": "2026-11-26 15:52:33",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:53:02",
+            "free_agents": 15,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "ce19d497-134d-4fff-866d-cb8ccb093585",
+            "entered_at": "2026-11-26 15:53:40",
+            "wait_sec": 111,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:53:41",
+            "free_agents": 13,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "b14ad861-4ebc-412a-a2be-ca4017b6a907",
+            "entered_at": "2026-11-26 15:53:57",
+            "wait_sec": 171,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:54:01",
+            "free_agents": 11,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "009009ce-b62a-4465-a465-448af3565bf1",
+            "entered_at": "2026-11-26 15:54:50",
+            "wait_sec": 159,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:56:02",
+            "free_agents": 10,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "18d04d55-81b7-4ced-959d-366c59d533cc",
+            "entered_at": "2026-11-26 15:55:09",
+            "wait_sec": 80,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:56:02",
+            "free_agents": 10,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "2b04de48-198a-4244-bb43-936b86c1d25d",
+            "entered_at": "2026-11-26 15:55:15",
+            "wait_sec": 79,
+            "lost": 0,
+            "seen_at": "2026-11-26 15:56:02",
+            "free_agents": 10,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "0a147add-ee24-43cf-b917-61596148266a",
+            "entered_at": "2026-11-26 16:00:46",
+            "wait_sec": 69,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:01:02",
+            "free_agents": 3,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "390b26ae-d44e-4756-a17b-623ced8b3999",
+            "entered_at": "2026-11-26 16:03:05",
+            "wait_sec": 180,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:06:02",
+            "free_agents": 13,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "c98d9649-2936-4845-8de4-07dadd547292",
+            "entered_at": "2026-11-26 16:04:32",
+            "wait_sec": 190,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:06:02",
+            "free_agents": 13,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "04e062e9-b69e-4556-8e85-0f668a4535db",
+            "entered_at": "2026-11-26 16:04:33",
+            "wait_sec": 89,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:06:02",
+            "free_agents": 13,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "a70a40eb-d56f-4af9-a745-d63baa9b7fd1",
+            "entered_at": "2026-11-26 16:05:02",
+            "wait_sec": 70,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:06:02",
+            "free_agents": 13,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "e9a97e3c-4c19-4656-82f7-d78eb84fee73",
+            "entered_at": "2026-11-26 16:05:18",
+            "wait_sec": 100,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:06:02",
+            "free_agents": 13,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "91203355-3301-499b-bfb4-d2b05385d32d",
+            "entered_at": "2026-11-26 16:05:23",
+            "wait_sec": 131,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:06:02",
+            "free_agents": 13,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "54a1eae6-ebf6-4977-aa9f-d471c309033e",
+            "entered_at": "2026-11-26 16:06:41",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:06:42",
+            "free_agents": 10,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "6b37b8f8-7f6a-4f17-b5b5-93fceff845a1",
+            "entered_at": "2026-11-26 16:10:14",
+            "wait_sec": 160,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:12:02",
+            "free_agents": 9,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "3fb1b1ae-a486-4386-b832-fa4699660cf1",
+            "entered_at": "2026-11-26 16:10:22",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:12:02",
+            "free_agents": 9,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "95b15e65-5a4d-4816-beb0-ffb93f8b3d6d",
+            "entered_at": "2026-11-26 16:11:36",
+            "wait_sec": 129,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:12:02",
+            "free_agents": 9,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "def75efb-e1fe-4526-a12b-c4f7d93a27b5",
+            "entered_at": "2026-11-26 16:12:16",
+            "wait_sec": 170,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:14:11",
+            "free_agents": 8,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "8c8bff92-3860-4c2a-a2f2-d0672c1c4c60",
+            "entered_at": "2026-11-26 16:12:26",
+            "wait_sec": 70,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:12:42",
+            "free_agents": 8,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "9e5c1461-4170-419c-886f-6949f4490821",
+            "entered_at": "2026-11-26 16:13:12",
+            "wait_sec": 160,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:14:11",
+            "free_agents": 8,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "b28136cf-2d7b-429d-800b-e7c27de587de",
+            "entered_at": "2026-11-26 16:14:19",
+            "wait_sec": 119,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:16:02",
+            "free_agents": 7,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "81a9cd48-4553-458b-af23-b274db3a8ef6",
+            "entered_at": "2026-11-26 16:17:01",
+            "wait_sec": 151,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:17:11",
+            "free_agents": 7,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "736d7590-3461-48cd-8da2-897ecc849c87",
+            "entered_at": "2026-11-26 16:17:35",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:19:02",
+            "free_agents": 8,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "c1a1f805-5fc0-4f76-a6ea-182217aa28cd",
+            "entered_at": "2026-11-26 16:17:48",
+            "wait_sec": 159,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:20:02",
+            "free_agents": 10,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "829da20b-54ee-44c3-b0a2-0c6a67d0fd2f",
+            "entered_at": "2026-11-26 16:19:03",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:20:02",
+            "free_agents": 10,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "cc79ba86-501d-4834-a3f2-2805a460b74d",
+            "entered_at": "2026-11-26 16:20:21",
+            "wait_sec": 129,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:20:33",
+            "free_agents": 9,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "f78502aa-b4a2-49dc-accc-5daed8f7a844",
+            "entered_at": "2026-11-26 16:22:07",
+            "wait_sec": 91,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:22:42",
+            "free_agents": 10,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "41f69e9d-de82-4c11-bbd3-db0c7c933c8b",
+            "entered_at": "2026-11-26 16:22:09",
+            "wait_sec": 130,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:22:42",
+            "free_agents": 10,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "a8646d2f-01dc-4984-b820-af0a8b38aca7",
+            "entered_at": "2026-11-26 16:23:33",
+            "wait_sec": 130,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:24:02",
+            "free_agents": 7,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "c7285abb-d5d9-4e5a-b1b3-4a8069f5214e",
+            "entered_at": "2026-11-26 16:24:59",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:25:01",
+            "free_agents": 5,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "95f1e60d-b4a6-447a-9330-66a193037d6a",
+            "entered_at": "2026-11-26 16:46:13",
+            "wait_sec": 100,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:47:42",
+            "free_agents": 11,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "e2d68e73-011d-421e-8559-9d5aac7dba2f",
+            "entered_at": "2026-11-26 16:46:35",
+            "wait_sec": 89,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:47:42",
+            "free_agents": 11,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "a432888c-786a-4fa3-a003-3d76ab96f215",
+            "entered_at": "2026-11-26 16:47:29",
+            "wait_sec": 70,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:47:42",
+            "free_agents": 11,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "3bdedab8-243d-45f5-a872-aca020532f58",
+            "entered_at": "2026-11-26 16:48:03",
+            "wait_sec": 31,
+            "lost": 1,
+            "seen_at": "2026-11-26 16:48:21",
+            "free_agents": 10,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "cd55a904-6518-49f5-b0e2-62875080537f",
+            "entered_at": "2026-11-26 16:48:14",
+            "wait_sec": 190,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:50:42",
+            "free_agents": 14,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "a7ed9a68-c4ce-4360-aa17-aaeba81c4bf4",
+            "entered_at": "2026-11-26 16:48:38",
+            "wait_sec": 139,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:50:42",
+            "free_agents": 14,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "663c2e36-13a6-4fea-b6e8-48745c2e21c2",
+            "entered_at": "2026-11-26 16:48:49",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:48:52",
+            "free_agents": 9,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "1a8ed7ab-1c65-44e1-bfad-7b632d807fc2",
+            "entered_at": "2026-11-26 16:49:14",
+            "wait_sec": 129,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:50:42",
+            "free_agents": 14,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "74172bab-7273-4a35-bcbd-c918a9dd5bb1",
+            "entered_at": "2026-11-26 16:49:36",
+            "wait_sec": 140,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:50:42",
+            "free_agents": 14,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "0dd66c99-0bc5-49fe-9785-65fadf17340b",
+            "entered_at": "2026-11-26 16:49:36",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:50:42",
+            "free_agents": 14,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "12961943-1923-4a6a-94ce-88536fd0070e",
+            "entered_at": "2026-11-26 16:49:43",
+            "wait_sec": 19,
+            "lost": 1,
+            "seen_at": "2026-11-26 16:49:52",
+            "free_agents": 9,
+            "queued": 7
+        },
+        {
+            "voxnode_id": "d3f865ca-b401-4d55-b013-31db29bbf70e",
+            "entered_at": "2026-11-26 16:51:45",
+            "wait_sec": 89,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:52:42",
+            "free_agents": 12,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "5aedbc10-0260-40b0-ab22-e9a177638a65",
+            "entered_at": "2026-11-26 16:52:08",
+            "wait_sec": 101,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:52:42",
+            "free_agents": 12,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "90e8fbb7-e456-4346-a35c-ed26db879add",
+            "entered_at": "2026-11-26 16:52:20",
+            "wait_sec": 70,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:52:42",
+            "free_agents": 12,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "5a1fed65-5505-40f4-8a41-dc6bb6ad8777",
+            "entered_at": "2026-11-26 16:52:43",
+            "wait_sec": 199,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:55:02",
+            "free_agents": 16,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "d8536b6a-e404-463a-85d1-68a54eb1d728",
+            "entered_at": "2026-11-26 16:53:36",
+            "wait_sec": 159,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:55:02",
+            "free_agents": 16,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "d88f0e1f-bc09-40e3-ba86-131e905c50d1",
+            "entered_at": "2026-11-26 16:54:14",
+            "wait_sec": 11,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:54:21",
+            "free_agents": 12,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "d66669d6-7a21-49c4-a87f-1a45704e7f65",
+            "entered_at": "2026-11-26 16:54:48",
+            "wait_sec": 149,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:55:02",
+            "free_agents": 16,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "38660473-a559-44ff-b0f2-87a94ef69fb2",
+            "entered_at": "2026-11-26 16:55:01",
+            "wait_sec": 70,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:55:02",
+            "free_agents": 16,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "9f30d427-12ea-4945-8202-dfbfaa732052",
+            "entered_at": "2026-11-26 16:55:47",
+            "wait_sec": 89,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:56:02",
+            "free_agents": 14,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "f344d90a-927a-4711-9254-72c7a87878fc",
+            "entered_at": "2026-11-26 16:56:16",
+            "wait_sec": 130,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:57:02",
+            "free_agents": 12,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "4e96d539-3ec1-4256-8742-54b4a8b8d9f3",
+            "entered_at": "2026-11-26 16:57:16",
+            "wait_sec": 70,
+            "lost": 0,
+            "seen_at": "2026-11-26 16:57:37",
+            "free_agents": 10,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "a32753b6-c52f-4297-9dca-b2819bef13e8",
+            "entered_at": "2026-11-26 16:57:54",
+            "wait_sec": 200,
+            "lost": 0,
+            "seen_at": "2026-11-26 17:00:02",
+            "free_agents": 15,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "1143804d-220c-47c0-9e18-f5bfc3bb413e",
+            "entered_at": "2026-11-26 16:57:57",
+            "wait_sec": 30,
+            "lost": 1,
+            "seen_at": "2026-11-26 16:58:01",
+            "free_agents": 10,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "5f073a28-60de-4a62-addc-4b73a6722223",
+            "entered_at": "2026-11-26 16:58:21",
+            "wait_sec": 100,
+            "lost": 1,
+            "seen_at": "2026-11-26 16:58:42",
+            "free_agents": 11,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "e74a3db9-8665-40b2-a6f6-8ec5c7f87c7e",
+            "entered_at": "2026-11-26 16:58:36",
+            "wait_sec": 169,
+            "lost": 0,
+            "seen_at": "2026-11-26 17:00:02",
+            "free_agents": 15,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "aa15b7ac-f880-447f-a1ed-5275d28ac18b",
+            "entered_at": "2026-11-26 16:59:15",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 17:00:02",
+            "free_agents": 15,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "7ab7b8be-3e2b-47c0-aa25-f767cbdfacf4",
+            "entered_at": "2026-11-26 17:00:23",
+            "wait_sec": 130,
+            "lost": 0,
+            "seen_at": "2026-11-26 17:00:27",
+            "free_agents": 14,
+            "queued": 4
+        },
+        {
+            "voxnode_id": "b5d25eaa-13d5-4533-8791-fb957299d8bd",
+            "entered_at": "2026-11-26 17:00:32",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 17:00:37",
+            "free_agents": 16,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "8b87e95e-c950-48c5-9da1-28d0ef44623b",
+            "entered_at": "2026-11-26 17:00:37",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 17:00:37",
+            "free_agents": 16,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "adab6ebf-bae0-41bf-b6a2-9a7eeab35f88",
+            "entered_at": "2026-11-26 17:00:44",
+            "wait_sec": 150,
+            "lost": 0,
+            "seen_at": "2026-11-26 17:02:39",
+            "free_agents": 17,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "bd0a4e18-fc26-4e11-ac00-5b555d4b15b9",
+            "entered_at": "2026-11-26 17:01:30",
+            "wait_sec": 100,
+            "lost": 0,
+            "seen_at": "2026-11-26 17:02:39",
+            "free_agents": 17,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "be02c576-41b2-46b8-bdfe-5da72117c259",
+            "entered_at": "2026-11-26 17:02:30",
+            "wait_sec": 131,
+            "lost": 0,
+            "seen_at": "2026-11-26 17:02:39",
+            "free_agents": 17,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "9046c509-56bc-4355-967a-d5f95b0a932c",
+            "entered_at": "2026-11-26 17:02:31",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 17:02:39",
+            "free_agents": 17,
+            "queued": 6
+        },
+        {
+            "voxnode_id": "9e48dd1a-a514-417e-9eab-75314f233325",
+            "entered_at": "2026-11-26 17:03:23",
+            "wait_sec": 60,
+            "lost": 0,
+            "seen_at": "2026-11-26 17:03:32",
+            "free_agents": 10,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "c10e9b49-7316-432a-9f3b-984670b0e09d",
+            "entered_at": "2026-11-26 17:03:31",
+            "wait_sec": 60,
+            "lost": 0,
+            "seen_at": "2026-11-26 17:03:32",
+            "free_agents": 10,
+            "queued": 5
+        },
+        {
+            "voxnode_id": "c40a8107-b9ae-4eb2-91ac-c9f9f439657f",
+            "entered_at": "2026-11-26 17:03:40",
+            "wait_sec": 100,
+            "lost": 0,
+            "seen_at": "2026-11-26 17:05:02",
+            "free_agents": 10,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "7ad21ea4-2f9f-4357-a830-01e1bf0edf4e",
+            "entered_at": "2026-11-26 17:04:06",
+            "wait_sec": 150,
+            "lost": 0,
+            "seen_at": "2026-11-26 17:05:02",
+            "free_agents": 10,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "1958b291-60a8-48b3-97b5-14d71894ee89",
+            "entered_at": "2026-11-26 17:04:29",
+            "wait_sec": 120,
+            "lost": 0,
+            "seen_at": "2026-11-26 17:05:02",
+            "free_agents": 10,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "b7f60b1f-630f-45e4-8222-3e348257c024",
+            "entered_at": "2026-11-26 17:35:11",
+            "wait_sec": 91,
+            "lost": 0,
+            "seen_at": "2026-11-26 17:35:42",
+            "free_agents": 5,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "6738c0df-b28c-4306-bec0-895c0d9725b5",
+            "entered_at": "2026-11-26 17:36:16",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 17:36:21",
+            "free_agents": 5,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "165fcee8-c41c-42a0-b2e4-92720bb650dc",
+            "entered_at": "2026-11-26 17:37:43",
+            "wait_sec": 159,
+            "lost": 0,
+            "seen_at": "2026-11-26 17:38:02",
+            "free_agents": 4,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "d63343b5-7b57-4ff2-9f7d-e71189c8be49",
+            "entered_at": "2026-11-26 17:37:51",
+            "wait_sec": 89,
+            "lost": 0,
+            "seen_at": "2026-11-26 17:38:02",
+            "free_agents": 4,
+            "queued": 3
+        },
+        {
+            "voxnode_id": "ecf4d5fe-d501-4612-8076-9f4de722d2f4",
+            "entered_at": "2026-11-26 17:41:46",
+            "wait_sec": 160,
+            "lost": 0,
+            "seen_at": "2026-11-26 17:41:52",
+            "free_agents": 2,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "d513cc7b-16c8-4442-b161-de5cd6e4f5b3",
+            "entered_at": "2026-11-26 17:43:29",
+            "wait_sec": 131,
+            "lost": 0,
+            "seen_at": "2026-11-26 17:43:42",
+            "free_agents": 3,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "8c5c1d97-37d6-41fe-afd4-165611afb2c8",
+            "entered_at": "2026-11-26 18:21:50",
+            "wait_sec": 119,
+            "lost": 0,
+            "seen_at": "2026-11-26 18:21:51",
+            "free_agents": 3,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "4c38ffb3-984f-4088-8536-f3a2d7117613",
+            "entered_at": "2026-11-26 18:31:35",
+            "wait_sec": 71,
+            "lost": 0,
+            "seen_at": "2026-11-26 18:31:41",
+            "free_agents": 4,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "f96a090b-5e20-43a1-86f2-d0c754a41089",
+            "entered_at": "2026-11-26 18:33:23",
+            "wait_sec": 150,
+            "lost": 0,
+            "seen_at": "2026-11-26 18:33:31",
+            "free_agents": 3,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "b0433c62-def9-4dd7-b2bc-168009534dd4",
+            "entered_at": "2026-11-26 18:33:48",
+            "wait_sec": 69,
+            "lost": 0,
+            "seen_at": "2026-11-26 18:34:06",
+            "free_agents": 3,
+            "queued": 2
+        },
+        {
+            "voxnode_id": "6d1f264a-364a-4f0b-94e8-a1c73086e438",
+            "entered_at": "2026-11-26 18:47:34",
+            "wait_sec": 110,
+            "lost": 0,
+            "seen_at": "2026-11-26 18:48:41",
+            "free_agents": 2,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "d042ed30-222f-4061-b195-608b4137042e",
+            "entered_at": "2026-11-26 18:52:39",
+            "wait_sec": 121,
+            "lost": 0,
+            "seen_at": "2026-11-26 18:54:11",
+            "free_agents": 6,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "fe09fc5b-5035-47f1-8b91-ce5bf6d6796f",
+            "entered_at": "2026-11-26 18:52:41",
+            "wait_sec": 69,
+            "lost": 0,
+            "seen_at": "2026-11-26 18:53:06",
+            "free_agents": 5,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "4df86136-ae0e-4b14-8bfa-098259ae6208",
+            "entered_at": "2026-11-26 18:57:25",
+            "wait_sec": 129,
+            "lost": 0,
+            "seen_at": "2026-11-26 18:57:41",
+            "free_agents": 7,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "227422fe-6870-4dd8-8362-d77795d64ad2",
+            "entered_at": "2026-11-26 19:00:31",
+            "wait_sec": 100,
+            "lost": 1,
+            "seen_at": "2026-11-26 19:00:41",
+            "free_agents": 6,
+            "queued": 1
+        },
+        {
+            "voxnode_id": "52db4b59-74b3-4a23-8f67-84502672406b",
+            "entered_at": "2026-11-26 19:02:37",
+            "wait_sec": 100,
+            "lost": 1,
+            "seen_at": "2026-11-26 19:04:11",
+            "free_agents": 7,
+            "queued": 1
+        }
+    ]
+}

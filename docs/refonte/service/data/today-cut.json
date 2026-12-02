@@ -1,0 +1,4751 @@
+{
+    "period": "day",
+    "weeks": null,
+    "from": "2026-11-26",
+    "to": "2026-11-26",
+    "team": "all",
+    "teams": [
+        {
+            "id": "all",
+            "name": "Tous"
+        },
+        {
+            "id": "madagascar",
+            "name": "Madagascar"
+        },
+        {
+            "id": "lamia",
+            "name": "Lamia"
+        },
+        {
+            "id": "maroc",
+            "name": "Maroc"
+        }
+    ],
+    "within": 45,
+    "answerShare": 90,
+    "needShown": true,
+    "open": true,
+    "slots": [
+        "08:00",
+        "08:30",
+        "09:00",
+        "09:30",
+        "10:00",
+        "10:30",
+        "11:00",
+        "11:30",
+        "12:00",
+        "12:30",
+        "13:00",
+        "13:30",
+        "14:00",
+        "14:30",
+        "15:00",
+        "15:30",
+        "16:00",
+        "16:30",
+        "17:00",
+        "17:30",
+        "18:00",
+        "18:30",
+        "19:00",
+        "19:30"
+    ],
+    "fate": {
+        "server": {
+            "calls": 1506,
+            "answered": 1132,
+            "other": 4,
+            "answeredByWait": null,
+            "answerWaitMedianSec": null,
+            "answerWaitAvgSec": 146,
+            "late": 0,
+            "lost": 370,
+            "lostForced": 342,
+            "lostIntro": 1,
+            "lostForcedWait": 341,
+            "queued": 1160,
+            "lostQueue": 28,
+            "lostNotServed": 24,
+            "lostMasked": 0,
+            "lostUnknown": 0,
+            "lostUnknownDays": 1,
+            "lostWaitMedianSec": null,
+            "lostWaitAvgSec": 64,
+            "forcedWaitMedianSec": null,
+            "forcedWaitAvgSec": null,
+            "realWaitMeasured": 1132,
+            "realWaitMedianSec": 9,
+            "realWaitAvgSec": 10,
+            "lostMeasuredPct": 100,
+            "realWaitMeasuredPct": 100,
+            "realWaitByWait": [
+                {
+                    "from": 0,
+                    "to": 30,
+                    "calls": 1101
+                },
+                {
+                    "from": 30,
+                    "to": 60,
+                    "calls": 27
+                },
+                {
+                    "from": 60,
+                    "to": 120,
+                    "calls": 4
+                },
+                {
+                    "from": 120,
+                    "to": 180,
+                    "calls": 0
+                },
+                {
+                    "from": 180,
+                    "to": 300,
+                    "calls": 0
+                },
+                {
+                    "from": 300,
+                    "to": 480,
+                    "calls": 0
+                },
+                {
+                    "from": 480,
+                    "to": null,
+                    "calls": 0
+                }
+            ],
+            "realWithin30": 1101,
+            "realWithin60": 1128,
+            "realOver300": 0,
+            "queueCauses": {
+                "at_once": {
+                    "calls": 1056,
+                    "lost": 26
+                },
+                "rang": {
+                    "calls": 49,
+                    "lost": 1
+                },
+                "unexplained": {
+                    "calls": 3,
+                    "lost": 0
+                },
+                "other_free": {
+                    "calls": 39,
+                    "lost": 0
+                },
+                "short": {
+                    "calls": 12,
+                    "lost": 1
+                },
+                "not_measured": {
+                    "calls": 1,
+                    "lost": 0
+                },
+                "not_distributed": {
+                    "calls": 0,
+                    "lost": 0
+                },
+                "days": 1,
+                "listDays": 1,
+                "listQueued": 1160
+            },
+            "realWait": {
+                "median": 9,
+                "p90": 15,
+                "max": 68,
+                "n": 1132
+            }
+        },
+        "voxnode": {
+            "calls": 380,
+            "answered": 263,
+            "other": 0,
+            "answeredByWait": null,
+            "answerWaitMedianSec": null,
+            "answerWaitAvgSec": 212,
+            "late": 0,
+            "lost": 117,
+            "lostForced": 81,
+            "lostIntro": 0,
+            "lostForcedWait": 81,
+            "queued": 283,
+            "lostQueue": 24,
+            "lostNotServed": 19,
+            "lostMasked": 0,
+            "lostUnknown": 12,
+            "lostUnknownDays": 1,
+            "lostWaitMedianSec": null,
+            "lostWaitAvgSec": 81,
+            "forcedWaitMedianSec": null,
+            "forcedWaitAvgSec": null,
+            "realWaitMeasured": 259,
+            "realWaitMedianSec": 91,
+            "realWaitAvgSec": 74,
+            "lostMeasuredPct": 89.7,
+            "realWaitMeasuredPct": 98.5,
+            "realWaitByWait": [
+                {
+                    "from": 0,
+                    "to": 30,
+                    "calls": 103
+                },
+                {
+                    "from": 30,
+                    "to": 60,
+                    "calls": 0
+                },
+                {
+                    "from": 60,
+                    "to": 120,
+                    "calls": 69
+                },
+                {
+                    "from": 120,
+                    "to": 180,
+                    "calls": 78
+                },
+                {
+                    "from": 180,
+                    "to": 300,
+                    "calls": 9
+                },
+                {
+                    "from": 300,
+                    "to": 480,
+                    "calls": 0
+                },
+                {
+                    "from": 480,
+                    "to": null,
+                    "calls": 0
+                }
+            ],
+            "realWithin30": 103,
+            "realWithin60": 103,
+            "realOver300": 0,
+            "queueCauses": {
+                "not_distributed": {
+                    "calls": 161,
+                    "lost": 20
+                },
+                "at_once": {
+                    "calls": 104,
+                    "lost": 3
+                },
+                "unexplained": {
+                    "calls": 1,
+                    "lost": 1
+                },
+                "short": {
+                    "calls": 15,
+                    "lost": 0
+                },
+                "other_free": {
+                    "calls": 2,
+                    "lost": 0
+                },
+                "not_measured": {
+                    "calls": 0,
+                    "lost": 0
+                },
+                "rang": null,
+                "days": 1,
+                "listDays": 1,
+                "listQueued": 283
+            },
+            "realWait": {
+                "median": 91,
+                "p90": 150,
+                "max": 200,
+                "n": 259
+            }
+        },
+        "all": {
+            "calls": 1886,
+            "answered": 1395,
+            "other": 4,
+            "answeredByWait": null,
+            "answerWaitMedianSec": null,
+            "answerWaitAvgSec": 159,
+            "late": 0,
+            "lost": 487,
+            "lostForced": 423,
+            "lostIntro": 1,
+            "lostForcedWait": 422,
+            "queued": 1443,
+            "lostQueue": 52,
+            "lostNotServed": 43,
+            "lostMasked": 0,
+            "lostUnknown": 12,
+            "lostUnknownDays": null,
+            "lostWaitMedianSec": null,
+            "lostWaitAvgSec": 68,
+            "forcedWaitMedianSec": null,
+            "forcedWaitAvgSec": null,
+            "realWaitMeasured": 1391,
+            "realWaitMedianSec": null,
+            "realWaitAvgSec": 22,
+            "lostMeasuredPct": 97.5,
+            "realWaitMeasuredPct": 99.7,
+            "realWaitByWait": [
+                {
+                    "from": 0,
+                    "to": 30,
+                    "calls": 1204
+                },
+                {
+                    "from": 30,
+                    "to": 60,
+                    "calls": 27
+                },
+                {
+                    "from": 60,
+                    "to": 120,
+                    "calls": 73
+                },
+                {
+                    "from": 120,
+                    "to": 180,
+                    "calls": 78
+                },
+                {
+                    "from": 180,
+                    "to": 300,
+                    "calls": 9
+                },
+                {
+                    "from": 300,
+                    "to": 480,
+                    "calls": 0
+                },
+                {
+                    "from": 480,
+                    "to": null,
+                    "calls": 0
+                }
+            ],
+            "realWithin30": 1204,
+            "realWithin60": 1231,
+            "realOver300": 0,
+            "realWait": null
+        },
+        "outsideHours": {
+            "calls": 8,
+            "answered": 0,
+            "lost": 8
+        },
+        "aiCalls": 0
+    },
+    "hangups": null,
+    "rows": [
+        {
+            "key": "2026-11-26",
+            "label": "Jeudi 26/11",
+            "weekday": 4,
+            "days": 1,
+            "dates": [
+                "2026-11-26"
+            ],
+            "datesLeft": [],
+            "live": false,
+            "cells": [
+                {
+                    "slot": "08:00",
+                    "state": "open",
+                    "all": {
+                        "calls": 67,
+                        "answered": 44,
+                        "late": 0,
+                        "realWaitMeasured": 39,
+                        "lostForced": 16,
+                        "lostIntro": 0,
+                        "lostForcedWait": 16,
+                        "queued": 43,
+                        "lostQueue": 4,
+                        "lostNotServed": 4,
+                        "lostMasked": 0,
+                        "lostUnknown": 2,
+                        "days": {
+                            "calls": 1,
+                            "loss": 1
+                        },
+                        "measured": 60,
+                        "waitSec": 198,
+                        "realWaitSec": 51,
+                        "level": "short"
+                    },
+                    "server": {
+                        "calls": 31,
+                        "answered": 21,
+                        "late": 0,
+                        "realWaitMeasured": 19,
+                        "lostForced": 8,
+                        "lostIntro": 0,
+                        "lostForcedWait": 8,
+                        "queued": 20,
+                        "lostQueue": 1,
+                        "lostNotServed": 1,
+                        "lostMasked": 0,
+                        "lostUnknown": 0,
+                        "days": {
+                            "calls": 1,
+                            "loss": 1
+                        },
+                        "measured": 29,
+                        "waitSec": 170,
+                        "realWaitSec": 9,
+                        "level": "short",
+                        "realWait": {
+                            "median": 7,
+                            "p90": 18,
+                            "max": 30,
+                            "n": 19
+                        },
+                        "queueCauses": {
+                            "at_once": {
+                                "calls": 18,
+                                "lost": 1
+                            },
+                            "rang": {
+                                "calls": 2,
+                                "lost": 0
+                            },
+                            "short": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "other_free": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "unexplained": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "not_measured": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "not_distributed": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "days": 1,
+                            "listDays": 1,
+                            "listQueued": 20
+                        }
+                    },
+                    "voxnode": {
+                        "calls": 36,
+                        "answered": 23,
+                        "late": 0,
+                        "realWaitMeasured": 20,
+                        "lostForced": 8,
+                        "lostIntro": 0,
+                        "lostForcedWait": 8,
+                        "queued": 23,
+                        "lostQueue": 3,
+                        "lostNotServed": 3,
+                        "lostMasked": 0,
+                        "lostUnknown": 2,
+                        "days": {
+                            "calls": 1,
+                            "loss": 1
+                        },
+                        "measured": 31,
+                        "waitSec": 222,
+                        "realWaitSec": 91,
+                        "level": "short",
+                        "realWait": {
+                            "median": 99,
+                            "p90": 161,
+                            "max": 200,
+                            "n": 20
+                        },
+                        "queueCauses": {
+                            "not_distributed": {
+                                "calls": 19,
+                                "lost": 3
+                            },
+                            "at_once": {
+                                "calls": 4,
+                                "lost": 0
+                            },
+                            "short": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "other_free": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "unexplained": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "not_measured": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "rang": null,
+                            "days": 1,
+                            "listDays": 1,
+                            "listQueued": 23
+                        }
+                    },
+                    "agentsByTeam": {
+                        "maroc": {
+                            "present": 1,
+                            "pause": 0,
+                            "lunch": 0
+                        },
+                        "madagascar": {
+                            "present": 12.6,
+                            "pause": 0,
+                            "lunch": 0
+                        },
+                        "lamia": {
+                            "present": 16.8,
+                            "pause": 0,
+                            "lunch": 0
+                        }
+                    },
+                    "agents": {
+                        "answered": 44,
+                        "present": 30.4,
+                        "busy": 5.2,
+                        "occupancyPct": 17,
+                        "free": 25.2,
+                        "pause": 0,
+                        "lunch": 0,
+                        "missed": 3,
+                        "talkAvgSec": 211
+                    },
+                    "live": {
+                        "days": 1,
+                        "server": {
+                            "free": 2.6,
+                            "inCall": 2.1,
+                            "pause": 0,
+                            "lunch": 0,
+                            "unavailable": 0,
+                            "reachable": 4.7,
+                            "online": {
+                                "avg": 2.1,
+                                "p90": 4,
+                                "max": 7,
+                                "minutes": 30
+                            },
+                            "waitingMinutes": {
+                                "noFree": 0,
+                                "withFree": 1
+                            },
+                            "shortHigh": {
+                                "value": 0,
+                                "minutes": 30
+                            },
+                            "short": {
+                                "max": 0,
+                                "maxAvg": 0,
+                                "maxDays": 1,
+                                "minutes": 0
+                            },
+                            "surplusLow": {
+                                "value": 1,
+                                "minutes": 30
+                            },
+                            "noFree": {
+                                "minutes": 0,
+                                "inCall": null,
+                                "pause": null,
+                                "lunch": null,
+                                "unavailable": null
+                            },
+                            "nineOutOfTen": {
+                                "pauseHigh": {
+                                    "value": 0,
+                                    "minutes": 30
+                                },
+                                "reachableLow": {
+                                    "value": 2,
+                                    "minutes": 30
+                                }
+                            }
+                        },
+                        "voxnode": {
+                            "free": 22.3,
+                            "inCall": 2.5,
+                            "pause": 0,
+                            "lunch": 0,
+                            "unavailable": 1,
+                            "reachable": 24.8,
+                            "online": {
+                                "avg": 2.5,
+                                "p90": 5,
+                                "max": 6,
+                                "minutes": 30
+                            },
+                            "waitingMinutes": {
+                                "noFree": 0,
+                                "withFree": 20
+                            },
+                            "shortHigh": {
+                                "value": 0,
+                                "minutes": 30
+                            },
+                            "short": {
+                                "max": 0,
+                                "maxAvg": 0,
+                                "maxDays": 1,
+                                "minutes": 0
+                            },
+                            "surplusLow": {
+                                "value": 18,
+                                "minutes": 30
+                            },
+                            "noFree": {
+                                "minutes": 0,
+                                "inCall": null,
+                                "pause": null,
+                                "lunch": null,
+                                "unavailable": null
+                            },
+                            "nineOutOfTen": {
+                                "pauseHigh": {
+                                    "value": 0,
+                                    "minutes": 30
+                                },
+                                "reachableLow": {
+                                    "value": 22,
+                                    "minutes": 30
+                                }
+                            }
+                        },
+                        "reachable": 29.5,
+                        "both": {
+                            "online": {
+                                "avg": 4.6,
+                                "p90": 8,
+                                "max": 10,
+                                "minutes": 30
+                            },
+                            "shortHigh": {
+                                "value": 0,
+                                "minutes": 30
+                            },
+                            "short": {
+                                "max": 0,
+                                "maxAvg": 0,
+                                "maxDays": 1,
+                                "minutes": 0
+                            },
+                            "surplusLow": {
+                                "value": 21,
+                                "minutes": 30
+                            }
+                        },
+                        "unavailable": 1
+                    },
+                    "causes": {
+                        "days": 1,
+                        "recorded": 30,
+                        "waiting": 16,
+                        "freeSame": 16,
+                        "freeOther": 0,
+                        "noneFree": 0
+                    },
+                    "need": null,
+                    "gapLevel": null,
+                    "gap": null,
+                    "plannedGapLevel": null,
+                    "plannedGap": null,
+                    "lostDespiteFree": true,
+                    "ringsByTeam": {
+                        "madagascar": {
+                            "complete": 1,
+                            "refused": 0
+                        }
+                    },
+                    "ringsDays": 1
+                },
+                {
+                    "slot": "08:30",
+                    "state": "open",
+                    "all": {
+                        "calls": 148,
+                        "answered": 96,
+                        "late": 0,
+                        "realWaitMeasured": 94,
+                        "lostForced": 42,
+                        "lostIntro": 0,
+                        "lostForcedWait": 42,
+                        "queued": 100,
+                        "lostQueue": 6,
+                        "lostNotServed": 4,
+                        "lostMasked": 0,
+                        "lostUnknown": 2,
+                        "days": {
+                            "calls": 1,
+                            "loss": 1
+                        },
+                        "measured": 142,
+                        "waitSec": 161,
+                        "realWaitSec": 23,
+                        "level": "short"
+                    },
+                    "server": {
+                        "calls": 97,
+                        "answered": 65,
+                        "late": 0,
+                        "realWaitMeasured": 65,
+                        "lostForced": 28,
+                        "lostIntro": 0,
+                        "lostForcedWait": 28,
+                        "queued": 68,
+                        "lostQueue": 3,
+                        "lostNotServed": 2,
+                        "lostMasked": 0,
+                        "lostUnknown": 0,
+                        "days": {
+                            "calls": 1,
+                            "loss": 1
+                        },
+                        "measured": 95,
+                        "waitSec": 150,
+                        "realWaitSec": 9,
+                        "level": "short",
+                        "realWait": {
+                            "median": 8,
+                            "p90": 13,
+                            "max": 27,
+                            "n": 65
+                        },
+                        "queueCauses": {
+                            "at_once": {
+                                "calls": 66,
+                                "lost": 3
+                            },
+                            "rang": {
+                                "calls": 2,
+                                "lost": 0
+                            },
+                            "short": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "other_free": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "unexplained": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "not_measured": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "not_distributed": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "days": 1,
+                            "listDays": 1,
+                            "listQueued": 68
+                        }
+                    },
+                    "voxnode": {
+                        "calls": 51,
+                        "answered": 31,
+                        "late": 0,
+                        "realWaitMeasured": 29,
+                        "lostForced": 14,
+                        "lostIntro": 0,
+                        "lostForcedWait": 14,
+                        "queued": 32,
+                        "lostQueue": 3,
+                        "lostNotServed": 2,
+                        "lostMasked": 0,
+                        "lostUnknown": 2,
+                        "days": {
+                            "calls": 1,
+                            "loss": 1
+                        },
+                        "measured": 47,
+                        "waitSec": 182,
+                        "realWaitSec": 55,
+                        "level": "short",
+                        "realWait": {
+                            "median": 0,
+                            "p90": 141,
+                            "max": 159,
+                            "n": 29
+                        },
+                        "queueCauses": {
+                            "not_distributed": {
+                                "calls": 14,
+                                "lost": 1
+                            },
+                            "at_once": {
+                                "calls": 18,
+                                "lost": 2
+                            },
+                            "short": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "other_free": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "unexplained": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "not_measured": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "rang": null,
+                            "days": 1,
+                            "listDays": 1,
+                            "listQueued": 32
+                        }
+                    },
+                    "agentsByTeam": {
+                        "maroc": {
+                            "present": 1,
+                            "pause": 0,
+                            "lunch": 0
+                        },
+                        "madagascar": {
+                            "present": 14.1,
+                            "pause": 0.4,
+                            "lunch": 0
+                        },
+                        "lamia": {
+                            "present": 17,
+                            "pause": 0,
+                            "lunch": 0
+                        }
+                    },
+                    "agents": {
+                        "answered": 96,
+                        "present": 32.1,
+                        "busy": 11.9,
+                        "occupancyPct": 37,
+                        "free": 20.3,
+                        "pause": 0.4,
+                        "lunch": 0,
+                        "missed": 1,
+                        "talkAvgSec": 222
+                    },
+                    "live": {
+                        "days": 1,
+                        "server": {
+                            "free": 7.1,
+                            "inCall": 7.6,
+                            "pause": 0.4,
+                            "lunch": 0,
+                            "unavailable": 0,
+                            "reachable": 14.7,
+                            "online": {
+                                "avg": 7.6,
+                                "p90": 12,
+                                "max": 15,
+                                "minutes": 30
+                            },
+                            "waitingMinutes": {
+                                "noFree": 0,
+                                "withFree": 12
+                            },
+                            "shortHigh": {
+                                "value": 0,
+                                "minutes": 30
+                            },
+                            "short": {
+                                "max": 0,
+                                "maxAvg": 0,
+                                "maxDays": 1,
+                                "minutes": 0
+                            },
+                            "surplusLow": {
+                                "value": 4,
+                                "minutes": 30
+                            },
+                            "noFree": {
+                                "minutes": 0,
+                                "inCall": null,
+                                "pause": null,
+                                "lunch": null,
+                                "unavailable": null
+                            },
+                            "nineOutOfTen": {
+                                "pauseHigh": {
+                                    "value": 1,
+                                    "minutes": 30
+                                },
+                                "reachableLow": {
+                                    "value": 10,
+                                    "minutes": 30
+                                }
+                            }
+                        },
+                        "voxnode": {
+                            "free": 12.7,
+                            "inCall": 3.9,
+                            "pause": 0,
+                            "lunch": 0,
+                            "unavailable": 1.1,
+                            "reachable": 16.6,
+                            "online": {
+                                "avg": 3.9,
+                                "p90": 6,
+                                "max": 10,
+                                "minutes": 30
+                            },
+                            "waitingMinutes": {
+                                "noFree": 0,
+                                "withFree": 23
+                            },
+                            "shortHigh": {
+                                "value": 0,
+                                "minutes": 30
+                            },
+                            "short": {
+                                "max": 0,
+                                "maxAvg": 0,
+                                "maxDays": 1,
+                                "minutes": 0
+                            },
+                            "surplusLow": {
+                                "value": 5,
+                                "minutes": 30
+                            },
+                            "noFree": {
+                                "minutes": 0,
+                                "inCall": null,
+                                "pause": null,
+                                "lunch": null,
+                                "unavailable": null
+                            },
+                            "nineOutOfTen": {
+                                "pauseHigh": {
+                                    "value": 0,
+                                    "minutes": 30
+                                },
+                                "reachableLow": {
+                                    "value": 11,
+                                    "minutes": 30
+                                }
+                            }
+                        },
+                        "reachable": 31.3,
+                        "both": {
+                            "online": {
+                                "avg": 11.5,
+                                "p90": 17,
+                                "max": 20,
+                                "minutes": 30
+                            },
+                            "shortHigh": {
+                                "value": 0,
+                                "minutes": 30
+                            },
+                            "short": {
+                                "max": 0,
+                                "maxAvg": 0,
+                                "maxDays": 1,
+                                "minutes": 0
+                            },
+                            "surplusLow": {
+                                "value": 13,
+                                "minutes": 30
+                            }
+                        },
+                        "unavailable": 1.1
+                    },
+                    "causes": {
+                        "days": 1,
+                        "recorded": 30,
+                        "waiting": 17,
+                        "freeSame": 17,
+                        "freeOther": 0,
+                        "noneFree": 0
+                    },
+                    "need": 17,
+                    "gap": 14.3,
+                    "gapLevel": "over",
+                    "plannedGap": 15.1,
+                    "plannedGapLevel": "over",
+                    "lostDespiteFree": true,
+                    "ringsByTeam": {
+                        "madagascar": {
+                            "complete": 3,
+                            "refused": 0
+                        }
+                    },
+                    "ringsDays": 1
+                },
+                {
+                    "slot": "09:00",
+                    "state": "open",
+                    "all": {
+                        "calls": 207,
+                        "answered": 164,
+                        "late": 0,
+                        "realWaitMeasured": 150,
+                        "lostForced": 41,
+                        "lostIntro": 1,
+                        "lostForcedWait": 40,
+                        "queued": 153,
+                        "lostQueue": 3,
+                        "lostNotServed": 2,
+                        "lostMasked": 0,
+                        "lostUnknown": 0,
+                        "days": {
+                            "calls": 1,
+                            "loss": 1
+                        },
+                        "measured": 193,
+                        "waitSec": 149,
+                        "realWaitSec": 12,
+                        "level": "warn"
+                    },
+                    "server": {
+                        "calls": 199,
+                        "answered": 156,
+                        "late": 0,
+                        "realWaitMeasured": 141,
+                        "lostForced": 41,
+                        "lostIntro": 1,
+                        "lostForcedWait": 40,
+                        "queued": 143,
+                        "lostQueue": 2,
+                        "lostNotServed": 1,
+                        "lostMasked": 0,
+                        "lostUnknown": 0,
+                        "days": {
+                            "calls": 1,
+                            "loss": 1
+                        },
+                        "measured": 184,
+                        "waitSec": 148,
+                        "realWaitSec": 9,
+                        "level": "warn",
+                        "realWait": {
+                            "median": 8,
+                            "p90": 14,
+                            "max": 40,
+                            "n": 141
+                        },
+                        "queueCauses": {
+                            "at_once": {
+                                "calls": 137,
+                                "lost": 2
+                            },
+                            "rang": {
+                                "calls": 6,
+                                "lost": 0
+                            },
+                            "short": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "other_free": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "unexplained": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "not_measured": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "not_distributed": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "days": 1,
+                            "listDays": 1,
+                            "listQueued": 143
+                        }
+                    },
+                    "voxnode": {
+                        "calls": 8,
+                        "answered": 8,
+                        "late": 0,
+                        "realWaitMeasured": 9,
+                        "lostForced": 0,
+                        "lostIntro": 0,
+                        "lostForcedWait": 0,
+                        "queued": 10,
+                        "lostQueue": 1,
+                        "lostNotServed": 1,
+                        "lostMasked": 0,
+                        "lostUnknown": 0,
+                        "days": {
+                            "calls": 1,
+                            "loss": 1
+                        },
+                        "measured": 9,
+                        "waitSec": 173,
+                        "realWaitSec": 65,
+                        "level": "short",
+                        "realWait": {
+                            "median": 60,
+                            "p90": 160,
+                            "max": 160,
+                            "n": 9
+                        },
+                        "queueCauses": {
+                            "not_distributed": {
+                                "calls": 6,
+                                "lost": 1
+                            },
+                            "at_once": {
+                                "calls": 4,
+                                "lost": 0
+                            },
+                            "short": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "other_free": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "unexplained": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "not_measured": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "rang": null,
+                            "days": 1,
+                            "listDays": 1,
+                            "listQueued": 10
+                        }
+                    },
+                    "agentsByTeam": {
+                        "maroc": {
+                            "present": 1,
+                            "pause": 0,
+                            "lunch": 0
+                        },
+                        "madagascar": {
+                            "present": 23.3,
+                            "pause": 1.5,
+                            "lunch": 0
+                        },
+                        "lamia": {
+                            "present": 17,
+                            "pause": 0,
+                            "lunch": 0
+                        }
+                    },
+                    "agents": {
+                        "answered": 164,
+                        "present": 41.3,
+                        "busy": 18.1,
+                        "occupancyPct": 44,
+                        "free": 23.2,
+                        "pause": 1.5,
+                        "lunch": 0,
+                        "missed": 5,
+                        "talkAvgSec": 199
+                    },
+                    "live": {
+                        "days": 1,
+                        "server": {
+                            "free": 15.8,
+                            "inCall": 16.3,
+                            "pause": 0.9,
+                            "lunch": 0,
+                            "unavailable": 0,
+                            "reachable": 32.1,
+                            "online": {
+                                "avg": 16.3,
+                                "p90": 24,
+                                "max": 27,
+                                "minutes": 30
+                            },
+                            "waitingMinutes": {
+                                "noFree": 0,
+                                "withFree": 9
+                            },
+                            "shortHigh": {
+                                "value": 0,
+                                "minutes": 30
+                            },
+                            "short": {
+                                "max": 0,
+                                "maxAvg": 0,
+                                "maxDays": 1,
+                                "minutes": 0
+                            },
+                            "surplusLow": {
+                                "value": 12,
+                                "minutes": 30
+                            },
+                            "noFree": {
+                                "minutes": 0,
+                                "inCall": null,
+                                "pause": null,
+                                "lunch": null,
+                                "unavailable": null
+                            },
+                            "nineOutOfTen": {
+                                "pauseHigh": {
+                                    "value": 2,
+                                    "minutes": 30
+                                },
+                                "reachableLow": {
+                                    "value": 29,
+                                    "minutes": 30
+                                }
+                            }
+                        },
+                        "voxnode": {
+                            "free": 6.8,
+                            "inCall": 1.7,
+                            "pause": 0.6,
+                            "lunch": 0,
+                            "unavailable": 0.7,
+                            "reachable": 8.5,
+                            "online": {
+                                "avg": 1.7,
+                                "p90": 3,
+                                "max": 4,
+                                "minutes": 30
+                            },
+                            "waitingMinutes": {
+                                "noFree": 0,
+                                "withFree": 7
+                            },
+                            "shortHigh": {
+                                "value": 0,
+                                "minutes": 30
+                            },
+                            "short": {
+                                "max": 0,
+                                "maxAvg": 0,
+                                "maxDays": 1,
+                                "minutes": 0
+                            },
+                            "surplusLow": {
+                                "value": 2,
+                                "minutes": 30
+                            },
+                            "noFree": {
+                                "minutes": 0,
+                                "inCall": null,
+                                "pause": null,
+                                "lunch": null,
+                                "unavailable": null
+                            },
+                            "nineOutOfTen": {
+                                "pauseHigh": {
+                                    "value": 1,
+                                    "minutes": 30
+                                },
+                                "reachableLow": {
+                                    "value": 4,
+                                    "minutes": 30
+                                }
+                            }
+                        },
+                        "reachable": 40.6,
+                        "both": {
+                            "online": {
+                                "avg": 18,
+                                "p90": 26,
+                                "max": 27,
+                                "minutes": 30
+                            },
+                            "shortHigh": {
+                                "value": 0,
+                                "minutes": 30
+                            },
+                            "short": {
+                                "max": 0,
+                                "maxAvg": 0,
+                                "maxDays": 1,
+                                "minutes": 0
+                            },
+                            "surplusLow": {
+                                "value": 14,
+                                "minutes": 30
+                            }
+                        },
+                        "unavailable": 0.7
+                    },
+                    "causes": {
+                        "days": 1,
+                        "recorded": 30,
+                        "waiting": 6,
+                        "freeSame": 6,
+                        "freeOther": 0,
+                        "noneFree": 0
+                    },
+                    "need": 23,
+                    "gap": 17.6,
+                    "gapLevel": "over",
+                    "plannedGap": 18.3,
+                    "plannedGapLevel": "over",
+                    "lostDespiteFree": false,
+                    "ringsByTeam": {
+                        "madagascar": {
+                            "complete": 7,
+                            "refused": 0
+                        }
+                    },
+                    "ringsDays": 1
+                },
+                {
+                    "slot": "09:30",
+                    "state": "open",
+                    "all": {
+                        "calls": 246,
+                        "answered": 180,
+                        "late": 0,
+                        "realWaitMeasured": 185,
+                        "lostForced": 64,
+                        "lostIntro": 0,
+                        "lostForcedWait": 64,
+                        "queued": 186,
+                        "lostQueue": 1,
+                        "lostNotServed": 1,
+                        "lostMasked": 0,
+                        "lostUnknown": 0,
+                        "days": {
+                            "calls": 1,
+                            "loss": 1
+                        },
+                        "measured": 251,
+                        "waitSec": 158,
+                        "realWaitSec": 11,
+                        "level": "ok"
+                    },
+                    "server": {
+                        "calls": 235,
+                        "answered": 171,
+                        "late": 0,
+                        "realWaitMeasured": 179,
+                        "lostForced": 62,
+                        "lostIntro": 0,
+                        "lostForcedWait": 62,
+                        "queued": 180,
+                        "lostQueue": 1,
+                        "lostNotServed": 1,
+                        "lostMasked": 0,
+                        "lostUnknown": 0,
+                        "days": {
+                            "calls": 1,
+                            "loss": 1
+                        },
+                        "measured": 243,
+                        "waitSec": 154,
+                        "realWaitSec": 9,
+                        "level": "ok",
+                        "realWait": {
+                            "median": 8,
+                            "p90": 14,
+                            "max": 30,
+                            "n": 179
+                        },
+                        "queueCauses": {
+                            "at_once": {
+                                "calls": 172,
+                                "lost": 1
+                            },
+                            "rang": {
+                                "calls": 8,
+                                "lost": 0
+                            },
+                            "short": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "other_free": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "unexplained": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "not_measured": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "not_distributed": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "days": 1,
+                            "listDays": 1,
+                            "listQueued": 180
+                        }
+                    },
+                    "voxnode": {
+                        "calls": 11,
+                        "answered": 9,
+                        "late": 0,
+                        "realWaitMeasured": 6,
+                        "lostForced": 2,
+                        "lostIntro": 0,
+                        "lostForcedWait": 2,
+                        "queued": 6,
+                        "lostQueue": 0,
+                        "lostNotServed": 0,
+                        "lostMasked": 0,
+                        "lostUnknown": 0,
+                        "days": {
+                            "calls": 1,
+                            "loss": 1
+                        },
+                        "measured": 8,
+                        "waitSec": 226,
+                        "realWaitSec": 68,
+                        "level": "ok",
+                        "realWait": {
+                            "median": 0,
+                            "p90": 159,
+                            "max": 159,
+                            "n": 6
+                        },
+                        "queueCauses": {
+                            "at_once": {
+                                "calls": 3,
+                                "lost": 0
+                            },
+                            "not_distributed": {
+                                "calls": 3,
+                                "lost": 0
+                            },
+                            "short": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "other_free": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "unexplained": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "not_measured": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "rang": null,
+                            "days": 1,
+                            "listDays": 1,
+                            "listQueued": 6
+                        }
+                    },
+                    "agentsByTeam": {
+                        "maroc": {
+                            "present": 1,
+                            "pause": 0,
+                            "lunch": 0
+                        },
+                        "madagascar": {
+                            "present": 24.5,
+                            "pause": 0.6,
+                            "lunch": 0
+                        },
+                        "lamia": {
+                            "present": 15.8,
+                            "pause": 0.2,
+                            "lunch": 1
+                        }
+                    },
+                    "agents": {
+                        "answered": 180,
+                        "present": 41.3,
+                        "busy": 22.4,
+                        "occupancyPct": 54,
+                        "free": 18.9,
+                        "pause": 0.8,
+                        "lunch": 1,
+                        "missed": 6,
+                        "talkAvgSec": 224
+                    },
+                    "live": {
+                        "days": 1,
+                        "server": {
+                            "free": 13.7,
+                            "inCall": 21.6,
+                            "pause": 0.8,
+                            "lunch": 0,
+                            "unavailable": 0.2,
+                            "reachable": 35.3,
+                            "online": {
+                                "avg": 21.6,
+                                "p90": 25,
+                                "max": 28,
+                                "minutes": 30
+                            },
+                            "waitingMinutes": {
+                                "noFree": 0,
+                                "withFree": 19
+                            },
+                            "shortHigh": {
+                                "value": 0,
+                                "minutes": 30
+                            },
+                            "short": {
+                                "max": 0,
+                                "maxAvg": 0,
+                                "maxDays": 1,
+                                "minutes": 0
+                            },
+                            "surplusLow": {
+                                "value": 9,
+                                "minutes": 30
+                            },
+                            "noFree": {
+                                "minutes": 0,
+                                "inCall": null,
+                                "pause": null,
+                                "lunch": null,
+                                "unavailable": null
+                            },
+                            "nineOutOfTen": {
+                                "pauseHigh": {
+                                    "value": 2,
+                                    "minutes": 30
+                                },
+                                "reachableLow": {
+                                    "value": 33,
+                                    "minutes": 30
+                                }
+                            }
+                        },
+                        "voxnode": {
+                            "free": 4.8,
+                            "inCall": 0.4,
+                            "pause": 0,
+                            "lunch": 0,
+                            "unavailable": 1,
+                            "reachable": 5.2,
+                            "online": {
+                                "avg": 0.4,
+                                "p90": 1,
+                                "max": 2,
+                                "minutes": 30
+                            },
+                            "waitingMinutes": {
+                                "noFree": 0,
+                                "withFree": 5
+                            },
+                            "shortHigh": {
+                                "value": 0,
+                                "minutes": 30
+                            },
+                            "short": {
+                                "max": 0,
+                                "maxAvg": 0,
+                                "maxDays": 1,
+                                "minutes": 0
+                            },
+                            "surplusLow": {
+                                "value": 4,
+                                "minutes": 30
+                            },
+                            "noFree": {
+                                "minutes": 0,
+                                "inCall": null,
+                                "pause": null,
+                                "lunch": null,
+                                "unavailable": null
+                            },
+                            "nineOutOfTen": {
+                                "pauseHigh": {
+                                    "value": 0,
+                                    "minutes": 30
+                                },
+                                "reachableLow": {
+                                    "value": 4,
+                                    "minutes": 30
+                                }
+                            }
+                        },
+                        "reachable": 40.5,
+                        "both": {
+                            "online": {
+                                "avg": 22,
+                                "p90": 25,
+                                "max": 28,
+                                "minutes": 30
+                            },
+                            "shortHigh": {
+                                "value": 0,
+                                "minutes": 30
+                            },
+                            "short": {
+                                "max": 0,
+                                "maxAvg": 0,
+                                "maxDays": 1,
+                                "minutes": 0
+                            },
+                            "surplusLow": {
+                                "value": 14,
+                                "minutes": 30
+                            }
+                        },
+                        "unavailable": 1.2
+                    },
+                    "causes": {
+                        "days": 1,
+                        "recorded": 30,
+                        "waiting": 4,
+                        "freeSame": 4,
+                        "freeOther": 0,
+                        "noneFree": 0
+                    },
+                    "need": 28,
+                    "gap": 12.5,
+                    "gapLevel": "over",
+                    "plannedGap": 13.3,
+                    "plannedGapLevel": "over",
+                    "lostDespiteFree": false,
+                    "ringsByTeam": {
+                        "madagascar": {
+                            "complete": 7,
+                            "refused": 0
+                        },
+                        "lamia": {
+                            "complete": 1,
+                            "refused": 0
+                        }
+                    },
+                    "ringsDays": 1
+                },
+                {
+                    "slot": "10:00",
+                    "state": "open",
+                    "all": {
+                        "calls": 294,
+                        "answered": 221,
+                        "late": 0,
+                        "realWaitMeasured": 222,
+                        "lostForced": 56,
+                        "lostIntro": 0,
+                        "lostForcedWait": 56,
+                        "queued": 236,
+                        "lostQueue": 14,
+                        "lostNotServed": 12,
+                        "lostMasked": 0,
+                        "lostUnknown": 2,
+                        "days": {
+                            "calls": 1,
+                            "loss": 1
+                        },
+                        "measured": 292,
+                        "waitSec": 159,
+                        "realWaitSec": 33,
+                        "level": "short"
+                    },
+                    "server": {
+                        "calls": 217,
+                        "answered": 167,
+                        "late": 0,
+                        "realWaitMeasured": 165,
+                        "lostForced": 45,
+                        "lostIntro": 0,
+                        "lostForcedWait": 45,
+                        "queued": 170,
+                        "lostQueue": 5,
+                        "lostNotServed": 5,
+                        "lostMasked": 0,
+                        "lostUnknown": 0,
+                        "days": {
+                            "calls": 1,
+                            "loss": 1
+                        },
+                        "measured": 214,
+                        "waitSec": 131,
+                        "realWaitSec": 10,
+                        "level": "warn",
+                        "realWait": {
+                            "median": 9,
+                            "p90": 14,
+                            "max": 35,
+                            "n": 165
+                        },
+                        "queueCauses": {
+                            "at_once": {
+                                "calls": 153,
+                                "lost": 4
+                            },
+                            "unexplained": {
+                                "calls": 2,
+                                "lost": 0
+                            },
+                            "other_free": {
+                                "calls": 10,
+                                "lost": 0
+                            },
+                            "rang": {
+                                "calls": 5,
+                                "lost": 1
+                            },
+                            "short": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "not_measured": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "not_distributed": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "days": 1,
+                            "listDays": 1,
+                            "listQueued": 170
+                        }
+                    },
+                    "voxnode": {
+                        "calls": 77,
+                        "answered": 54,
+                        "late": 0,
+                        "realWaitMeasured": 57,
+                        "lostForced": 11,
+                        "lostIntro": 0,
+                        "lostForcedWait": 11,
+                        "queued": 66,
+                        "lostQueue": 9,
+                        "lostNotServed": 7,
+                        "lostMasked": 0,
+                        "lostUnknown": 2,
+                        "days": {
+                            "calls": 1,
+                            "loss": 1
+                        },
+                        "measured": 78,
+                        "waitSec": 247,
+                        "realWaitSec": 100,
+                        "level": "short",
+                        "realWait": {
+                            "median": 119,
+                            "p90": 160,
+                            "max": 191,
+                            "n": 57
+                        },
+                        "queueCauses": {
+                            "not_distributed": {
+                                "calls": 52,
+                                "lost": 8
+                            },
+                            "at_once": {
+                                "calls": 13,
+                                "lost": 0
+                            },
+                            "unexplained": {
+                                "calls": 1,
+                                "lost": 1
+                            },
+                            "short": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "other_free": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "not_measured": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "rang": null,
+                            "days": 1,
+                            "listDays": 1,
+                            "listQueued": 66
+                        }
+                    },
+                    "agentsByTeam": {
+                        "maroc": {
+                            "present": 1,
+                            "pause": 0,
+                            "lunch": 0
+                        },
+                        "madagascar": {
+                            "present": 27.4,
+                            "pause": 0.5,
+                            "lunch": 0
+                        },
+                        "lamia": {
+                            "present": 14.3,
+                            "pause": 0.7,
+                            "lunch": 1
+                        }
+                    },
+                    "agents": {
+                        "answered": 221,
+                        "present": 42.8,
+                        "busy": 25.5,
+                        "occupancyPct": 60,
+                        "free": 17.2,
+                        "pause": 1.3,
+                        "lunch": 1,
+                        "missed": 4,
+                        "talkAvgSec": 208
+                    },
+                    "live": {
+                        "days": 1,
+                        "server": {
+                            "free": 7.7,
+                            "inCall": 18.5,
+                            "pause": 0.5,
+                            "lunch": 0,
+                            "unavailable": 0,
+                            "reachable": 26.2,
+                            "online": {
+                                "avg": 18.6,
+                                "p90": 22,
+                                "max": 26,
+                                "minutes": 30
+                            },
+                            "waitingMinutes": {
+                                "noFree": 2,
+                                "withFree": 21
+                            },
+                            "shortHigh": {
+                                "value": 0,
+                                "minutes": 30
+                            },
+                            "short": {
+                                "max": 2,
+                                "maxAvg": 2,
+                                "maxDays": 1,
+                                "minutes": 2
+                            },
+                            "surplusLow": {
+                                "value": 0,
+                                "minutes": 30
+                            },
+                            "noFree": {
+                                "minutes": 0,
+                                "inCall": null,
+                                "pause": null,
+                                "lunch": null,
+                                "unavailable": null
+                            },
+                            "nineOutOfTen": {
+                                "pauseHigh": {
+                                    "value": 1,
+                                    "minutes": 30
+                                },
+                                "reachableLow": {
+                                    "value": 24,
+                                    "minutes": 30
+                                }
+                            }
+                        },
+                        "voxnode": {
+                            "free": 9.2,
+                            "inCall": 6.6,
+                            "pause": 0.7,
+                            "lunch": 0,
+                            "unavailable": 1,
+                            "reachable": 15.7,
+                            "online": {
+                                "avg": 6.6,
+                                "p90": 11,
+                                "max": 12,
+                                "minutes": 30
+                            },
+                            "waitingMinutes": {
+                                "noFree": 0,
+                                "withFree": 30
+                            },
+                            "shortHigh": {
+                                "value": 0,
+                                "minutes": 30
+                            },
+                            "short": {
+                                "max": 0,
+                                "maxAvg": 0,
+                                "maxDays": 1,
+                                "minutes": 0
+                            },
+                            "surplusLow": {
+                                "value": 2,
+                                "minutes": 30
+                            },
+                            "noFree": {
+                                "minutes": 0,
+                                "inCall": null,
+                                "pause": null,
+                                "lunch": null,
+                                "unavailable": null
+                            },
+                            "nineOutOfTen": {
+                                "pauseHigh": {
+                                    "value": 1,
+                                    "minutes": 30
+                                },
+                                "reachableLow": {
+                                    "value": 12,
+                                    "minutes": 30
+                                }
+                            }
+                        },
+                        "reachable": 41.9,
+                        "both": {
+                            "online": {
+                                "avg": 25.2,
+                                "p90": 32,
+                                "max": 36,
+                                "minutes": 30
+                            },
+                            "shortHigh": {
+                                "value": 0,
+                                "minutes": 30
+                            },
+                            "short": {
+                                "max": 0,
+                                "maxAvg": 0,
+                                "maxDays": 1,
+                                "minutes": 0
+                            },
+                            "surplusLow": {
+                                "value": 3,
+                                "minutes": 30
+                            }
+                        },
+                        "unavailable": 1
+                    },
+                    "causes": {
+                        "days": 1,
+                        "recorded": 30,
+                        "waiting": 26,
+                        "freeSame": 26,
+                        "freeOther": 0,
+                        "noneFree": 0
+                    },
+                    "need": 32,
+                    "gap": 9.9,
+                    "gapLevel": "over",
+                    "plannedGap": 10.8,
+                    "plannedGapLevel": "over",
+                    "lostDespiteFree": true,
+                    "ringsByTeam": {
+                        "madagascar": {
+                            "complete": 7,
+                            "refused": 0
+                        }
+                    },
+                    "ringsDays": 1
+                },
+                {
+                    "slot": "10:30",
+                    "state": "open",
+                    "all": {
+                        "calls": 309,
+                        "answered": 233,
+                        "late": 0,
+                        "realWaitMeasured": 219,
+                        "lostForced": 71,
+                        "lostIntro": 0,
+                        "lostForcedWait": 71,
+                        "queued": 225,
+                        "lostQueue": 6,
+                        "lostNotServed": 5,
+                        "lostMasked": 0,
+                        "lostUnknown": 0,
+                        "days": {
+                            "calls": 1,
+                            "loss": 1
+                        },
+                        "measured": 295,
+                        "waitSec": 152,
+                        "realWaitSec": 16,
+                        "level": "warn"
+                    },
+                    "server": {
+                        "calls": 271,
+                        "answered": 205,
+                        "late": 0,
+                        "realWaitMeasured": 191,
+                        "lostForced": 62,
+                        "lostIntro": 0,
+                        "lostForcedWait": 62,
+                        "queued": 195,
+                        "lostQueue": 4,
+                        "lostNotServed": 4,
+                        "lostMasked": 0,
+                        "lostUnknown": 0,
+                        "days": {
+                            "calls": 1,
+                            "loss": 1
+                        },
+                        "measured": 257,
+                        "waitSec": 147,
+                        "realWaitSec": 9,
+                        "level": "warn",
+                        "realWait": {
+                            "median": 8,
+                            "p90": 14,
+                            "max": 62,
+                            "n": 191
+                        },
+                        "queueCauses": {
+                            "at_once": {
+                                "calls": 186,
+                                "lost": 4
+                            },
+                            "rang": {
+                                "calls": 9,
+                                "lost": 0
+                            },
+                            "short": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "other_free": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "unexplained": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "not_measured": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "not_distributed": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "days": 1,
+                            "listDays": 1,
+                            "listQueued": 195
+                        }
+                    },
+                    "voxnode": {
+                        "calls": 38,
+                        "answered": 28,
+                        "late": 0,
+                        "realWaitMeasured": 28,
+                        "lostForced": 9,
+                        "lostIntro": 0,
+                        "lostForcedWait": 9,
+                        "queued": 30,
+                        "lostQueue": 2,
+                        "lostNotServed": 1,
+                        "lostMasked": 0,
+                        "lostUnknown": 0,
+                        "days": {
+                            "calls": 1,
+                            "loss": 1
+                        },
+                        "measured": 38,
+                        "waitSec": 191,
+                        "realWaitSec": 61,
+                        "level": "short",
+                        "realWait": {
+                            "median": 10,
+                            "p90": 149,
+                            "max": 190,
+                            "n": 28
+                        },
+                        "queueCauses": {
+                            "not_distributed": {
+                                "calls": 16,
+                                "lost": 2
+                            },
+                            "at_once": {
+                                "calls": 14,
+                                "lost": 0
+                            },
+                            "short": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "other_free": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "unexplained": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "not_measured": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "rang": null,
+                            "days": 1,
+                            "listDays": 1,
+                            "listQueued": 30
+                        }
+                    },
+                    "agentsByTeam": {
+                        "maroc": {
+                            "present": 1,
+                            "pause": 0,
+                            "lunch": 0
+                        },
+                        "madagascar": {
+                            "present": 27,
+                            "pause": 0.6,
+                            "lunch": 0.4
+                        },
+                        "lamia": {
+                            "present": 14.4,
+                            "pause": 0.5,
+                            "lunch": 1
+                        }
+                    },
+                    "agents": {
+                        "answered": 233,
+                        "present": 42.4,
+                        "busy": 27.5,
+                        "occupancyPct": 65,
+                        "free": 14.8,
+                        "pause": 1.1,
+                        "lunch": 1.4,
+                        "missed": 7,
+                        "talkAvgSec": 213
+                    },
+                    "live": {
+                        "days": 1,
+                        "server": {
+                            "free": 8.9,
+                            "inCall": 22.4,
+                            "pause": 0.8,
+                            "lunch": 0.4,
+                            "unavailable": 0.2,
+                            "reachable": 31.3,
+                            "online": {
+                                "avg": 22.4,
+                                "p90": 31,
+                                "max": 35,
+                                "minutes": 30
+                            },
+                            "waitingMinutes": {
+                                "noFree": 0,
+                                "withFree": 14
+                            },
+                            "shortHigh": {
+                                "value": 0,
+                                "minutes": 30
+                            },
+                            "short": {
+                                "max": 0,
+                                "maxAvg": 0,
+                                "maxDays": 1,
+                                "minutes": 0
+                            },
+                            "surplusLow": {
+                                "value": 3,
+                                "minutes": 30
+                            },
+                            "noFree": {
+                                "minutes": 0,
+                                "inCall": null,
+                                "pause": null,
+                                "lunch": null,
+                                "unavailable": null
+                            },
+                            "nineOutOfTen": {
+                                "pauseHigh": {
+                                    "value": 2,
+                                    "minutes": 30
+                                },
+                                "reachableLow": {
+                                    "value": 24,
+                                    "minutes": 30
+                                }
+                            }
+                        },
+                        "voxnode": {
+                            "free": 5.2,
+                            "inCall": 4.8,
+                            "pause": 0.4,
+                            "lunch": 0,
+                            "unavailable": 1,
+                            "reachable": 10,
+                            "online": {
+                                "avg": 4.8,
+                                "p90": 8,
+                                "max": 11,
+                                "minutes": 30
+                            },
+                            "waitingMinutes": {
+                                "noFree": 0,
+                                "withFree": 15
+                            },
+                            "shortHigh": {
+                                "value": 0,
+                                "minutes": 30
+                            },
+                            "short": {
+                                "max": 0,
+                                "maxAvg": 0,
+                                "maxDays": 1,
+                                "minutes": 0
+                            },
+                            "surplusLow": {
+                                "value": 2,
+                                "minutes": 30
+                            },
+                            "noFree": {
+                                "minutes": 0,
+                                "inCall": null,
+                                "pause": null,
+                                "lunch": null,
+                                "unavailable": null
+                            },
+                            "nineOutOfTen": {
+                                "pauseHigh": {
+                                    "value": 1,
+                                    "minutes": 30
+                                },
+                                "reachableLow": {
+                                    "value": 5,
+                                    "minutes": 30
+                                }
+                            }
+                        },
+                        "reachable": 41.3,
+                        "both": {
+                            "online": {
+                                "avg": 27.2,
+                                "p90": 34,
+                                "max": 37,
+                                "minutes": 30
+                            },
+                            "shortHigh": {
+                                "value": 0,
+                                "minutes": 30
+                            },
+                            "short": {
+                                "max": 0,
+                                "maxAvg": 0,
+                                "maxDays": 1,
+                                "minutes": 0
+                            },
+                            "surplusLow": {
+                                "value": 7,
+                                "minutes": 30
+                            }
+                        },
+                        "unavailable": 1.2
+                    },
+                    "causes": {
+                        "days": 1,
+                        "recorded": 30,
+                        "waiting": 13,
+                        "freeSame": 13,
+                        "freeOther": 0,
+                        "noneFree": 0
+                    },
+                    "need": 34,
+                    "gap": 7.3,
+                    "gapLevel": "over",
+                    "plannedGap": 8.4,
+                    "plannedGapLevel": "over",
+                    "lostDespiteFree": false,
+                    "ringsByTeam": {
+                        "madagascar": {
+                            "complete": 8,
+                            "refused": 0
+                        },
+                        "lamia": {
+                            "complete": 2,
+                            "refused": 0
+                        }
+                    },
+                    "ringsDays": 1
+                },
+                {
+                    "slot": "11:00",
+                    "state": "open",
+                    "all": {
+                        "calls": 322,
+                        "answered": 243,
+                        "late": 0,
+                        "realWaitMeasured": 246,
+                        "lostForced": 65,
+                        "lostIntro": 0,
+                        "lostForcedWait": 65,
+                        "queued": 258,
+                        "lostQueue": 12,
+                        "lostNotServed": 9,
+                        "lostMasked": 0,
+                        "lostUnknown": 1,
+                        "days": {
+                            "calls": 1,
+                            "loss": 1
+                        },
+                        "measured": 323,
+                        "waitSec": 153,
+                        "realWaitSec": 13,
+                        "level": "short"
+                    },
+                    "server": {
+                        "calls": 268,
+                        "answered": 204,
+                        "late": 0,
+                        "realWaitMeasured": 219,
+                        "lostForced": 54,
+                        "lostIntro": 0,
+                        "lostForcedWait": 54,
+                        "queued": 228,
+                        "lostQueue": 9,
+                        "lostNotServed": 7,
+                        "lostMasked": 0,
+                        "lostUnknown": 0,
+                        "days": {
+                            "calls": 1,
+                            "loss": 1
+                        },
+                        "measured": 282,
+                        "waitSec": 148,
+                        "realWaitSec": 10,
+                        "level": "short",
+                        "realWait": {
+                            "median": 9,
+                            "p90": 15,
+                            "max": 39,
+                            "n": 219
+                        },
+                        "queueCauses": {
+                            "at_once": {
+                                "calls": 210,
+                                "lost": 9
+                            },
+                            "rang": {
+                                "calls": 15,
+                                "lost": 0
+                            },
+                            "other_free": {
+                                "calls": 2,
+                                "lost": 0
+                            },
+                            "unexplained": {
+                                "calls": 1,
+                                "lost": 0
+                            },
+                            "short": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "not_measured": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "not_distributed": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "days": 1,
+                            "listDays": 1,
+                            "listQueued": 228
+                        }
+                    },
+                    "voxnode": {
+                        "calls": 54,
+                        "answered": 39,
+                        "late": 0,
+                        "realWaitMeasured": 27,
+                        "lostForced": 11,
+                        "lostIntro": 0,
+                        "lostForcedWait": 11,
+                        "queued": 30,
+                        "lostQueue": 3,
+                        "lostNotServed": 2,
+                        "lostMasked": 0,
+                        "lostUnknown": 1,
+                        "days": {
+                            "calls": 1,
+                            "loss": 1
+                        },
+                        "measured": 41,
+                        "waitSec": 182,
+                        "realWaitSec": 39,
+                        "level": "short",
+                        "realWait": {
+                            "median": 0,
+                            "p90": 170,
+                            "max": 180,
+                            "n": 27
+                        },
+                        "queueCauses": {
+                            "at_once": {
+                                "calls": 20,
+                                "lost": 1
+                            },
+                            "not_distributed": {
+                                "calls": 10,
+                                "lost": 2
+                            },
+                            "short": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "other_free": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "unexplained": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "not_measured": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "rang": null,
+                            "days": 1,
+                            "listDays": 1,
+                            "listQueued": 30
+                        }
+                    },
+                    "agentsByTeam": {
+                        "maroc": {
+                            "present": 1,
+                            "pause": 0,
+                            "lunch": 0
+                        },
+                        "madagascar": {
+                            "present": 25.9,
+                            "pause": 0.8,
+                            "lunch": 1
+                        },
+                        "lamia": {
+                            "present": 13.6,
+                            "pause": 0.4,
+                            "lunch": 1
+                        }
+                    },
+                    "agents": {
+                        "answered": 243,
+                        "present": 40.5,
+                        "busy": 29.8,
+                        "occupancyPct": 74,
+                        "free": 10.7,
+                        "pause": 1.1,
+                        "lunch": 2,
+                        "missed": 16,
+                        "talkAvgSec": 221
+                    },
+                    "live": {
+                        "days": 1,
+                        "server": {
+                            "free": 6.2,
+                            "inCall": 26.6,
+                            "pause": 0.9,
+                            "lunch": 0.6,
+                            "unavailable": 0.2,
+                            "reachable": 32.8,
+                            "online": {
+                                "avg": 26.6,
+                                "p90": 33,
+                                "max": 34,
+                                "minutes": 30
+                            },
+                            "waitingMinutes": {
+                                "noFree": 0,
+                                "withFree": 24
+                            },
+                            "shortHigh": {
+                                "value": 0,
+                                "minutes": 30
+                            },
+                            "short": {
+                                "max": 0,
+                                "maxAvg": 0,
+                                "maxDays": 1,
+                                "minutes": 0
+                            },
+                            "surplusLow": {
+                                "value": 1,
+                                "minutes": 30
+                            },
+                            "noFree": {
+                                "minutes": 0,
+                                "inCall": null,
+                                "pause": null,
+                                "lunch": null,
+                                "unavailable": null
+                            },
+                            "nineOutOfTen": {
+                                "pauseHigh": {
+                                    "value": 2,
+                                    "minutes": 30
+                                },
+                                "reachableLow": {
+                                    "value": 26,
+                                    "minutes": 30
+                                }
+                            }
+                        },
+                        "voxnode": {
+                            "free": 4.1,
+                            "inCall": 2.8,
+                            "pause": 0.2,
+                            "lunch": 0,
+                            "unavailable": 1,
+                            "reachable": 6.9,
+                            "online": {
+                                "avg": 2.8,
+                                "p90": 6,
+                                "max": 9,
+                                "minutes": 30
+                            },
+                            "waitingMinutes": {
+                                "noFree": 0,
+                                "withFree": 4
+                            },
+                            "shortHigh": {
+                                "value": 0,
+                                "minutes": 30
+                            },
+                            "short": {
+                                "max": 0,
+                                "maxAvg": 0,
+                                "maxDays": 1,
+                                "minutes": 0
+                            },
+                            "surplusLow": {
+                                "value": 2,
+                                "minutes": 30
+                            },
+                            "noFree": {
+                                "minutes": 0,
+                                "inCall": null,
+                                "pause": null,
+                                "lunch": null,
+                                "unavailable": null
+                            },
+                            "nineOutOfTen": {
+                                "pauseHigh": {
+                                    "value": 1,
+                                    "minutes": 30
+                                },
+                                "reachableLow": {
+                                    "value": 4,
+                                    "minutes": 30
+                                }
+                            }
+                        },
+                        "reachable": 39.7,
+                        "both": {
+                            "online": {
+                                "avg": 29.4,
+                                "p90": 34,
+                                "max": 37,
+                                "minutes": 30
+                            },
+                            "shortHigh": {
+                                "value": 0,
+                                "minutes": 30
+                            },
+                            "short": {
+                                "max": 0,
+                                "maxAvg": 0,
+                                "maxDays": 1,
+                                "minutes": 0
+                            },
+                            "surplusLow": {
+                                "value": 5,
+                                "minutes": 30
+                            }
+                        },
+                        "unavailable": 1.2
+                    },
+                    "causes": {
+                        "days": 1,
+                        "recorded": 30,
+                        "waiting": 3,
+                        "freeSame": 3,
+                        "freeOther": 0,
+                        "noneFree": 0
+                    },
+                    "need": 37,
+                    "gap": 2.7,
+                    "gapLevel": "over",
+                    "plannedGap": 3.5,
+                    "plannedGapLevel": "over",
+                    "lostDespiteFree": true,
+                    "ringsByTeam": {
+                        "madagascar": {
+                            "complete": 18,
+                            "refused": 0
+                        },
+                        "lamia": {
+                            "complete": 1,
+                            "refused": 0
+                        }
+                    },
+                    "ringsDays": 1
+                },
+                {
+                    "slot": "11:30",
+                    "state": "open",
+                    "all": {
+                        "calls": 293,
+                        "answered": 214,
+                        "late": 0,
+                        "realWaitMeasured": 236,
+                        "lostForced": 68,
+                        "lostIntro": 0,
+                        "lostForcedWait": 68,
+                        "queued": 242,
+                        "lostQueue": 6,
+                        "lostNotServed": 6,
+                        "lostMasked": 0,
+                        "lostUnknown": 5,
+                        "days": {
+                            "calls": 1,
+                            "loss": 1
+                        },
+                        "measured": 310,
+                        "waitSec": 170,
+                        "realWaitSec": 37,
+                        "level": "warn"
+                    },
+                    "server": {
+                        "calls": 188,
+                        "answered": 143,
+                        "late": 0,
+                        "realWaitMeasured": 153,
+                        "lostForced": 42,
+                        "lostIntro": 0,
+                        "lostForcedWait": 42,
+                        "queued": 156,
+                        "lostQueue": 3,
+                        "lostNotServed": 3,
+                        "lostMasked": 0,
+                        "lostUnknown": 0,
+                        "days": {
+                            "calls": 1,
+                            "loss": 1
+                        },
+                        "measured": 198,
+                        "waitSec": 145,
+                        "realWaitSec": 15,
+                        "level": "warn",
+                        "realWait": {
+                            "median": 11,
+                            "p90": 32,
+                            "max": 68,
+                            "n": 153
+                        },
+                        "queueCauses": {
+                            "at_once": {
+                                "calls": 114,
+                                "lost": 2
+                            },
+                            "rang": {
+                                "calls": 2,
+                                "lost": 0
+                            },
+                            "other_free": {
+                                "calls": 27,
+                                "lost": 0
+                            },
+                            "short": {
+                                "calls": 12,
+                                "lost": 1
+                            },
+                            "not_measured": {
+                                "calls": 1,
+                                "lost": 0
+                            },
+                            "unexplained": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "not_distributed": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "days": 1,
+                            "listDays": 1,
+                            "listQueued": 156
+                        }
+                    },
+                    "voxnode": {
+                        "calls": 105,
+                        "answered": 71,
+                        "late": 0,
+                        "realWaitMeasured": 83,
+                        "lostForced": 26,
+                        "lostIntro": 0,
+                        "lostForcedWait": 26,
+                        "queued": 86,
+                        "lostQueue": 3,
+                        "lostNotServed": 3,
+                        "lostMasked": 0,
+                        "lostUnknown": 5,
+                        "days": {
+                            "calls": 1,
+                            "loss": 1
+                        },
+                        "measured": 112,
+                        "waitSec": 221,
+                        "realWaitSec": 77,
+                        "level": "warn",
+                        "realWait": {
+                            "median": 91,
+                            "p90": 140,
+                            "max": 190,
+                            "n": 83
+                        },
+                        "queueCauses": {
+                            "at_once": {
+                                "calls": 28,
+                                "lost": 0
+                            },
+                            "not_distributed": {
+                                "calls": 41,
+                                "lost": 3
+                            },
+                            "short": {
+                                "calls": 15,
+                                "lost": 0
+                            },
+                            "other_free": {
+                                "calls": 2,
+                                "lost": 0
+                            },
+                            "unexplained": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "not_measured": {
+                                "calls": 0,
+                                "lost": 0
+                            },
+                            "rang": null,
+                            "days": 1,
+                            "listDays": 1,
+                            "listQueued": 86
+                        }
+                    },
+                    "agentsByTeam": {
+                        "maroc": {
+                            "present": 1,
+                            "pause": 0,
+                            "lunch": 0
+                        },
+                        "madagascar": {
+                            "present": 22.4,
+                            "pause": 4.2,
+                            "lunch": 1
+                        },
+                        "lamia": {
+                            "present": 13.9,
+                            "pause": 0.1,
+                            "lunch": 1
+                        }
+                    },
+                    "agents": {
+                        "answered": 214,
+                        "present": 37.4,
+                        "busy": 27,
+                        "occupancyPct": 72,
+                        "free": 10.4,
+                        "pause": 4.2,
+                        "lunch": 2,
+                        "missed": 3,
+                        "talkAvgSec": 227
+                    },
+                    "live": {
+                        "days": 1,
+                        "server": {
+                            "free": 2.9,
+                            "inCall": 16.6,
+                            "pause": 1.4,
+                            "lunch": 0,
+                            "unavailable": 0,
+                            "reachable": 19.5,
+                            "online": {
+                                "avg": 17.2,
+                                "p90": 24,
+                                "max": 26,
+                                "minutes": 30
+                            },
+                            "waitingMinutes": {
+                                "noFree": 10,
+                                "withFree": 12
+                            },
+                            "shortHigh": {
+                                "value": 2,
+                                "minutes": 30
+                            },
+                            "short": {
+                                "max": 4,
+                                "maxAvg": 4,
+                                "maxDays": 1,
+                                "minutes": 10
+                            },
+                            "surplusLow": {
+                                "value": 0,
+                                "minutes": 30
+                            },
+                            "noFree": {
+                                "minutes": 2,
+                                "inCall": 12.5,
+                                "pause": 0,
+                                "lunch": 0,
+                                "unavailable": 0
+                            },
+                            "nineOutOfTen": {
+                                "pauseHigh": {
+                                    "value": 4,
+                                    "minutes": 30
+                                },
+                                "reachableLow": {
+                                    "value": 12,
+                                    "minutes": 30
+                                }
+                            }
+                        },
+                        "voxnode": {
+                            "free": 7,
+                            "inCall": 10.7,
+                            "pause": 2.8,
+                            "lunch": 0,
+                            "unavailable": 0.5,
+                            "reachable": 17.7,
+                            "online": {
+                                "avg": 10.8,
+                                "p90": 17,
+                                "max": 23,
+                                "minutes": 30
+                            },
+                            "waitingMinutes": {
+                                "noFree": 2,
+                                "withFree": 24
+                            },
+                            "shortHigh": {
+                                "value": 0,
+                                "minutes": 30
+                            },
+                            "short": {
+                                "max": 2,
+                                "maxAvg": 2,
+                                "maxDays": 1,
+                                "minutes": 2
+                            },
+                            "surplusLow": {
+                                "value": 1,
+                                "minutes": 30
+                            },
+                            "noFree": {
+                                "minutes": 2,
+                                "inCall": 19,
+                                "pause": 4.5,
+                                "lunch": 0,
+                                "unavailable": 0
+                            },
+                            "nineOutOfTen": {
+                                "pauseHigh": {
+                                    "value": 5,
+                                    "minutes": 30
+                                },
+                                "reachableLow": {
+                                    "value": 8,
+                                    "minutes": 30
+                                }
+                            }
+                        },
+                        "reachable": 37.2,
+                        "both": {
+                            "online": {
+                                "avg": 28,
+                                "p90": 33,
+                                "max": 40,
+                                "minutes": 30
+                            },
+                            "shortHigh": {
+                                "value": 1,
+                                "minutes": 30
+                            },
+                            "short": {
+                                "max": 6,
+                                "maxAvg": 6,
+                                "maxDays": 1,
+                                "minutes": 4
+                            },
+                            "surplusLow": {
+                                "value": 0,
+                                "minutes": 30
+                            }
+                        },
+                        "unavailable": 0.5
+                    },
+                    "causes": {
+                        "days": 1,
+                        "recorded": 30,
+                        "waiting": 23,
+                        "freeSame": 23,
+                        "freeOther": 0,
+                        "noneFree": 0
+                    },
+                    "need": null,
+                    "gapLevel": null,
+                    "gap": null,
+                    "plannedGapLevel": null,
+                    "plannedGap": null,
+                    "lostDespiteFree": false,
+                    "ringsByTeam": {
+                        "madagascar": {
+                            "complete": 4,
+                            "refused": 0
+                        }
+                    },
+                    "ringsDays": 1
+                },
+                {
+                    "slot": "12:00",
+                    "state": "none"
+                },
+                {
+                    "slot": "12:30",
+                    "state": "none"
+                },
+                {
+                    "slot": "13:00",
+                    "state": "none"
+                },
+                {
+                    "slot": "13:30",
+                    "state": "none"
+                },
+                {
+                    "slot": "14:00",
+                    "state": "none"
+                },
+                {
+                    "slot": "14:30",
+                    "state": "none"
+                },
+                {
+                    "slot": "15:00",
+                    "state": "none"
+                },
+                {
+                    "slot": "15:30",
+                    "state": "none"
+                },
+                {
+                    "slot": "16:00",
+                    "state": "none"
+                },
+                {
+                    "slot": "16:30",
+                    "state": "none"
+                },
+                {
+                    "slot": "17:00",
+                    "state": "none"
+                },
+                {
+                    "slot": "17:30",
+                    "state": "none"
+                },
+                {
+                    "slot": "18:00",
+                    "state": "none"
+                },
+                {
+                    "slot": "18:30",
+                    "state": "none"
+                },
+                {
+                    "slot": "19:00",
+                    "state": "none"
+                },
+                {
+                    "slot": "19:30",
+                    "state": "none"
+                }
+            ]
+        }
+    ],
+    "average": null,
+    "worst": [
+        {
+            "date": "2026-11-26",
+            "slot": "10:00",
+            "calls": 294,
+            "lostQueue": 14,
+            "lostQueueServer": 5,
+            "lostQueueVoxnode": 9,
+            "late": 0,
+            "answered": 221,
+            "realWaitMeasured": 222,
+            "lostUnknown": 2,
+            "agents": {
+                "answered": 221,
+                "present": 42.8,
+                "busy": 25.5,
+                "occupancyPct": 60,
+                "free": 17.2,
+                "pause": 1.3,
+                "lunch": 1,
+                "missed": 4,
+                "talkAvgSec": 208
+            },
+            "live": {
+                "days": 1,
+                "server": {
+                    "free": 7.7,
+                    "inCall": 18.5,
+                    "pause": 0.5,
+                    "lunch": 0,
+                    "unavailable": 0,
+                    "reachable": 26.2,
+                    "online": {
+                        "avg": 18.6,
+                        "p90": 22,
+                        "max": 26,
+                        "minutes": 30
+                    },
+                    "waitingMinutes": {
+                        "noFree": 2,
+                        "withFree": 21
+                    },
+                    "shortHigh": {
+                        "value": 0,
+                        "minutes": 30
+                    },
+                    "short": {
+                        "max": 2,
+                        "maxAvg": 2,
+                        "maxDays": 1,
+                        "minutes": 2
+                    },
+                    "surplusLow": {
+                        "value": 0,
+                        "minutes": 30
+                    },
+                    "noFree": {
+                        "minutes": 0,
+                        "inCall": null,
+                        "pause": null,
+                        "lunch": null,
+                        "unavailable": null
+                    },
+                    "nineOutOfTen": {
+                        "pauseHigh": {
+                            "value": 1,
+                            "minutes": 30
+                        },
+                        "reachableLow": {
+                            "value": 24,
+                            "minutes": 30
+                        }
+                    }
+                },
+                "voxnode": {
+                    "free": 9.2,
+                    "inCall": 6.6,
+                    "pause": 0.7,
+                    "lunch": 0,
+                    "unavailable": 1,
+                    "reachable": 15.7,
+                    "online": {
+                        "avg": 6.6,
+                        "p90": 11,
+                        "max": 12,
+                        "minutes": 30
+                    },
+                    "waitingMinutes": {
+                        "noFree": 0,
+                        "withFree": 30
+                    },
+                    "shortHigh": {
+                        "value": 0,
+                        "minutes": 30
+                    },
+                    "short": {
+                        "max": 0,
+                        "maxAvg": 0,
+                        "maxDays": 1,
+                        "minutes": 0
+                    },
+                    "surplusLow": {
+                        "value": 2,
+                        "minutes": 30
+                    },
+                    "noFree": {
+                        "minutes": 0,
+                        "inCall": null,
+                        "pause": null,
+                        "lunch": null,
+                        "unavailable": null
+                    },
+                    "nineOutOfTen": {
+                        "pauseHigh": {
+                            "value": 1,
+                            "minutes": 30
+                        },
+                        "reachableLow": {
+                            "value": 12,
+                            "minutes": 30
+                        }
+                    }
+                },
+                "reachable": 41.9,
+                "both": {
+                    "online": {
+                        "avg": 25.2,
+                        "p90": 32,
+                        "max": 36,
+                        "minutes": 30
+                    },
+                    "shortHigh": {
+                        "value": 0,
+                        "minutes": 30
+                    },
+                    "short": {
+                        "max": 0,
+                        "maxAvg": 0,
+                        "maxDays": 1,
+                        "minutes": 0
+                    },
+                    "surplusLow": {
+                        "value": 3,
+                        "minutes": 30
+                    }
+                },
+                "unavailable": 1
+            },
+            "need": 32,
+            "gap": 9.9,
+            "plannedGap": 10.8,
+            "causes": {
+                "days": 1,
+                "recorded": 30,
+                "waiting": 26,
+                "freeSame": 26,
+                "freeOther": 0,
+                "noneFree": 0
+            }
+        },
+        {
+            "date": "2026-11-26",
+            "slot": "11:00",
+            "calls": 322,
+            "lostQueue": 12,
+            "lostQueueServer": 9,
+            "lostQueueVoxnode": 3,
+            "late": 0,
+            "answered": 243,
+            "realWaitMeasured": 246,
+            "lostUnknown": 1,
+            "agents": {
+                "answered": 243,
+                "present": 40.5,
+                "busy": 29.8,
+                "occupancyPct": 74,
+                "free": 10.7,
+                "pause": 1.1,
+                "lunch": 2,
+                "missed": 16,
+                "talkAvgSec": 221
+            },
+            "live": {
+                "days": 1,
+                "server": {
+                    "free": 6.2,
+                    "inCall": 26.6,
+                    "pause": 0.9,
+                    "lunch": 0.6,
+                    "unavailable": 0.2,
+                    "reachable": 32.8,
+                    "online": {
+                        "avg": 26.6,
+                        "p90": 33,
+                        "max": 34,
+                        "minutes": 30
+                    },
+                    "waitingMinutes": {
+                        "noFree": 0,
+                        "withFree": 24
+                    },
+                    "shortHigh": {
+                        "value": 0,
+                        "minutes": 30
+                    },
+                    "short": {
+                        "max": 0,
+                        "maxAvg": 0,
+                        "maxDays": 1,
+                        "minutes": 0
+                    },
+                    "surplusLow": {
+                        "value": 1,
+                        "minutes": 30
+                    },
+                    "noFree": {
+                        "minutes": 0,
+                        "inCall": null,
+                        "pause": null,
+                        "lunch": null,
+                        "unavailable": null
+                    },
+                    "nineOutOfTen": {
+                        "pauseHigh": {
+                            "value": 2,
+                            "minutes": 30
+                        },
+                        "reachableLow": {
+                            "value": 26,
+                            "minutes": 30
+                        }
+                    }
+                },
+                "voxnode": {
+                    "free": 4.1,
+                    "inCall": 2.8,
+                    "pause": 0.2,
+                    "lunch": 0,
+                    "unavailable": 1,
+                    "reachable": 6.9,
+                    "online": {
+                        "avg": 2.8,
+                        "p90": 6,
+                        "max": 9,
+                        "minutes": 30
+                    },
+                    "waitingMinutes": {
+                        "noFree": 0,
+                        "withFree": 4
+                    },
+                    "shortHigh": {
+                        "value": 0,
+                        "minutes": 30
+                    },
+                    "short": {
+                        "max": 0,
+                        "maxAvg": 0,
+                        "maxDays": 1,
+                        "minutes": 0
+                    },
+                    "surplusLow": {
+                        "value": 2,
+                        "minutes": 30
+                    },
+                    "noFree": {
+                        "minutes": 0,
+                        "inCall": null,
+                        "pause": null,
+                        "lunch": null,
+                        "unavailable": null
+                    },
+                    "nineOutOfTen": {
+                        "pauseHigh": {
+                            "value": 1,
+                            "minutes": 30
+                        },
+                        "reachableLow": {
+                            "value": 4,
+                            "minutes": 30
+                        }
+                    }
+                },
+                "reachable": 39.7,
+                "both": {
+                    "online": {
+                        "avg": 29.4,
+                        "p90": 34,
+                        "max": 37,
+                        "minutes": 30
+                    },
+                    "shortHigh": {
+                        "value": 0,
+                        "minutes": 30
+                    },
+                    "short": {
+                        "max": 0,
+                        "maxAvg": 0,
+                        "maxDays": 1,
+                        "minutes": 0
+                    },
+                    "surplusLow": {
+                        "value": 5,
+                        "minutes": 30
+                    }
+                },
+                "unavailable": 1.2
+            },
+            "need": 37,
+            "gap": 2.7,
+            "plannedGap": 3.5,
+            "causes": {
+                "days": 1,
+                "recorded": 30,
+                "waiting": 3,
+                "freeSame": 3,
+                "freeOther": 0,
+                "noneFree": 0
+            }
+        },
+        {
+            "date": "2026-11-26",
+            "slot": "08:30",
+            "calls": 148,
+            "lostQueue": 6,
+            "lostQueueServer": 3,
+            "lostQueueVoxnode": 3,
+            "late": 0,
+            "answered": 96,
+            "realWaitMeasured": 94,
+            "lostUnknown": 2,
+            "agents": {
+                "answered": 96,
+                "present": 32.1,
+                "busy": 11.9,
+                "occupancyPct": 37,
+                "free": 20.3,
+                "pause": 0.4,
+                "lunch": 0,
+                "missed": 1,
+                "talkAvgSec": 222
+            },
+            "live": {
+                "days": 1,
+                "server": {
+                    "free": 7.1,
+                    "inCall": 7.6,
+                    "pause": 0.4,
+                    "lunch": 0,
+                    "unavailable": 0,
+                    "reachable": 14.7,
+                    "online": {
+                        "avg": 7.6,
+                        "p90": 12,
+                        "max": 15,
+                        "minutes": 30
+                    },
+                    "waitingMinutes": {
+                        "noFree": 0,
+                        "withFree": 12
+                    },
+                    "shortHigh": {
+                        "value": 0,
+                        "minutes": 30
+                    },
+                    "short": {
+                        "max": 0,
+                        "maxAvg": 0,
+                        "maxDays": 1,
+                        "minutes": 0
+                    },
+                    "surplusLow": {
+                        "value": 4,
+                        "minutes": 30
+                    },
+                    "noFree": {
+                        "minutes": 0,
+                        "inCall": null,
+                        "pause": null,
+                        "lunch": null,
+                        "unavailable": null
+                    },
+                    "nineOutOfTen": {
+                        "pauseHigh": {
+                            "value": 1,
+                            "minutes": 30
+                        },
+                        "reachableLow": {
+                            "value": 10,
+                            "minutes": 30
+                        }
+                    }
+                },
+                "voxnode": {
+                    "free": 12.7,
+                    "inCall": 3.9,
+                    "pause": 0,
+                    "lunch": 0,
+                    "unavailable": 1.1,
+                    "reachable": 16.6,
+                    "online": {
+                        "avg": 3.9,
+                        "p90": 6,
+                        "max": 10,
+                        "minutes": 30
+                    },
+                    "waitingMinutes": {
+                        "noFree": 0,
+                        "withFree": 23
+                    },
+                    "shortHigh": {
+                        "value": 0,
+                        "minutes": 30
+                    },
+                    "short": {
+                        "max": 0,
+                        "maxAvg": 0,
+                        "maxDays": 1,
+                        "minutes": 0
+                    },
+                    "surplusLow": {
+                        "value": 5,
+                        "minutes": 30
+                    },
+                    "noFree": {
+                        "minutes": 0,
+                        "inCall": null,
+                        "pause": null,
+                        "lunch": null,
+                        "unavailable": null
+                    },
+                    "nineOutOfTen": {
+                        "pauseHigh": {
+                            "value": 0,
+                            "minutes": 30
+                        },
+                        "reachableLow": {
+                            "value": 11,
+                            "minutes": 30
+                        }
+                    }
+                },
+                "reachable": 31.3,
+                "both": {
+                    "online": {
+                        "avg": 11.5,
+                        "p90": 17,
+                        "max": 20,
+                        "minutes": 30
+                    },
+                    "shortHigh": {
+                        "value": 0,
+                        "minutes": 30
+                    },
+                    "short": {
+                        "max": 0,
+                        "maxAvg": 0,
+                        "maxDays": 1,
+                        "minutes": 0
+                    },
+                    "surplusLow": {
+                        "value": 13,
+                        "minutes": 30
+                    }
+                },
+                "unavailable": 1.1
+            },
+            "need": 17,
+            "gap": 14.3,
+            "plannedGap": 15.1,
+            "causes": {
+                "days": 1,
+                "recorded": 30,
+                "waiting": 17,
+                "freeSame": 17,
+                "freeOther": 0,
+                "noneFree": 0
+            }
+        },
+        {
+            "date": "2026-11-26",
+            "slot": "10:30",
+            "calls": 309,
+            "lostQueue": 6,
+            "lostQueueServer": 4,
+            "lostQueueVoxnode": 2,
+            "late": 0,
+            "answered": 233,
+            "realWaitMeasured": 219,
+            "lostUnknown": 0,
+            "agents": {
+                "answered": 233,
+                "present": 42.4,
+                "busy": 27.5,
+                "occupancyPct": 65,
+                "free": 14.8,
+                "pause": 1.1,
+                "lunch": 1.4,
+                "missed": 7,
+                "talkAvgSec": 213
+            },
+            "live": {
+                "days": 1,
+                "server": {
+                    "free": 8.9,
+                    "inCall": 22.4,
+                    "pause": 0.8,
+                    "lunch": 0.4,
+                    "unavailable": 0.2,
+                    "reachable": 31.3,
+                    "online": {
+                        "avg": 22.4,
+                        "p90": 31,
+                        "max": 35,
+                        "minutes": 30
+                    },
+                    "waitingMinutes": {
+                        "noFree": 0,
+                        "withFree": 14
+                    },
+                    "shortHigh": {
+                        "value": 0,
+                        "minutes": 30
+                    },
+                    "short": {
+                        "max": 0,
+                        "maxAvg": 0,
+                        "maxDays": 1,
+                        "minutes": 0
+                    },
+                    "surplusLow": {
+                        "value": 3,
+                        "minutes": 30
+                    },
+                    "noFree": {
+                        "minutes": 0,
+                        "inCall": null,
+                        "pause": null,
+                        "lunch": null,
+                        "unavailable": null
+                    },
+                    "nineOutOfTen": {
+                        "pauseHigh": {
+                            "value": 2,
+                            "minutes": 30
+                        },
+                        "reachableLow": {
+                            "value": 24,
+                            "minutes": 30
+                        }
+                    }
+                },
+                "voxnode": {
+                    "free": 5.2,
+                    "inCall": 4.8,
+                    "pause": 0.4,
+                    "lunch": 0,
+                    "unavailable": 1,
+                    "reachable": 10,
+                    "online": {
+                        "avg": 4.8,
+                        "p90": 8,
+                        "max": 11,
+                        "minutes": 30
+                    },
+                    "waitingMinutes": {
+                        "noFree": 0,
+                        "withFree": 15
+                    },
+                    "shortHigh": {
+                        "value": 0,
+                        "minutes": 30
+                    },
+                    "short": {
+                        "max": 0,
+                        "maxAvg": 0,
+                        "maxDays": 1,
+                        "minutes": 0
+                    },
+                    "surplusLow": {
+                        "value": 2,
+                        "minutes": 30
+                    },
+                    "noFree": {
+                        "minutes": 0,
+                        "inCall": null,
+                        "pause": null,
+                        "lunch": null,
+                        "unavailable": null
+                    },
+                    "nineOutOfTen": {
+                        "pauseHigh": {
+                            "value": 1,
+                            "minutes": 30
+                        },
+                        "reachableLow": {
+                            "value": 5,
+                            "minutes": 30
+                        }
+                    }
+                },
+                "reachable": 41.3,
+                "both": {
+                    "online": {
+                        "avg": 27.2,
+                        "p90": 34,
+                        "max": 37,
+                        "minutes": 30
+                    },
+                    "shortHigh": {
+                        "value": 0,
+                        "minutes": 30
+                    },
+                    "short": {
+                        "max": 0,
+                        "maxAvg": 0,
+                        "maxDays": 1,
+                        "minutes": 0
+                    },
+                    "surplusLow": {
+                        "value": 7,
+                        "minutes": 30
+                    }
+                },
+                "unavailable": 1.2
+            },
+            "need": 34,
+            "gap": 7.3,
+            "plannedGap": 8.4,
+            "causes": {
+                "days": 1,
+                "recorded": 30,
+                "waiting": 13,
+                "freeSame": 13,
+                "freeOther": 0,
+                "noneFree": 0
+            }
+        },
+        {
+            "date": "2026-11-26",
+            "slot": "11:30",
+            "calls": 293,
+            "lostQueue": 6,
+            "lostQueueServer": 3,
+            "lostQueueVoxnode": 3,
+            "late": 0,
+            "answered": 214,
+            "realWaitMeasured": 236,
+            "lostUnknown": 5,
+            "agents": {
+                "answered": 214,
+                "present": 37.4,
+                "busy": 27,
+                "occupancyPct": 72,
+                "free": 10.4,
+                "pause": 4.2,
+                "lunch": 2,
+                "missed": 3,
+                "talkAvgSec": 227
+            },
+            "live": {
+                "days": 1,
+                "server": {
+                    "free": 2.9,
+                    "inCall": 16.6,
+                    "pause": 1.4,
+                    "lunch": 0,
+                    "unavailable": 0,
+                    "reachable": 19.5,
+                    "online": {
+                        "avg": 17.2,
+                        "p90": 24,
+                        "max": 26,
+                        "minutes": 30
+                    },
+                    "waitingMinutes": {
+                        "noFree": 10,
+                        "withFree": 12
+                    },
+                    "shortHigh": {
+                        "value": 2,
+                        "minutes": 30
+                    },
+                    "short": {
+                        "max": 4,
+                        "maxAvg": 4,
+                        "maxDays": 1,
+                        "minutes": 10
+                    },
+                    "surplusLow": {
+                        "value": 0,
+                        "minutes": 30
+                    },
+                    "noFree": {
+                        "minutes": 2,
+                        "inCall": 12.5,
+                        "pause": 0,
+                        "lunch": 0,
+                        "unavailable": 0
+                    },
+                    "nineOutOfTen": {
+                        "pauseHigh": {
+                            "value": 4,
+                            "minutes": 30
+                        },
+                        "reachableLow": {
+                            "value": 12,
+                            "minutes": 30
+                        }
+                    }
+                },
+                "voxnode": {
+                    "free": 7,
+                    "inCall": 10.7,
+                    "pause": 2.8,
+                    "lunch": 0,
+                    "unavailable": 0.5,
+                    "reachable": 17.7,
+                    "online": {
+                        "avg": 10.8,
+                        "p90": 17,
+                        "max": 23,
+                        "minutes": 30
+                    },
+                    "waitingMinutes": {
+                        "noFree": 2,
+                        "withFree": 24
+                    },
+                    "shortHigh": {
+                        "value": 0,
+                        "minutes": 30
+                    },
+                    "short": {
+                        "max": 2,
+                        "maxAvg": 2,
+                        "maxDays": 1,
+                        "minutes": 2
+                    },
+                    "surplusLow": {
+                        "value": 1,
+                        "minutes": 30
+                    },
+                    "noFree": {
+                        "minutes": 2,
+                        "inCall": 19,
+                        "pause": 4.5,
+                        "lunch": 0,
+                        "unavailable": 0
+                    },
+                    "nineOutOfTen": {
+                        "pauseHigh": {
+                            "value": 5,
+                            "minutes": 30
+                        },
+                        "reachableLow": {
+                            "value": 8,
+                            "minutes": 30
+                        }
+                    }
+                },
+                "reachable": 37.2,
+                "both": {
+                    "online": {
+                        "avg": 28,
+                        "p90": 33,
+                        "max": 40,
+                        "minutes": 30
+                    },
+                    "shortHigh": {
+                        "value": 1,
+                        "minutes": 30
+                    },
+                    "short": {
+                        "max": 6,
+                        "maxAvg": 6,
+                        "maxDays": 1,
+                        "minutes": 4
+                    },
+                    "surplusLow": {
+                        "value": 0,
+                        "minutes": 30
+                    }
+                },
+                "unavailable": 0.5
+            },
+            "need": null,
+            "gap": null,
+            "plannedGap": null,
+            "causes": {
+                "days": 1,
+                "recorded": 30,
+                "waiting": 23,
+                "freeSame": 23,
+                "freeOther": 0,
+                "noneFree": 0
+            }
+        },
+        {
+            "date": "2026-11-26",
+            "slot": "08:00",
+            "calls": 67,
+            "lostQueue": 4,
+            "lostQueueServer": 1,
+            "lostQueueVoxnode": 3,
+            "late": 0,
+            "answered": 44,
+            "realWaitMeasured": 39,
+            "lostUnknown": 2,
+            "agents": {
+                "answered": 44,
+                "present": 30.4,
+                "busy": 5.2,
+                "occupancyPct": 17,
+                "free": 25.2,
+                "pause": 0,
+                "lunch": 0,
+                "missed": 3,
+                "talkAvgSec": 211
+            },
+            "live": {
+                "days": 1,
+                "server": {
+                    "free": 2.6,
+                    "inCall": 2.1,
+                    "pause": 0,
+                    "lunch": 0,
+                    "unavailable": 0,
+                    "reachable": 4.7,
+                    "online": {
+                        "avg": 2.1,
+                        "p90": 4,
+                        "max": 7,
+                        "minutes": 30
+                    },
+                    "waitingMinutes": {
+                        "noFree": 0,
+                        "withFree": 1
+                    },
+                    "shortHigh": {
+                        "value": 0,
+                        "minutes": 30
+                    },
+                    "short": {
+                        "max": 0,
+                        "maxAvg": 0,
+                        "maxDays": 1,
+                        "minutes": 0
+                    },
+                    "surplusLow": {
+                        "value": 1,
+                        "minutes": 30
+                    },
+                    "noFree": {
+                        "minutes": 0,
+                        "inCall": null,
+                        "pause": null,
+                        "lunch": null,
+                        "unavailable": null
+                    },
+                    "nineOutOfTen": {
+                        "pauseHigh": {
+                            "value": 0,
+                            "minutes": 30
+                        },
+                        "reachableLow": {
+                            "value": 2,
+                            "minutes": 30
+                        }
+                    }
+                },
+                "voxnode": {
+                    "free": 22.3,
+                    "inCall": 2.5,
+                    "pause": 0,
+                    "lunch": 0,
+                    "unavailable": 1,
+                    "reachable": 24.8,
+                    "online": {
+                        "avg": 2.5,
+                        "p90": 5,
+                        "max": 6,
+                        "minutes": 30
+                    },
+                    "waitingMinutes": {
+                        "noFree": 0,
+                        "withFree": 20
+                    },
+                    "shortHigh": {
+                        "value": 0,
+                        "minutes": 30
+                    },
+                    "short": {
+                        "max": 0,
+                        "maxAvg": 0,
+                        "maxDays": 1,
+                        "minutes": 0
+                    },
+                    "surplusLow": {
+                        "value": 18,
+                        "minutes": 30
+                    },
+                    "noFree": {
+                        "minutes": 0,
+                        "inCall": null,
+                        "pause": null,
+                        "lunch": null,
+                        "unavailable": null
+                    },
+                    "nineOutOfTen": {
+                        "pauseHigh": {
+                            "value": 0,
+                            "minutes": 30
+                        },
+                        "reachableLow": {
+                            "value": 22,
+                            "minutes": 30
+                        }
+                    }
+                },
+                "reachable": 29.5,
+                "both": {
+                    "online": {
+                        "avg": 4.6,
+                        "p90": 8,
+                        "max": 10,
+                        "minutes": 30
+                    },
+                    "shortHigh": {
+                        "value": 0,
+                        "minutes": 30
+                    },
+                    "short": {
+                        "max": 0,
+                        "maxAvg": 0,
+                        "maxDays": 1,
+                        "minutes": 0
+                    },
+                    "surplusLow": {
+                        "value": 21,
+                        "minutes": 30
+                    }
+                },
+                "unavailable": 1
+            },
+            "need": null,
+            "gap": null,
+            "plannedGap": null,
+            "causes": {
+                "days": 1,
+                "recorded": 30,
+                "waiting": 16,
+                "freeSame": 16,
+                "freeOther": 0,
+                "noneFree": 0
+            }
+        },
+        {
+            "date": "2026-11-26",
+            "slot": "09:00",
+            "calls": 207,
+            "lostQueue": 3,
+            "lostQueueServer": 2,
+            "lostQueueVoxnode": 1,
+            "late": 0,
+            "answered": 164,
+            "realWaitMeasured": 150,
+            "lostUnknown": 0,
+            "agents": {
+                "answered": 164,
+                "present": 41.3,
+                "busy": 18.1,
+                "occupancyPct": 44,
+                "free": 23.2,
+                "pause": 1.5,
+                "lunch": 0,
+                "missed": 5,
+                "talkAvgSec": 199
+            },
+            "live": {
+                "days": 1,
+                "server": {
+                    "free": 15.8,
+                    "inCall": 16.3,
+                    "pause": 0.9,
+                    "lunch": 0,
+                    "unavailable": 0,
+                    "reachable": 32.1,
+                    "online": {
+                        "avg": 16.3,
+                        "p90": 24,
+                        "max": 27,
+                        "minutes": 30
+                    },
+                    "waitingMinutes": {
+                        "noFree": 0,
+                        "withFree": 9
+                    },
+                    "shortHigh": {
+                        "value": 0,
+                        "minutes": 30
+                    },
+                    "short": {
+                        "max": 0,
+                        "maxAvg": 0,
+                        "maxDays": 1,
+                        "minutes": 0
+                    },
+                    "surplusLow": {
+                        "value": 12,
+                        "minutes": 30
+                    },
+                    "noFree": {
+                        "minutes": 0,
+                        "inCall": null,
+                        "pause": null,
+                        "lunch": null,
+                        "unavailable": null
+                    },
+                    "nineOutOfTen": {
+                        "pauseHigh": {
+                            "value": 2,
+                            "minutes": 30
+                        },
+                        "reachableLow": {
+                            "value": 29,
+                            "minutes": 30
+                        }
+                    }
+                },
+                "voxnode": {
+                    "free": 6.8,
+                    "inCall": 1.7,
+                    "pause": 0.6,
+                    "lunch": 0,
+                    "unavailable": 0.7,
+                    "reachable": 8.5,
+                    "online": {
+                        "avg": 1.7,
+                        "p90": 3,
+                        "max": 4,
+                        "minutes": 30
+                    },
+                    "waitingMinutes": {
+                        "noFree": 0,
+                        "withFree": 7
+                    },
+                    "shortHigh": {
+                        "value": 0,
+                        "minutes": 30
+                    },
+                    "short": {
+                        "max": 0,
+                        "maxAvg": 0,
+                        "maxDays": 1,
+                        "minutes": 0
+                    },
+                    "surplusLow": {
+                        "value": 2,
+                        "minutes": 30
+                    },
+                    "noFree": {
+                        "minutes": 0,
+                        "inCall": null,
+                        "pause": null,
+                        "lunch": null,
+                        "unavailable": null
+                    },
+                    "nineOutOfTen": {
+                        "pauseHigh": {
+                            "value": 1,
+                            "minutes": 30
+                        },
+                        "reachableLow": {
+                            "value": 4,
+                            "minutes": 30
+                        }
+                    }
+                },
+                "reachable": 40.6,
+                "both": {
+                    "online": {
+                        "avg": 18,
+                        "p90": 26,
+                        "max": 27,
+                        "minutes": 30
+                    },
+                    "shortHigh": {
+                        "value": 0,
+                        "minutes": 30
+                    },
+                    "short": {
+                        "max": 0,
+                        "maxAvg": 0,
+                        "maxDays": 1,
+                        "minutes": 0
+                    },
+                    "surplusLow": {
+                        "value": 14,
+                        "minutes": 30
+                    }
+                },
+                "unavailable": 0.7
+            },
+            "need": 23,
+            "gap": 17.6,
+            "plannedGap": 18.3,
+            "causes": {
+                "days": 1,
+                "recorded": 30,
+                "waiting": 6,
+                "freeSame": 6,
+                "freeOther": 0,
+                "noneFree": 0
+            }
+        },
+        {
+            "date": "2026-11-26",
+            "slot": "09:30",
+            "calls": 246,
+            "lostQueue": 1,
+            "lostQueueServer": 1,
+            "lostQueueVoxnode": 0,
+            "late": 0,
+            "answered": 180,
+            "realWaitMeasured": 185,
+            "lostUnknown": 0,
+            "agents": {
+                "answered": 180,
+                "present": 41.3,
+                "busy": 22.4,
+                "occupancyPct": 54,
+                "free": 18.9,
+                "pause": 0.8,
+                "lunch": 1,
+                "missed": 6,
+                "talkAvgSec": 224
+            },
+            "live": {
+                "days": 1,
+                "server": {
+                    "free": 13.7,
+                    "inCall": 21.6,
+                    "pause": 0.8,
+                    "lunch": 0,
+                    "unavailable": 0.2,
+                    "reachable": 35.3,
+                    "online": {
+                        "avg": 21.6,
+                        "p90": 25,
+                        "max": 28,
+                        "minutes": 30
+                    },
+                    "waitingMinutes": {
+                        "noFree": 0,
+                        "withFree": 19
+                    },
+                    "shortHigh": {
+                        "value": 0,
+                        "minutes": 30
+                    },
+                    "short": {
+                        "max": 0,
+                        "maxAvg": 0,
+                        "maxDays": 1,
+                        "minutes": 0
+                    },
+                    "surplusLow": {
+                        "value": 9,
+                        "minutes": 30
+                    },
+                    "noFree": {
+                        "minutes": 0,
+                        "inCall": null,
+                        "pause": null,
+                        "lunch": null,
+                        "unavailable": null
+                    },
+                    "nineOutOfTen": {
+                        "pauseHigh": {
+                            "value": 2,
+                            "minutes": 30
+                        },
+                        "reachableLow": {
+                            "value": 33,
+                            "minutes": 30
+                        }
+                    }
+                },
+                "voxnode": {
+                    "free": 4.8,
+                    "inCall": 0.4,
+                    "pause": 0,
+                    "lunch": 0,
+                    "unavailable": 1,
+                    "reachable": 5.2,
+                    "online": {
+                        "avg": 0.4,
+                        "p90": 1,
+                        "max": 2,
+                        "minutes": 30
+                    },
+                    "waitingMinutes": {
+                        "noFree": 0,
+                        "withFree": 5
+                    },
+                    "shortHigh": {
+                        "value": 0,
+                        "minutes": 30
+                    },
+                    "short": {
+                        "max": 0,
+                        "maxAvg": 0,
+                        "maxDays": 1,
+                        "minutes": 0
+                    },
+                    "surplusLow": {
+                        "value": 4,
+                        "minutes": 30
+                    },
+                    "noFree": {
+                        "minutes": 0,
+                        "inCall": null,
+                        "pause": null,
+                        "lunch": null,
+                        "unavailable": null
+                    },
+                    "nineOutOfTen": {
+                        "pauseHigh": {
+                            "value": 0,
+                            "minutes": 30
+                        },
+                        "reachableLow": {
+                            "value": 4,
+                            "minutes": 30
+                        }
+                    }
+                },
+                "reachable": 40.5,
+                "both": {
+                    "online": {
+                        "avg": 22,
+                        "p90": 25,
+                        "max": 28,
+                        "minutes": 30
+                    },
+                    "shortHigh": {
+                        "value": 0,
+                        "minutes": 30
+                    },
+                    "short": {
+                        "max": 0,
+                        "maxAvg": 0,
+                        "maxDays": 1,
+                        "minutes": 0
+                    },
+                    "surplusLow": {
+                        "value": 14,
+                        "minutes": 30
+                    }
+                },
+                "unavailable": 1.2
+            },
+            "need": 28,
+            "gap": 12.5,
+            "plannedGap": 13.3,
+            "causes": {
+                "days": 1,
+                "recorded": 30,
+                "waiting": 4,
+                "freeSame": 4,
+                "freeOther": 0,
+                "noneFree": 0
+            }
+        }
+    ],
+    "days": [
+        {
+            "date": "2026-11-26",
+            "closed": false,
+            "calls": 1886,
+            "answered": 1395,
+            "late": 0,
+            "realWaitMeasured": 1391,
+            "lost": 487,
+            "lostForced": 423,
+            "lostIntro": 1,
+            "lostForcedWait": 422,
+            "queued": 1443,
+            "lostQueue": 52,
+            "lostNotServed": 43,
+            "lostMasked": 0,
+            "lostUnknown": 12,
+            "other": 4,
+            "outsideHours": 8,
+            "answerWaitMedianSec": null,
+            "answerWaitAvgSec": 159,
+            "realWaitAvgSec": 22,
+            "agentHours": 154.1,
+            "occupancyPct": 54,
+            "agentsAnswered": 1395,
+            "answeredPerHour": 9.1,
+            "breakHours": 8.9,
+            "missed": 45,
+            "needHours": null,
+            "plannedOverHours": null,
+            "plannedShortHours": null,
+            "overHours": null,
+            "shortHours": null,
+            "live": {
+                "halfHours": 8,
+                "server": {
+                    "reachable": 24.6,
+                    "completeShare": 100,
+                    "online": {
+                        "avg": 16.6,
+                        "p90": 27,
+                        "max": 35,
+                        "minutes": 240
+                    },
+                    "waitingMinutes": {
+                        "noFree": 12,
+                        "withFree": 112
+                    },
+                    "shortHigh": {
+                        "value": 0,
+                        "minutes": 240
+                    },
+                    "short": {
+                        "max": 4,
+                        "maxAvg": 4,
+                        "maxDays": 1,
+                        "minutes": 12
+                    },
+                    "surplusLow": {
+                        "value": 1,
+                        "minutes": 240
+                    },
+                    "noFree": {
+                        "minutes": 2,
+                        "inCall": 12.5,
+                        "pause": 0,
+                        "lunch": 0,
+                        "unavailable": 0
+                    },
+                    "nineOutOfTen": {
+                        "pauseHigh": {
+                            "value": 2,
+                            "minutes": 240
+                        },
+                        "reachableLow": {
+                            "value": 7,
+                            "minutes": 240
+                        }
+                    }
+                },
+                "voxnode": {
+                    "reachable": 13.2,
+                    "completeShare": 100,
+                    "online": {
+                        "avg": 4.2,
+                        "p90": 10,
+                        "max": 23,
+                        "minutes": 240
+                    },
+                    "waitingMinutes": {
+                        "noFree": 2,
+                        "withFree": 128
+                    },
+                    "shortHigh": {
+                        "value": 0,
+                        "minutes": 240
+                    },
+                    "short": {
+                        "max": 2,
+                        "maxAvg": 2,
+                        "maxDays": 1,
+                        "minutes": 2
+                    },
+                    "surplusLow": {
+                        "value": 2,
+                        "minutes": 240
+                    },
+                    "noFree": {
+                        "minutes": 2,
+                        "inCall": 19,
+                        "pause": 4.5,
+                        "lunch": 0,
+                        "unavailable": 0
+                    },
+                    "nineOutOfTen": {
+                        "pauseHigh": {
+                            "value": 1,
+                            "minutes": 240
+                        },
+                        "reachableLow": {
+                            "value": 4,
+                            "minutes": 240
+                        }
+                    }
+                },
+                "both": {
+                    "online": {
+                        "avg": 20.7,
+                        "p90": 31,
+                        "max": 40,
+                        "minutes": 240
+                    },
+                    "shortHigh": {
+                        "value": 0,
+                        "minutes": 240
+                    },
+                    "short": {
+                        "max": 6,
+                        "maxAvg": 6,
+                        "maxDays": 1,
+                        "minutes": 4
+                    },
+                    "surplusLow": {
+                        "value": 6,
+                        "minutes": 240
+                    }
+                }
+            },
+            "aiCalls": 0,
+            "server": {
+                "calls": 1506,
+                "answered": 1132,
+                "realWaitMeasured": 1132,
+                "lost": 370,
+                "queued": 1160,
+                "lostQueue": 28,
+                "lostNotServed": 24,
+                "lostMasked": 0,
+                "lostForced": 342,
+                "lostIntro": 1,
+                "lostForcedWait": 341,
+                "lostUnknown": 0,
+                "lossMeasured": true,
+                "other": 4,
+                "realWait": {
+                    "median": 9,
+                    "p90": 15,
+                    "max": 68,
+                    "n": 1132
+                },
+                "queueCauses": {
+                    "at_once": {
+                        "calls": 1056,
+                        "lost": 26
+                    },
+                    "rang": {
+                        "calls": 49,
+                        "lost": 1
+                    },
+                    "unexplained": {
+                        "calls": 3,
+                        "lost": 0
+                    },
+                    "other_free": {
+                        "calls": 39,
+                        "lost": 0
+                    },
+                    "short": {
+                        "calls": 12,
+                        "lost": 1
+                    },
+                    "not_measured": {
+                        "calls": 1,
+                        "lost": 0
+                    },
+                    "not_distributed": {
+                        "calls": 0,
+                        "lost": 0
+                    },
+                    "days": 1,
+                    "listDays": 1,
+                    "listQueued": 1160
+                }
+            },
+            "voxnode": {
+                "calls": 380,
+                "answered": 263,
+                "realWaitMeasured": 259,
+                "lost": 117,
+                "queued": 283,
+                "lostQueue": 24,
+                "lostNotServed": 19,
+                "lostMasked": 0,
+                "lostForced": 81,
+                "lostIntro": 0,
+                "lostForcedWait": 81,
+                "lostUnknown": 12,
+                "lossMeasured": true,
+                "other": 0,
+                "realWait": {
+                    "median": 91,
+                    "p90": 150,
+                    "max": 200,
+                    "n": 259
+                },
+                "queueCauses": {
+                    "not_distributed": {
+                        "calls": 161,
+                        "lost": 20
+                    },
+                    "at_once": {
+                        "calls": 104,
+                        "lost": 3
+                    },
+                    "unexplained": {
+                        "calls": 1,
+                        "lost": 1
+                    },
+                    "short": {
+                        "calls": 15,
+                        "lost": 0
+                    },
+                    "other_free": {
+                        "calls": 2,
+                        "lost": 0
+                    },
+                    "not_measured": {
+                        "calls": 0,
+                        "lost": 0
+                    },
+                    "rang": null,
+                    "days": 1,
+                    "listDays": 1,
+                    "listQueued": 283
+                }
+            },
+            "realWait": {
+                "server": {
+                    "median": 9,
+                    "p90": 15,
+                    "max": 68,
+                    "n": 1132
+                },
+                "voxnode": {
+                    "median": 91,
+                    "p90": 150,
+                    "max": 200,
+                    "n": 259
+                }
+            }
+        }
+    ],
+    "weeksSummary": [],
+    "coverage": {
+        "days": 1,
+        "server": {
+            "withCalls": 1,
+            "lossMeasured": 1,
+            "phones": 1
+        },
+        "voxnode": {
+            "withCalls": 1,
+            "lossMeasured": 1,
+            "phones": 1,
+            "list": 1
+        }
+    },
+    "teamSummary": [
+        {
+            "id": "madagascar",
+            "name": "Madagascar",
+            "agentHours": 88.6,
+            "answered": 956,
+            "answeredPct": 68.5,
+            "answeredServer": 786,
+            "answeredVoxnode": 170,
+            "answeredPerHour": 10.8,
+            "talkPct": 49.7,
+            "pauseHours": 4.3,
+            "lunchHours": 1.2,
+            "talkHours": 46.8,
+            "pointedHours": 94.1,
+            "missed": 41,
+            "missedPer100": 4.3,
+            "ringsComplete": 55,
+            "ringsRefused": 0,
+            "ringsCompletePer100": 7,
+            "ringsRefusedPer100": 0,
+            "ringsDays": 1
+        },
+        {
+            "id": "lamia",
+            "name": "Lamia",
+            "agentHours": 61.5,
+            "answered": 398,
+            "answeredPct": 28.5,
+            "answeredServer": 310,
+            "answeredVoxnode": 88,
+            "answeredPerHour": 6.5,
+            "talkPct": 53.9,
+            "pauseHours": 0.9,
+            "lunchHours": 2.5,
+            "talkHours": 35,
+            "pointedHours": 64.9,
+            "missed": 4,
+            "missedPer100": 1,
+            "ringsComplete": 4,
+            "ringsRefused": 0,
+            "ringsCompletePer100": 1.3,
+            "ringsRefusedPer100": 0,
+            "ringsDays": 1
+        },
+        {
+            "id": "maroc",
+            "name": "Maroc",
+            "agentHours": 4,
+            "answered": 41,
+            "answeredPct": 2.9,
+            "answeredServer": 36,
+            "answeredVoxnode": 5,
+            "answeredPerHour": 10.3,
+            "talkPct": 49.5,
+            "pauseHours": 0,
+            "lunchHours": 0,
+            "talkHours": 2,
+            "pointedHours": 4,
+            "missed": 0,
+            "missedPer100": 0,
+            "ringsComplete": 0,
+            "ringsRefused": 0,
+            "ringsCompletePer100": 0,
+            "ringsRefusedPer100": 0,
+            "ringsDays": 1
+        }
+    ],
+    "ringsByAgent": {
+        "days": 1,
+        "agents": [
+            {
+                "agent": "dedi033",
+                "team": "madagascar",
+                "complete": 8,
+                "refused": 0
+            },
+            {
+                "agent": "dedi021",
+                "team": "madagascar",
+                "complete": 6,
+                "refused": 0
+            },
+            {
+                "agent": "dedi019",
+                "team": "madagascar",
+                "complete": 5,
+                "refused": 0
+            },
+            {
+                "agent": "dedi015",
+                "team": "madagascar",
+                "complete": 4,
+                "refused": 0
+            },
+            {
+                "agent": "dedi038",
+                "team": "madagascar",
+                "complete": 4,
+                "refused": 0
+            },
+            {
+                "agent": "dedi004",
+                "team": "madagascar",
+                "complete": 3,
+                "refused": 0
+            },
+            {
+                "agent": "dedi005",
+                "team": "madagascar",
+                "complete": 3,
+                "refused": 0
+            },
+            {
+                "agent": "dedi010",
+                "team": "madagascar",
+                "complete": 3,
+                "refused": 0
+            },
+            {
+                "agent": "dedi016",
+                "team": "madagascar",
+                "complete": 3,
+                "refused": 0
+            },
+            {
+                "agent": "dedi030",
+                "team": "madagascar",
+                "complete": 3,
+                "refused": 0
+            },
+            {
+                "agent": "dedi035",
+                "team": "madagascar",
+                "complete": 3,
+                "refused": 0
+            },
+            {
+                "agent": "dedi009",
+                "team": "madagascar",
+                "complete": 2,
+                "refused": 0
+            },
+            {
+                "agent": "dedi031",
+                "team": "madagascar",
+                "complete": 2,
+                "refused": 0
+            },
+            {
+                "agent": "dedi036",
+                "team": "madagascar",
+                "complete": 2,
+                "refused": 0
+            },
+            {
+                "agent": "prepose950",
+                "team": "lamia",
+                "complete": 2,
+                "refused": 0
+            },
+            {
+                "agent": "dedi014",
+                "team": "madagascar",
+                "complete": 1,
+                "refused": 0
+            },
+            {
+                "agent": "dedi017",
+                "team": "madagascar",
+                "complete": 1,
+                "refused": 0
+            },
+            {
+                "agent": "dedi020",
+                "team": "madagascar",
+                "complete": 1,
+                "refused": 0
+            },
+            {
+                "agent": "dedi022",
+                "team": "madagascar",
+                "complete": 1,
+                "refused": 0
+            },
+            {
+                "agent": "prepose952",
+                "team": "lamia",
+                "complete": 1,
+                "refused": 0
+            },
+            {
+                "agent": "prepose996",
+                "team": "lamia",
+                "complete": 1,
+                "refused": 0
+            }
+        ]
+    },
+    "computedAt": "2026-11-30 21:22",
+    "until": "12:00",
+    "previous": null
+}

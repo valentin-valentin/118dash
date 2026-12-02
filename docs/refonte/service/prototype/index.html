@@ -1,0 +1,1088 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Service</title>
+<link rel="preconnect" href="https://fonts.bunny.net">
+<link href="https://fonts.bunny.net/css?family=inter:400,500,600" rel="stylesheet">
+<!-- Styles du panel, liés tels quels -->
+<link rel="stylesheet" href="../../../../resources/css/theme.css">
+<style>
+/* ═══ Remise à zéro minimale (l'app a celle de Tailwind) ═══ */
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--tx); font-family: var(--ui-font); -webkit-font-smoothing: antialiased; }
+button { font: inherit; cursor: pointer; }
+a { cursor: pointer; }
+
+/* ═══ Bandeau du prototype (hors page) ═══ */
+.proto { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 8px 16px; background: #2b2540; color: #e9e6ff; font: 12px/1.3 var(--ui-font); }
+.proto b { font-weight: 600; color: #fff; margin-right: 4px; }
+.proto .grp { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.proto .grp > span { color: #b9b2e6; margin-right: 2px; }
+.proto button { border: 1px solid #4b4370; background: transparent; color: #e9e6ff; border-radius: 5px; padding: 3px 8px; font-size: 12px; }
+.proto button.on { background: #e9e6ff; color: #2b2540; border-color: #e9e6ff; }
+
+/* ═══ Cadre simple : barre de 200 px, barre du haut de 56 px ═══ */
+.frame { display: flex; min-height: 100vh; background: linear-gradient(to right, var(--bg-side) var(--side-w), var(--bg) var(--side-w)); }
+@media (max-width: 900px) { .frame { background: var(--bg); } }
+.side { flex: none; width: var(--side-w); position: sticky; top: 0; height: 100vh; padding: 0 12px; background: var(--bg-side); border-right: 1px solid var(--line); font-size: 13.5px; }
+.brand { height: var(--top-h); display: flex; align-items: center; gap: 10px; padding: 0 8px; font-weight: 600; font-size: 14px; }
+.logo { width: 24px; height: 24px; border-radius: 7px; background: linear-gradient(135deg, #4f46e5, #6a62ee); color: #fff; font-size: 9.5px; display: inline-flex; align-items: center; justify-content: center; }
+.nav { display: flex; align-items: center; height: 30px; padding: 0 8px; border-radius: 6px; color: var(--acc-ink); background: var(--acc-bg); font-weight: 500; }
+.body { flex: 1; min-width: 0; }
+.top { position: sticky; top: 0; z-index: 15; height: var(--top-h); background: var(--bg); border-bottom: 1px solid var(--line); }
+@media (max-width: 900px) { .side { display: none; } }
+
+/* ═══ Ajouts à theme.css (à reporter s'ils sont retenus) ═══ */
+/* En-têtes de groupe de colonnes (tr.grp) et en-têtes sur deux lignes */
+.ui-table thead tr.grp th { height: 26px; padding-top: 6px; padding-bottom: 0; text-align: left; color: var(--tx-2); border-bottom: 0; }
+.ui-table thead tr.grp th.g { border-bottom: 1px solid var(--line); text-align: center; }
+.ui-table thead tr.grp + tr th { top: calc(var(--top-h) + 26px); }
+.ui-table th.w2 { height: 48px; line-height: 16px; vertical-align: bottom; padding-bottom: 7px; }
+.ui-table th .thsub { font-weight: 400; color: var(--tx-4); font-size: 11.5px; }
+/* Tableaux larges (10 colonnes et plus) : marges intérieures resserrées */
+.ui-sec .ui-h2 { white-space: nowrap; }
+.ui-table.tight th, .ui-table.tight td { padding-left: 9px; padding-right: 9px; }
+.ui-table.tight th:first-child, .ui-table.tight td:first-child { padding-left: 20px; }
+.ui-table.tight th:last-child, .ui-table.tight td:last-child { padding-right: 20px; }
+.ui-table.tight .gs { padding-left: 24px; }
+.ui-table.tight.b2 th:not(:first-child):not(:last-child), .ui-table.tight.b2 td:not(:first-child):not(:last-child) { padding-left: 8px; padding-right: 8px; }
+.ui-table.tight.b2 .gs { padding-left: 22px !important; }
+@media (max-width: 1320px) {
+    .ui-table.tight th:not(:first-child):not(:last-child), .ui-table.tight td:not(:first-child):not(:last-child) { padding-left: 7px; padding-right: 7px; }
+    .ui-table.tight.b2 th:not(:first-child):not(:last-child), .ui-table.tight.b2 td:not(:first-child):not(:last-child) { padding-left: 5px; padding-right: 5px; }
+    .ui-table.tight .gs { padding-left: 16px !important; }
+    .ui-table.tight.b2 .gs { padding-left: 12px !important; }
+}
+@media (max-width: 900px) { .ui-table.tight th:first-child, .ui-table.tight td:first-child { padding-left: 14px; } .ui-table.tight th:last-child, .ui-table.tight td:last-child { padding-right: 14px; } }
+/* Sous-total et lignes en retrait (Appels mis en file) */
+.ui-table .r-sub .lbl { font-weight: 500; }
+.ui-table td.l.in { padding-left: 36px; color: var(--tx-2); }
+/* Rampe neutre de la grille : encre, 0 sans fond */
+:root { --ink-1: color-mix(in srgb, var(--tx) 6%, var(--bg)); --ink-2: color-mix(in srgb, var(--tx) 14%, var(--bg)); --ink-3: color-mix(in srgb, var(--tx) 26%, var(--bg)); --ink-4: color-mix(in srgb, var(--tx) 38%, var(--bg)); --ink-5: color-mix(in srgb, var(--tx) 70%, var(--bg)); }
+/* Contraste du texte ≥ 4,5:1 sur les 5 niveaux, clair et sombre (niveaux 1 à 4 : encre ; niveau 5 : fond) */
+.ui-table.grid th, .ui-table.grid td { padding-left: 6px; padding-right: 6px; }
+.ui-table.grid th:first-child, .ui-table.grid td:first-child { padding-left: 20px; padding-right: 14px; }
+.ui-table.grid th:last-child, .ui-table.grid td:last-child { padding-right: 20px; }
+.ui-table.grid td.c { border-right: 0; padding-top: 0; padding-bottom: 0; height: 32px; vertical-align: middle; text-align: center; cursor: pointer; }
+.ui-table.grid th:not(.l) { text-align: center; }
+.ui-table.grid td.c:hover { box-shadow: inset 0 0 0 1.5px var(--acc); }
+/* Jour fermé : colonne étroite grisée ; hors heures d'ouverture : « — » */
+.ui-table.grid .closedcol { width: 64px; min-width: 64px; max-width: 64px; padding-left: 6px !important; padding-right: 6px !important; background: var(--bg-sub); cursor: default; }
+.ui-table.grid td.c.closedcol:hover, .ui-table.grid td.c.out:hover { box-shadow: none; }
+.ui-table.grid td.c.out { color: var(--tx-4); cursor: default; }
+html.dark { --ink-1: color-mix(in srgb, var(--tx) 14%, var(--bg)); --ink-2: color-mix(in srgb, var(--tx) 20%, var(--bg)); }
+.ink-1 { background: var(--ink-1); } .ink-2 { background: var(--ink-2); } .ink-3 { background: var(--ink-3); } .ink-4 { background: var(--ink-4); color: var(--tx); } .ink-5 { background: var(--ink-5); color: var(--bg); font-weight: 500; }
+.ui-table.grid td.c.pos { color: var(--tx-2); }
+.ui-table.b2 td.c, .ui-table.b2 th.ink { width: 64px; min-width: 64px; }
+.ui-table.b2 td.c.zero, .ui-table.b2 td.c.zero .v { color: var(--tx-4); }
+/* 0 en encre la plus claire (grille et colonne des agents du bloc 2) */
+.ui-table td.zero, .ui-table td.zero .v { color: var(--tx-4); }
+/* Bloc 3 : classement pas encore calculé pour une plateforme */
+/* Bloc dont la carte a la largeur de son tableau : titre et outils au-dessus de la carte */
+.ui-block.fitblock { align-self: flex-start; max-width: 100%; }
+.ui-block.fitblock .ui-card.fit { align-self: stretch; }
+.ui-block.fitblock .ui-card.fit .ui-table { width: 100%; }
+.ui-more { white-space: nowrap; }
+.ui-legend i.ink-0 { box-shadow: inset 0 0 0 1px var(--line-2); }
+/* Menu de mesure (280 px, intercalaires) */
+.mm { position: relative; }
+.ui-pop.m280 { width: 280px; max-height: none; }
+.pop-sec { padding: 8px 9px 4px; font-size: 11.5px; font-weight: 500; color: var(--tx-3); }
+.pop-sec:not(:first-child) { margin-top: 4px; border-top: 1px solid var(--line); padding-top: 9px; }
+.chev { display: inline-block; vertical-align: -2px; }
+/* Choix de la période (comme DayStepper) */
+.stepper { display: inline-flex; align-items: center; height: 34px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--bg); box-shadow: var(--shadow-1); color: var(--tx); }
+.arr { width: 32px; height: 100%; border: 0; background: transparent; color: var(--tx-2); display: inline-flex; align-items: center; justify-content: center; }
+.arr:hover { color: var(--tx); background: var(--bg-hover); }
+.dv { display: inline-flex; align-items: center; justify-content: center; height: 100%; min-width: 196px; padding: 0 10px; border-left: 1px solid var(--line); border-right: 1px solid var(--line); font-weight: 600; font-size: 14px; }
+.fresh { font-size: 12.5px; color: var(--tx-3); }
+/* Fenêtre de détail (copie de kit/DetailDialog.vue et de la journée d'un agent de Live) */
+.overlay { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-start; justify-content: center; padding: 64px 24px; background: var(--overlay); overflow-y: auto; }
+.dialog { width: min(1040px, 100%); border-radius: 12px; background: var(--bg); color: var(--tx); box-shadow: 0 0 0 1px var(--line-2), 0 24px 60px -12px rgba(0, 0, 0, 0.35); overflow: hidden; font-family: var(--ui-font); font-size: 13.5px; font-feature-settings: 'tnum' 1, 'cv11' 1; }
+.dialog.wide2 { width: min(1200px, 100%); }
+.dlg-h { display: flex; align-items: flex-start; gap: 16px; padding: 20px 20px 16px; border-bottom: 1px solid var(--line); }
+.dlg-h > div { flex: 1; }
+.dlg-h h3 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.012em; }
+.dlg-h p { margin: 2px 0 0; font-size: 13px; color: var(--tx-3); }
+.dlg-b { max-height: calc(100vh - 220px); overflow: auto; }
+.dlg { display: flex; flex-direction: column; gap: 22px; padding: 18px 20px 24px; }
+.dlg .ui-table { border-radius: 8px; box-shadow: 0 0 0 1px var(--line); }
+.dlg .ui-table th { position: static; }
+.dlg .box { align-self: flex-start; max-width: 100%; overflow-x: auto; }
+.dlg .box .ui-table { width: auto; }
+.dlg .box .ui-table th:not(.l), .dlg .box .ui-table td:not(.l) { padding-left: 32px; }
+.dlg > div { align-self: flex-start; max-width: 100%; }
+.dlg > p { align-self: stretch; }
+/* Fenêtre en deux colonnes ; les tableaux y prennent la largeur de leur colonne */
+/* Fenêtre d'une demi-heure ou d'une case : une colonne, tableaux collés aux bords (comme le Dashboard) */
+.dlg.flush { padding: 0 0 8px; gap: 0; }
+.dlg.flush > .h4 { margin: 0; padding: 18px 20px 8px; }
+.dlg.flush > .ui-table { align-self: stretch; width: 100%; border-radius: 0; box-shadow: none; table-layout: fixed; }
+.dlg.flush > .ui-table th:first-child, .dlg.flush > .ui-table td:first-child { width: 34%; overflow: hidden; text-overflow: ellipsis; }
+.dlg.flush > .ui-table.b3 th:first-child, .dlg.flush > .ui-table.b3 td:first-child { width: 34%; }
+.in2 { padding-left: 14px; }
+.dlg.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px 24px; align-items: start; }
+.dlg.two > div { align-self: start; }
+.dlg .col { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+.dlg .wide { grid-column: 1 / -1; }
+.dlg.two .col .box { align-self: stretch; }
+.dlg.two .col .box .ui-table { width: 100%; }
+.dlg.two .col .box .ui-table th:not(.l), .dlg.two .col .box .ui-table td:not(.l) { padding-left: 14px; }
+.dlg.two .col .box .ui-table th:first-child, .dlg.two .col .box .ui-table td:first-child { padding-left: 14px; }
+.dlg.two .col .box .ui-table th:last-child, .dlg.two .col .box .ui-table td:last-child { padding-right: 14px; }
+.dlg.two .col .box .ui-table td.l.in { padding-left: 30px; }
+.dlg .r-grp td { background: var(--bg-sub); padding-top: 6px; padding-bottom: 6px; vertical-align: middle; }
+.ui-btn.sm { height: 24px; padding: 0 8px; font-size: 12px; }
+.ex-top { display: flex; justify-content: flex-end; }
+.dlg .wide.full .box { align-self: stretch; }
+.dlg .wide.full .box .ui-table { width: 100%; }
+/* Bloc 3 : la part, en gris, à côté du nombre d'appels */
+.ui-table.b3 td.pt { color: var(--tx-3); padding-left: 10px !important; }
+.ui-table.b3 th.pt { padding-left: 10px !important; }
+@media (max-width: 900px) { .dlg.two { grid-template-columns: minmax(0, 1fr); } }
+/* Téléphone : la première colonne reste en place quand le tableau défile */
+@media (max-width: 900px) {
+    .ui-table th:first-child, .ui-table td:first-child { position: sticky; left: 0; z-index: 1; background: var(--bg); box-shadow: 1px 0 0 var(--line); white-space: nowrap; }
+}
+@media (max-width: 640px) {
+    .ui-table .r-total td:first-child { background: var(--bg-sub); }
+}
+.dlg-grid { display: flex; flex-wrap: wrap; gap: 22px 24px; align-items: flex-start; }
+.dlg-grid > div { max-width: 100%; }
+@media (max-width: 900px) { .dlg-grid { grid-template-columns: minmax(0, 1fr); } }
+.dlg .fitbox { align-self: flex-start; max-width: 100%; overflow-x: auto; }
+.dlg .fitbox .ui-table { width: auto; }
+.dlg .fitbox .ui-table th:not(.l), .dlg .fitbox .ui-table td:not(.l) { padding-left: 32px; }
+.h4 { display: flex; align-items: baseline; gap: 12px; margin: 0 0 8px; font-size: 13.5px; font-weight: 600; }
+.h4 .ui-more { margin-left: auto; font-size: 12.5px; }
+.dlg .ui-table th.l.grp-row, .dlg td.grp-row { color: var(--tx-3); font-size: 12px; padding-top: 10px; padding-bottom: 4px; }
+.wd { display: inline-block; width: 34px; color: var(--tx-3); }
+.dim-l { color: var(--tx-2); }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+@media (max-width: 900px) { .overlay { padding: 12px 8px; } .dlg-h { padding: 14px 14px 12px; } .dlg { padding: 14px; } .dlg-b { max-height: calc(100vh - 120px); } .dv { min-width: 0; } }
+</style>
+</head>
+<body>
+<div class="proto" id="proto"></div>
+<div class="frame">
+  <nav class="side"><div class="brand"><span class="logo">118</span>118dash</div><div class="nav">Service</div></nav>
+  <div class="body"><header class="top"></header><main id="app"></main></div>
+</div>
+<div id="dlg"></div>
+<script src="data.js"></script>
+<script>
+'use strict'
+const DATA = window.DATA
+
+// ─── Formats (Dashboard et Live) ─────────────────────────────────────────────
+const nf = (n, dec = 0) => (n == null || Number.isNaN(n) ? '—' : Number(n).toLocaleString('fr-FR', { minimumFractionDigits: dec, maximumFractionDigits: dec }))
+const pc = (v, d = 1) => (v == null ? '—' : `${nf(v, d)} %`)
+const pad = (n) => String(n).padStart(2, '0')
+// « 1 min 12 », « 45 s » (Live), partout
+const wait = (sec) => { if (sec == null) return '—'; const s = Math.round(sec); const m = Math.floor(s / 60); return m ? `${m} min ${pad(s % 60)}` : `${s % 60} s` }
+// Heures d'agents : « 229 h 54 »
+const hh = (h) => { if (h == null) return '—'; const m = Math.round(h * 60); return `${nf(Math.floor(m / 60))} h ${pad(m % 60)}` }
+const ag1 = (v) => (v == null ? '—' : nf(v, 1)) // agents en moyenne : une décimale
+const agi = (v) => (v == null ? '—' : nf(v, 0)) // agents comptés (9 min sur 10, le plus fort) : entiers
+const n01 = (v) => (v == null ? '—' : nf(v, Number.isInteger(v) ? 0 : 1)) // appels ou minutes
+const avg1 = (v) => (v == null ? '—' : nf(v, S.view === 'weeks4' ? 1 : Number.isInteger(v) ? 0 : 1)) // moyennes d'agents ou de minutes : une décimale
+const avgV = (v) => (v == null ? '—' : nf(Math.round(v))) // volumes par jour (appels, perdus) : arrondis
+// Tranche de durée : « 5 à 30 s », « 30 s à 1 min », « 1 à 2 min », « 8 min et plus »
+const rng = (a, b) => {
+    const u = (s) => (s >= 60 ? `${s / 60} min` : `${s} s`)
+    if (b == null) return `${u(a)} et plus`
+    if (a === 0) return `moins de ${u(b)}`
+    if (a < 60 && b <= 60 && b < 60) return `${a} à ${b} s`
+    if (a >= 60) return `${a / 60} à ${b / 60} min`
+    return `${u(a)} à ${u(b)}`
+}
+const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+const WD = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam']
+const WDL = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi']
+const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']
+const MS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.']
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1)
+const parse = (s) => new Date(`${s}T12:00:00`)
+const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return ymd(d) }
+const longDate = (s) => { const d = parse(s); return `${WDL[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}` }
+const dnum = (d) => (d.getDate() === 1 ? '1er' : d.getDate())
+const shortDate = (s) => { const d = parse(s); return `${dnum(d)} ${MS[d.getMonth()]}` }
+const slotEnd = (s) => { const [h, m] = s.split(':').map(Number); const t = h * 60 + m + 30; return `${pad(Math.floor(t / 60))}:${pad(t % 60)}` }
+const isoWeek = (s) => { const d = parse(s); const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7)); return Math.ceil(((t - new Date(Date.UTC(t.getUTCFullYear(), 0, 1))) / 86400000 + 1) / 7) }
+const CHEV_R = '<svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>'
+const CHEV_L = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>'
+const CHEV_D = '<svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>'
+const X_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>'
+
+// ─── État (le bandeau du prototype et les choix de la page) ──────────────────
+const S = {
+    view: 'day', theme: 'light', color: 'none', gridDef: 'shortHigh',
+    pf: 'server', gridPf: null, gridTeam: 'all', b2Team: 'all', gridM: null, menu: false,
+    cmp: { b1: 'delta', dd: 'delta', tm: 'delta' }, dlg: null,
+}
+const LOADED_AT = Date.now()
+const fresh = () => { const a = Math.round((Date.now() - LOADED_AT) / 1000); return a < 5 ? "Actualisé à l'instant" : `Actualisé il y a ${a} s` }
+
+const VIEWS = {
+    day: { kind: 'day', cur: DATA.day, prev: DATA.dayPrev, date: '2026-11-26' },
+    today: { kind: 'day', cur: DATA.today, prev: DATA.todayPrev, date: '2026-11-26', today: true, until: '12:00' },
+    week: { kind: 'week', cur: DATA.week, prev: DATA.week.previous },
+    weeks4: { kind: 'weeks', cur: DATA.weeks4, prev: DATA.weeks4.previous },
+    closed: { kind: 'day', cur: DATA.closed, prev: null, date: '2026-11-29', closed: true },
+}
+const V = () => VIEWS[S.view]
+const PF = { server: 'Notre serveur', voxnode: 'Voxnode', both: 'Tout le centre' }
+
+// ─── Classement des appels mis en file (queueCauses) ────────────────────────
+// Objet { catégorie: {calls, lost} } ; [] ou null : pas calculé. Les champs qui ne sont pas des catégories (days…) sont ignorés.
+// Calculé : au moins une catégorie, ou aucun appel mis en file. Une catégorie absente vaut 0 ; null : « — ».
+const qcCats = (qc) => Object.entries(qc).filter(([, n]) => n && typeof n === 'object' && 'calls' in n)
+const qcObj = (x) => { const q = x?.queueCauses; return q && typeof q === 'object' && !Array.isArray(q) ? q : null }
+const qcSum = (qc, k) => qcCats(qc).reduce((a, [, n]) => a + (n[k] ?? 0), 0)
+const qcGet = (qc, k) => (!(k in qc) ? { calls: 0, lost: 0 } : qc[k] && typeof qc[k] === 'object' ? qc[k] : null)
+const RANG = 'rang' // catégorie 5 (agent sonné, pas décroché), notre serveur seulement : nom à confirmer avec voxnode118
+const qcFree = (qc) => { const nd = qcGet(qc, 'not_distributed'); return nd ? { calls: nd.calls + (qc[RANG]?.calls ?? 0), lost: nd.lost + (qc[RANG]?.lost ?? 0) } : null }
+// Le classement existe-t-il pour cette plateforme sur la période ?
+const hasQc = (P, p) => !!qcObj(P.fate?.[p])
+
+// ─── Écart : valeur, et dessous l'écart (ou la valeur comparée), rien d'autre ─
+// Un tableau note s'il a des valeurs sans comparaison (dit une fois dans le sous-titre)
+const NOCMP = { hit: false }
+const NOCMP_TXT = 'sans comparaison : relevés incomplets'
+function variation(cur, prev, kind) {
+    if (cur == null || prev == null || (kind === 'pct' && !prev)) return null
+    const diff = kind === 'pct' ? ((cur - prev) / prev) * 100 : cur - prev
+    if (kind === 's') {
+        const d = Math.round(diff)
+        return { diff: d, rel: prev ? (Math.abs(d) / prev) * 100 : 0, text: d === 0 ? '0 s' : `${d > 0 ? '+' : '−'}${wait(Math.abs(d))}`, dir: d === 0 ? 'flat' : d > 0 ? 'up' : 'down' }
+    }
+    const flat = Math.abs(diff) < 0.05
+    if (kind === 'n') return { diff, text: `${flat ? '' : diff > 0 ? '+' : '−'}${nf(Math.abs(diff), Number.isInteger(diff) ? 0 : 1)}`, dir: flat ? 'flat' : diff > 0 ? 'up' : 'down' }
+    return { diff, text: `${flat ? '' : diff > 0 ? '+' : '−'}${nf(Math.abs(diff), 1)}${kind === 'pt' ? ' pt' : ' %'}`, dir: flat ? 'flat' : diff > 0 ? 'up' : 'down' }
+}
+// Couleur selon la qualité : seulement les colonnes qui ont un sens (taux, attentes, rapports) ; les comptes restent gris.
+// sense : 'bad' (une hausse dégrade), 'good' (une hausse améliore), null (compte, volume)
+function colorOf(vr, kind, sense, mode) {
+    if (!vr || mode !== 'delta' || vr.dir === 'flat' || S.color === 'none') return ''
+    const big = kind === 'pt' ? Math.abs(vr.diff) >= 2 : kind === 's' ? vr.rel >= 10 : Math.abs(vr.diff) >= 10
+    if (!big) return ''
+    if (S.color === 'dashboard') return vr.dir
+    if (!sense) return ''
+    return (vr.dir === 'up') === (sense === 'good') ? 'up' : 'down'
+}
+// comp : { ok } ou { ok: false, why } — sans écart, la ligne dessous porte « — »
+function cell(fmt, v, p, kind, sense, mode, comp = { ok: true }, tipMore = '') {
+    if (v == null) return { v: '—', c: '', tip: tipMore || undefined }
+    if (!kind) return { v: fmt(v), c: '', tip: tipMore || undefined }
+    if (!comp.ok) { NOCMP.hit = true; return { v: fmt(v), c: '', tip: [tipMore, comp.why].filter(Boolean).join(' · ') || undefined } }
+    const vr = variation(v, p, kind)
+    if (!vr) return { v: fmt(v), c: '', tip: [tipMore, 'Pas de valeur à comparer'].filter(Boolean).join(' · ') }
+    return { v: fmt(v), c: mode === 'delta' ? vr.text : fmt(p), dir: colorOf(vr, kind, sense, mode), tip: [tipMore, `Comparé : ${fmt(p)} (${vr.text})`].filter(Boolean).join(' · ') }
+}
+const isZero = (v) => v === '0' || v === '0,0'
+const td = (c, cls = '') => `<td class="${cls} ${isZero(c.v) ? 'zero' : ''}"${c.tip ? ` title="${esc(c.tip)}"` : ''}><div class="v">${c.v}</div>${c.c ? `<div class="d ${c.dir ?? ''}">${c.c}</div>` : ''}</td>`
+const td1 = (v, cls = '', tip) => `<td class="${cls} ${isZero(v) ? 'zero' : ''}"${tip ? ` title="${esc(tip)}"` : ''}><div class="v">${v}</div></td>`
+const seg = (act, opts, on, label) => `<div class="ui-seg" role="group" aria-label="${esc(label)}">${opts.map(([k, l]) => `<button type="button" class="${k === on ? 'on' : ''}" data-act="${act}" data-v="${k}">${l}</button>`).join('')}</div>`
+const cmpSeg = (k) => seg('cmp', [['delta', 'Écart'], ['prev', 'Valeur comparée']].map(([v, l]) => [`${k}:${v}`, l]), `${k}:${S.cmp[k]}`, 'Sous chaque valeur')
+const pfSeg = (withAll = false, on = S.pf, act = 'pf') => seg(act, [['server', 'Notre serveur'], ['voxnode', 'Voxnode'], ...(withAll ? [['both', 'Tout le centre']] : [])], on, 'Plateforme').replace('data-v="both">', `data-v="both" title="Solde des deux plateformes, minute par minute : pas la somme de leurs chiffres">`)
+
+// ─── Chiffres d'une plateforme : fate (période), weeksSummary[i] (semaine), days[i] (jour) ──
+// Mis en file (queued), perdus en attendant un agent, jamais servis, masqués, attente et classement : rangés par demi-heure
+// d'entrée en file par l'API. cov : jours ouverts (open) ; plateforme avec appels tous les jours (v) ; pertes mesurées tous
+// les jours (q, qn jours) ; les deux plateformes avec appels tous les jours (pf)
+function pfFacts(x, cov) {
+    if (!x) return null
+    const qc = qcObj(x)
+    const q = cov.qn > 0
+    return {
+        calls: x.calls, answered: x.answered, lost: x.lost, other: x.other,
+        pct: q && x.queued ? (x.lostQueue / x.queued) * 100 : null, pctN: { lq: x.lostQueue, mis: x.queued },
+        lq: q ? x.lostQueue : null, ns: q ? x.lostNotServed : null, intro: q ? x.lostForced : null, unk: x.lostUnknown,
+        p90: x.realWait?.p90 ?? null, med: x.realWait?.median ?? null, max: x.realWait?.max ?? null, n: x.realWait?.n ?? null,
+        free: qc ? qcFree(qc)?.calls ?? null : null, cov,
+    }
+}
+// Couverture d'une période (coverage de l'API ; voxnode.list est ignoré : inconnu dans ces données)
+function periodCov(C, p) {
+    const pf = C.server.withCalls === C.days && C.voxnode.withCalls === C.days
+    if (p === 'all') { const qn = Math.max(C.server.lossMeasured, C.voxnode.lossMeasured); return { open: C.days, v: true, q: C.server.lossMeasured === C.days && C.voxnode.lossMeasured === C.days, qn, pf: true } }
+    return { open: C.days, v: C[p].withCalls === C.days, q: C[p].lossMeasured === C.days, qn: C[p].lossMeasured, pf }
+}
+function periodFacts(P, p) {
+    if (!P.coverage?.days) return null
+    if (p !== 'all') return pfFacts(P.fate[p], periodCov(P.coverage, p))
+    // Total = somme des lignes (taux = somme / somme) ; la couverture est dite en note sous le bloc
+    const x = pfFacts(P.fate.all, periodCov(P.coverage, 'all'))
+    x.p90 = x.med = x.max = x.n = null
+    return x
+}
+function weekFacts(w, p) {
+    if (!w?.[p]) return null
+    const dd = (q) => w[q].days ?? { calls: 0, loss: 0 }
+    const o = w.openDays
+    return pfFacts(w[p], { open: o, v: dd(p).calls === o, q: dd(p).loss === o, qn: dd(p).loss, pf: dd('server').calls === o && dd('voxnode').calls === o })
+}
+function dayFacts(d, p) {
+    if (!d || d.closed) return null
+    return pfFacts(d[p], { open: 1, v: d[p]?.calls > 0, q: !!d[p]?.realWait, qn: d[p]?.realWait ? 1 : 0, pf: d.server?.calls > 0 && d.voxnode?.calls > 0 })
+}
+// Quelles couvertures une colonne demande pour avoir un écart (des deux côtés, même nombre de jours)
+function compFor(c, x, y, p) {
+    if (!y) return { ok: false, why: 'Pas de période comparée' }
+    const need = [...(c.need ?? [])]
+    if (p !== 'all' && c.pfNeed) need.push('pf')
+    const miss = need.filter((k) => !x.cov[k] || !y.cov[k])
+    if (x.cov.open !== y.cov.open) return { ok: false, why: `${x.cov.open} jours ouverts contre ${y.cov.open} : pas d'écart` }
+    if (!miss.length) return { ok: true }
+    const why = miss.includes('pf') ? "La période comparée n'a pas les deux plateformes tous les jours : pas d'écart"
+        : miss.includes('q') ? "Mesure absente certains jours d'une des deux périodes : pas d'écart" : 'Plateforme sans appels certains jours : pas d’écart'
+    return { ok: false, why }
+}
+
+// ─── Colonnes du bloc 1 (et de Jour par jour / Semaine par semaine) ─────────
+// need : couvertures exigées pour l'écart ; pfNeed : par plateforme, la période comparée doit avoir les deux plateformes
+const B1_COLS = [
+    { k: 'calls', label: 'Appels', f: (v) => nf(v), kind: 'pct', need: ['v'], pfNeed: true, tip: "Appels aux heures d'ouverture, sans les tests ni l'agent IA (donc différents du Dashboard) = décrochés + perdus + ni décrochés ni perdus" },
+    { k: 'answered', label: 'Décrochés', f: (v) => nf(v), kind: 'pct', need: ['v'], pfNeed: true, tip: 'Appels décrochés par un agent' },
+    { k: 'pct', label: 'En % des<br>mis en file', f: (v) => pc(v), kind: 'pt', sense: 'bad', need: ['q'], gs: true, strong: true, grp: 'lq', tip: "Perdus en attendant un agent / mis en file (passés en file d'attente d'un agent, distribués aussitôt compris). Voxnode depuis le 9/11. Moment inconnu hors du calcul. Total : somme des perdus / somme des mis en file des deux plateformes, chacune sur ses jours mesurés" },
+    { k: 'lq', label: 'Appels', f: (v) => nf(v), kind: 'pct', need: ['q'], pfNeed: true, grp: 'lq', tip: "Raccrochés en attendant un agent, après l'attente imposée" },
+    { k: 'ns', label: 'Dont jamais servis<br>dans la journée', f: (v) => nf(v), kind: 'pct', need: ['q'], pfNeed: true, grp: 'lq', tip: "Parmi les perdus en attendant un agent : numéro non servi avant la fin du jour, sur les deux plateformes ; numéros masqués exclus" },
+    { k: 'intro', label: 'Avant la file', f: (v) => nf(v), kind: 'pct', need: ['q'], pfNeed: true, gs: true, grp: 'other', tip: "Avant la file (accueil et attente imposée) : raccrochés pendant le message d'accueil ou l'attente imposée (voulue) ; aucun agent, mais pas faute d'agents" },
+    { k: 'unk', label: 'Moment<br>inconnu', f: (v) => nf(v), kind: 'pct', need: ['q'], pfNeed: true, grp: 'other', tip: 'Perdus dont le moment où ils ont raccroché n’est pas mesuré, jours non mesurés compris' },
+    { k: 'p90', label: '9 sur 10', f: wait, kind: 's', sense: 'bad', need: ['q'], gs: true, grp: 'wait', tip: "Attente d'un agent, sonnerie comprise, que 9 décrochés sur 10 n'ont pas dépassée. Décrochés seulement ; Voxnode à 10 s près" },
+    { k: 'med', label: 'Médiane', f: wait, kind: 's', sense: 'bad', need: ['q'], grp: 'wait', tip: "Attente d'un agent, sonnerie comprise, que la moitié des décrochés n'a pas dépassée. Voxnode à 10 s près" },
+]
+const B1_GRPS = { lq: ['Perdus en attendant un agent', 'Raccrochés en attendant un agent, après l’attente imposée'], other: ['Autres perdus', 'Perdus avant la file (accueil et attente imposée), ou à un moment non mesuré'], wait: ["Attente d'un agent", 'Décrochés seulement, sonnerie comprise ; Voxnode à 10 s près ; jamais cumulée entre plateformes'] }
+function grpRow(cols, groups, lead = 1) {
+    const g = []
+    let i = 0
+    while (i < cols.length) {
+        const c = cols[i]
+        if (!c.grp) { g.push(`<th class="${c.gs ? 'gs' : ''}"></th>`); i++; continue }
+        let n = 0
+        while (cols[i + n]?.grp === c.grp) n++
+        g.push(`<th class="g ${c.gs ? 'gs' : ''}" colspan="${n}" title="${esc(groups[c.grp][1])}">${groups[c.grp][0]}</th>`)
+        i += n
+    }
+    return `<tr class="grp">${'<th></th>'.repeat(lead)}${g.join('')}</tr>`
+}
+function b1Head(first, extraCols = []) {
+    const cols = [...B1_COLS, ...extraCols]
+    return `<thead>${grpRow(cols, B1_GRPS)}<tr><th class="l w2">${first}</th>${cols.map((c) => `<th class="w2 ${c.gs ? 'gs' : ''}" title="${esc(c.tip)}">${c.label}</th>`).join('')}</tr></thead>`
+}
+function b1Cells(x, y, mode, p) {
+    return B1_COLS.map((c) => {
+        const cls = [c.gs && 'gs', c.strong && 'strong'].filter(Boolean).join(' ')
+        if (!x) return td({ v: '—', c: '' }, cls)
+        let more = ''
+        if (c.k === 'pct' && x.pctN?.mis) more = `${nf(x.pctN.lq)} perdus / ${nf(x.pctN.mis)} mis en file${p === 'all' ? ' (somme des deux plateformes)' : ''}${x.fast ? ` ; dont ${nf(x.fast)} perdus en moins de 5 s en attendant un agent` : ''}`
+        if (c.k === 'lq' && x.fast) more = `Dont ${nf(x.fast)} perdus en moins de 5 s, surtout des appels sans attente imposée (prioritaires)`
+        if (c.k === 'p90' && x.n) more = `Sur ${nf(x.n)} décrochés mesurés · la plus longue : ${wait(x.max)}`
+        if (c.k === 'med' && p === 'voxnode') more = "Chez Voxnode : attente en deux temps : une partie des appels est prise aussitôt, les autres restent 1 à 3 min en file ; la médiane peut valoir 0 s"
+        if (c.k === 'unk' && p === 'voxnode') more = "Chez Voxnode : raccrochés avant d'apparaître chez Voxnode (en général pendant l'accueil), et tous les perdus des jours non mesurés"
+        if ((c.k === 'p90' || c.k === 'med') && p === 'voxnode') more = [more, "Chez Voxnode : attente dans leur file après l'attente imposée ; valeur et écart à 10 s près"].filter(Boolean).join(' · ')
+        if (c.k === 'calls' && x.share != null) more = `${pc(x.share)} des appels · ${nf(x.answered)} décrochés + ${nf(x.lost)} perdus + ${nf(x.other)} ni décrochés ni perdus`
+        let comp = compFor(c, x, y, p)
+        if (x.pfCompOut) x.pfCompOut[c.k] = comp
+        if (p === 'all' && comp.ok && x.pfComp && !x.pfComp.every((pc0) => pc0[c.k]?.ok)) comp = { ok: false, why: "Une plateforme n'est pas mesurée sur toute la période comparée : pas d'écart sur le Total" }
+        // 0 contre 0 (ou rien à comparer) : pas d'écart
+        if (comp.ok && variation(x[c.k], y?.[c.k], c.kind) == null) comp = { ok: false, why: x[c.k] === 0 && y?.[c.k] === 0 ? "0 contre 0 : pas d'écart" : 'Pas de valeur à comparer' }
+        // Voxnode : écart d'attente sous la précision de sa liste (10 s)
+        if (p === 'voxnode' && c.kind === 's' && comp.ok && x[c.k] != null && y?.[c.k] != null && Math.abs(x[c.k] - y[c.k]) < 10) comp = { ok: false, why: "Écart sous la précision de Voxnode (10 s)" }
+        return td(cell(c.f, x[c.k], y?.[c.k], c.kind, c.sense, mode, comp, more), cls)
+    }).join('')
+}
+// Couverture, dite dans le sous-titre : « file de Voxnode mesurée 18 jours sur 24 »
+function covText(C, only) {
+    if (!C?.days) return ''
+    const part = (only ? [only] : ['server', 'voxnode']).filter((p) => C[p].lossMeasured < C.days)
+    return part.length ? `pertes mesurées : ${part.map((p) => `${p === 'server' ? 'notre serveur' : 'Voxnode'} ${C[p].lossMeasured} j`).join(', ')} sur ${C.days}` : ''
+}
+
+// ─── Bloc 1. Le service ─────────────────────────────────────────────────────
+function subVs() {
+    const v = V()
+    if (v.kind === 'day') return `aux heures d'ouverture${v.until ? `, jusqu'à ${v.until}` : ''} · vs ${longDate(v.prev.from)}`
+    if (v.kind === 'week') return `aux heures d'ouverture · vs semaine du ${parse(v.prev.from).getDate()} ${MONTHS[parse(v.prev.from).getMonth()]}`
+    return `aux heures d'ouverture · vs ${shortDate(v.prev.from)} – ${shortDate(v.prev.to)}`
+}
+function block1() {
+    const v = V()
+    if (v.closed) {
+        const oh = v.cur.days[0]?.outsideHours ?? v.cur.fate.outsideHours.calls
+        return `<section class="ui-block"><div class="ui-sec"><h2 class="ui-h2">Le service</h2><div class="ui-sec-tools"><a class="ui-more" data-act="calls">Détail des appels${CHEV_R}</a></div></div><p class="ui-note">Service fermé ce jour-là : ${nf(oh)} appels hors heures d'ouverture.</p></section>`
+    }
+    const mode = S.cmp.b1
+    NOCMP.hit = false
+    const H = v.cur.hangups
+    const fast = (p) => (H ? (p === 'all' ? H.server[0].queue + H.voxnode[0].queue : H[p][0].queue) : null)
+    // Les plateformes d'abord (pour savoir si leurs colonnes ont un écart), le Total en tête
+    const comps = {}
+    const html = {}
+    for (const [p, label] of [['server', 'Notre serveur'], ['voxnode', 'Voxnode'], ['all', 'Total']]) {
+        const x = periodFacts(v.cur, p)
+        const y = v.prev ? periodFacts(v.prev, p) : null
+        if (x) x.fast = fast(p)
+        if (p !== 'all' && x) { x.share = v.cur.fate.all.calls ? (x.calls / v.cur.fate.all.calls) * 100 : null; comps[p] = {}; x.pfCompOut = comps[p] }
+        if (p === 'all' && x) x.pfComp = [comps.server, comps.voxnode]
+        html[p] = `<tr class="${p === 'all' ? 'r-total' : 'r-plain'}"><td class="l"><div class="lbl">${label}</div></td>${b1Cells(x, y, mode, p)}</tr>`
+    }
+    const rows = html.all + html.server + html.voxnode
+    const cov = covText(v.cur.coverage)
+    const C = v.cur.coverage
+    const covS = cov ? ['server', 'voxnode'].filter((q) => C[q].lossMeasured < C.days).map((q) => `Pertes de ${q === 'server' ? 'notre serveur' : 'Voxnode'} mesurées ${C[q].lossMeasured} jours sur ${C.days}.`).join(' ') + ' Les perdus des jours non mesurés sont comptés en moment inconnu.' : ''
+    const notes = [covS, S.color === 'none' ? '' : 'Écart en couleur à partir de ±10 % ou ±2 pt.'].filter(Boolean).join(' ')
+    const tools = `<div class="ui-sec-tools">${cmpSeg('b1')}<a class="ui-more" data-act="calls">Détail des appels${CHEV_R}</a></div>`
+    return `<section class="ui-block"><div class="ui-sec"><h2 class="ui-h2">Le service</h2><span class="ui-sec-sub">${subVs()}</span>${tools}</div>
+        <div class="ui-card"><table class="ui-table tight">${b1Head('Plateforme')}<tbody>${rows}</tbody></table></div>${notes ? `<p class="ui-note">${notes}</p>` : ''}</section>`
+}
+
+// ─── Bloc 2. Demi-heure par demi-heure (vue Jour) ───────────────────────────
+// Mesure signée : « − » agents manquants, « + » libres sans client (un seul des deux est non nul, 9 min sur 10)
+const signed = (lv) => (lv?.shortHigh == null && lv?.surplusLow == null ? null : lv?.shortHigh?.value > 0 ? -lv.shortHigh.value : lv?.surplusLow?.value ?? 0)
+const fmtSigned = (v) => (v == null ? '—' : v < 0 ? `−${nf(-v)}` : v > 0 ? `+${nf(v)}` : '0')
+const SHORT_TIP = "Agents manquants (1 min sur 10) : au moins une minute sur dix de la demi-heure, il manquait au moins ce nombre d'agents libres pour les clients en attente. Un agent qui sonne pour un client n'est disponible pour personne d'autre"
+const VOX_SHORT = "Chez Voxnode, ce manque vient en partie de leur file : des clients y restent en attente alors que des agents sont libres"
+const shortTip = (p) => (p === 'voxnode' ? VOX_SHORT : '')
+const WORST_TIP = "Manque au pire moment : le plus grand nombre de clients en attente au-delà des agents libres, sur une minute de la demi-heure (moyenne par jour sur plusieurs jours). Un agent qui sonne pour un client n'est disponible pour personne d'autre"
+const worstTip = (sh) => (sh ? `Pire moment : ${n01(sh.maxAvg)} clients sans agent libre${sh.maxDays > 1 ? ` en moyenne sur ${sh.maxDays} jours ; record de la période : ${nf(sh.max)}` : ''} · ${n01(sh.minutes)} minutes en manque${sh.maxDays > 1 ? ' par jour' : ''}` : '')
+const SIGNED_TIP = "Agents manquants ou libres, 9 min sur 10. Manquants (−) : clients en attente au-delà des agents libres, au plus, 9 minutes sur 10. Libres sans client (+) : agents libres au-delà des clients en attente, au moins, 9 minutes sur 10. Un agent qui sonne pour un client n'est disponible pour personne d'autre"
+function signedTip(v, p) {
+    if (v == null) return ''
+    if (v < 0) return `${nf(-v)} agents manquants au plus, 9 minutes sur 10`
+    if (v > 0) return `${nf(v)} agents libres sans client au moins, 9 minutes sur 10${p === 'voxnode' ? ' ; chez Voxnode, des agents libres selon nos téléphones que Voxnode ne sert pas : pas forcément en trop' : ''}`
+    return 'Ni manque ni agent libre sans client, 9 minutes sur 10'
+}
+function slotFacts(c, p) {
+    const x = c[p]
+    const qc = qcObj(x)
+    return {
+        mis: x.queued ?? null,
+        lost: x.lostQueue ?? null,
+        p90: x.realWait?.p90 ?? null,
+        free: qc ? qcFree(qc)?.calls ?? null : null,
+        other: qc ? qcGet(qc, 'other_free')?.calls ?? null : null,
+        short: qc ? qcGet(qc, 'short')?.calls ?? null : null,
+        sh: c.live?.[p]?.shortHigh?.value ?? null,
+        sl: c.live?.[p]?.surplusLow?.value ?? null,
+        worstRec: c.live?.[p]?.short ?? null,
+    }
+}
+const B2_BINS = [1, 2, 3, 5, 10]
+const B2_COLS = [
+    { k: 'mis', grp: 'mis', label: 'Mis en file', f: (v) => nf(v), tip: "Passés en file d'attente d'un agent (distribués aussitôt compris), par demi-heure d'entrée en file ; peut dépasser les appels de la demi-heure" },
+    { k: 'lost', grp: 'mis', label: 'Perdus', f: (v) => nf(v), ink: true, tip: 'Perdus en attendant un agent' },
+    { k: 'p90', grp: 'mis', label: 'Attente,<br>9 sur 10', f: wait, tip: "Attente d'un agent que 9 décrochés sur 10 n'ont pas dépassée, sonnerie comprise" },
+    { k: 'free', grp: 'res', gs: true, res: true, label: 'Agent libre', f: (v) => nf(v), tip: 'Agent libre, client resté en file : agent sonné, pas décroché + agent libre, non distribué (Voxnode : sans les sonneries)' },
+    { k: 'other', grp: 'res', res: true, label: 'Libres seulement sur<br>l’autre plateforme', f: (v) => nf(v), tip: "À au moins une minute de l'attente : manque sur sa plateforme, agents libres sur l'autre" },
+    { k: 'short', grp: 'res', res: true, label: 'Pas assez<br>d’agents libres', f: (v) => nf(v), tip: "À au moins une minute de l'attente : manque sur sa plateforme et aucun agent libre de trop sur l'autre" },
+    { k: 'sh', grp: 'ag', gs: true, label: 'Agents<br>manquants', f: agi, ink: true, tip: "Au moins une minute sur dix de la demi-heure, il manquait au moins ce nombre d'agents libres pour les clients en attente" },
+    { k: 'sl', grp: 'ag', label: 'Libres sans<br>client', f: agi, tip: "Neuf minutes sur dix de la demi-heure, au moins ce nombre d'agents était libre sans client en attente" },
+    { k: 'present', grp: 'all', gs: true, label: 'En poste', f: ag1, tip: 'Agents en poste en moyenne (feuille de présence), pauses et déjeuners exclus' },
+    { k: 'pause', grp: 'all', label: 'En pause', f: ag1, tip: 'Agents en pause en moyenne (feuille de présence)' },
+    { k: 'lunch', grp: 'all', label: 'En déjeuner', f: ag1, tip: 'Agents en déjeuner en moyenne (feuille de présence)' },
+]
+function block2() {
+    const v = V()
+    const row = v.cur.rows[0]
+    const p = S.pf
+    // Colonnes « Client resté en file » masquées tant que le classement manque pour la plateforme
+    const cols = B2_COLS.filter((c) => !c.res || row.cells.some((z) => z.state === 'open' && qcObj(z[p])))
+    const team = S.b2Team
+    const teamName = team === 'all' ? 'Toutes les équipes' : v.cur.teamSummary.find((t) => t.id === team)?.name ?? team
+    const groups = { mis: ['Mis en file', "Passés en file d'attente d'un agent"], res: ['Client resté en file', 'Chaque appel mis en file dans sa première cause (Appels mis en file)'], all: [teamName, 'Feuille de présence'], ag: [`Agents, ${p === 'voxnode' ? 'Voxnode' : 'notre serveur'}`, 'Selon nos téléphones, minute par minute'] }
+    const out = []
+    for (const c of row.cells) {
+        if (c.state === 'closed') continue
+        if (c.state !== 'open') {
+            if (v.today) out.push(`<tr class="r-plain"><td class="l"><span class="dim-l">${c.slot}</span><span class="ui-now">en cours</span></td><td colspan="${cols.length}"></td></tr>`)
+            break
+        }
+        const ag = team === 'all' ? c.agents : c.agentsByTeam?.[team]
+        const x = { ...slotFacts(c, p), present: ag?.present ?? null, pause: ag?.pause ?? null, lunch: ag?.lunch ?? null }
+        out.push(`<tr class="r-link" data-act="slot" data-v="${c.slot}"><td class="l"><span class="dim-l">${c.slot}</span></td>${cols.map((col) => {
+            const tip = col.k === 'sh' ? [worstTip(x.worstRec), shortTip(p)].filter(Boolean).join(' · ') : col.k === 'p90' && c[p].realWait ? `Sur ${nf(c[p].realWait.n)} décrochés · médiane ${wait(c[p].realWait.median)} · la plus longue ${wait(c[p].realWait.max)}` : undefined
+            const lv = col.ink ? binLevel(B2_BINS, x[col.k]) : 0
+            return td1(col.f(x[col.k]), [col.gs && 'gs', col.ink && 'c', lv && `ink-${lv}`].filter(Boolean).join(' '), tip)
+        }).join('')}</tr>`)
+    }
+    const sub = PF[p].toLowerCase()
+    if (v.until) cols.find((c) => c.k === 'mis').tipCut = true
+    return `<section class="ui-block"><div class="ui-sec"><h2 class="ui-h2">Demi-heure par demi-heure</h2><span class="ui-sec-sub">${sub}</span><div class="ui-sec-tools">${pfSeg()}${seg('b2team', [['all', 'Toutes les équipes'], ...v.cur.teamSummary.filter((t) => t.id !== 'none').map((t) => [t.id, t.name])], team, 'Équipe (feuille de présence)')}</div></div>
+    <div class="ui-card"><table class="ui-table tight b2"><thead>${grpRow(cols, groups)}<tr><th class="l w2">Heure</th>${cols.map((c) => `<th class="w2 ${c.gs ? 'gs' : ''} ${c.ink ? 'ink' : ''}" title="${esc(c.tipCut ? `${c.tip}. Vue coupée : un appel arrivé avant la coupure et entré en file après est rangé dans la dernière demi-heure` : c.tip)}">${c.label}</th>`).join('')}</tr></thead><tbody>${out.join('')}</tbody></table></div><div class="ui-legend"><span>Perdus, agents manquants :</span><span><i class="ink-0"></i>0</span>${binLabels(B2_BINS, (x) => nf(x), true).map((l, i) => `<span><i class="ink-${i + 1}"></i>${l}</span>`).join('')}</div></section>`
+}
+
+// ─── Jour par jour (Semaine) / Semaine par semaine (4 semaines) ─────────────
+const FREE_COL = { k: 'free', gs: true, label: 'Agent libre, client<br>resté en file', tip: 'Agent libre, client resté en file : agent sonné, pas décroché + agent libre, non distribué. Chiffre prudent : appels qui n’ont jamais manqué d’agents. Sans écart' }
+function blockDays() {
+    const v = V()
+    const p = S.pf
+    const mode = S.cmp.dd
+    const withFree = hasQc(v.cur, p) || (v.cur.weeksSummary ?? []).some((w) => qcObj(w[p]))
+    NOCMP.hit = false
+    const extra = withFree ? [FREE_COL] : []
+    const byDate = Object.fromEntries([...v.cur.days, ...v.prev.days].map((d) => [d.date, d]))
+    const freeTd = (x) => (withFree ? td1(nf(x?.free), 'gs') : '')
+    let rows
+    if (v.kind === 'week') {
+        rows = v.cur.days.map((d) => {
+            const date = parse(d.date)
+            const lbl = `${WD[date.getDay()]} ${date.getDate()}`
+            if (d.closed) return ''
+            const x = dayFacts(d, p)
+            const y = dayFacts(byDate[addDays(d.date, -7)], p)
+            const link = d.date === '2026-11-26' ? 'r-link" data-act="goto" data-v="day' : 'r-plain'
+            return `<tr class="${link}"><td class="l">${lbl}</td>${b1Cells(x, y, mode, p)}${freeTd(x)}</tr>`
+        })
+    } else {
+        rows = v.cur.weeksSummary.map((w) => {
+            const pw = [...(v.prev.weeksSummary ?? []), ...v.cur.weeksSummary].find((z) => z.from === addDays(w.from, -7))
+            const x = weekFacts(w, p)
+            const y = weekFacts(pw, p)
+            const a = parse(w.from)
+            const b = parse(w.to)
+            const link = w.from === '2026-11-23' ? 'r-link" data-act="goto" data-v="week' : 'r-plain'
+            return `<tr class="${link}"><td class="l"><div class="lbl">Semaine ${isoWeek(w.from)}</div><div class="sub">${a.getDate()}–${b.getDate()} ${MS[b.getMonth()]}</div></td>${b1Cells(x, y, mode, p)}${freeTd(x)}</tr>`
+        })
+    }
+    const title = v.kind === 'week' ? 'Jour par jour' : 'Semaine par semaine'
+    // Couverture des semaines incomplètes, en une note
+    const covW = v.kind === 'weeks' ? v.cur.weeksSummary.map((w) => {
+        const o = w.openDays
+        const parts = ['server', 'voxnode'].map((q) => { const d = w[q]?.days ?? { calls: 0, loss: 0 }; const nm = q === 'server' ? 'notre serveur' : 'Voxnode'; return [d.calls < o ? `appels de ${nm} ${d.calls} j` : '', d.loss < o ? `pertes de ${nm} mesurées ${d.loss} j` : ''] }).flat().filter(Boolean)
+        return parts.length ? `semaine ${isoWeek(w.from)} : ${parts.join(', ')} sur ${o}` : ''
+    }).filter(Boolean) : []
+    const closedTxt = v.kind === 'week' ? v.cur.days.filter((d) => d.closed).map((d) => `${cap(longDate(d.date))} : fermé, ${nf(d.outsideHours)} appels hors heures d'ouverture.`) : []
+    const noteW = covW.length || closedTxt.length ? `<p class="ui-note">${[covW.length ? `${cap(covW.join(' ; '))}.` : '', ...closedTxt].filter(Boolean).join(' ')}</p>` : ''
+    const sub = v.kind === 'week' ? 'vs le même jour de la semaine précédente' : 'vs la semaine précédente'
+    return `<section class="ui-block"><div class="ui-sec"><h2 class="ui-h2">${title}</h2><span class="ui-sec-sub">${sub}</span><div class="ui-sec-tools">${pfSeg()}${cmpSeg('dd')}</div></div>
+    <div class="ui-card"><table class="ui-table tight">${b1Head(v.kind === 'week' ? 'Jour' : 'Semaine', extra)}<tbody>${rows.join('')}</tbody></table></div>${noteW}</section>`
+}
+
+// ─── Grille sur plusieurs jours (Semaine : 7 dates ; 4 semaines : semaine type) ──
+const lvOf = (c, p) => (p === 'both' ? c.live?.both : c.live?.[p])
+const MEASURES = [
+    { sec: 'Mis en file', scope: 'pf', items: [
+        { k: 'q_mis', label: 'Mis en file', full: 'Mis en file, appels par jour', f: avgV, bins: [1, 20, 50, 100, 200], get: (c, p) => slotFacts(c, p).mis },
+        { k: 'q_lost', label: 'Perdus', full: 'Perdus en attendant un agent, par jour', f: avgV, bins: [1, 2, 3, 5, 10], get: (c, p) => slotFacts(c, p).lost },
+        { k: 'q_p90', label: 'Attente, 9 sur 10', full: "Attente d'un agent, 9 sur 10", f: wait, bins: [1, 30, 60, 120, 180], get: (c, p) => c[p].realWait?.p90 ?? null },
+    ] },
+    { sec: 'Client resté en file', scope: 'pf', items: [
+        { k: 'r_free', label: 'Agent libre', full: 'Agent libre, client resté en file, par jour où la liste de Voxnode est lue', f: avgV, bins: [1, 5, 10, 20, 50], get: (c, p) => { const qc = qcObj(c[p]); const v = slotFacts(c, p).free; return v == null || !qc ? v : qc.listDays ? (v * (qc.days ?? 1)) / qc.listDays : null } },
+        { k: 'r_other', label: "Libres seulement sur l'autre plateforme", full: "Libres seulement sur l'autre plateforme, par jour", f: avgV, bins: [1, 5, 10, 20, 50], get: (c, p) => slotFacts(c, p).other },
+        { k: 'r_short', label: "Pas assez d'agents libres", full: "Pas assez d'agents libres, par jour", f: avgV, bins: [1, 5, 10, 20, 50], get: (c, p) => slotFacts(c, p).short },
+    ] },
+    { sec: 'Agents', scope: 'pfAll', items: [
+        { k: 'shortHigh', label: 'Agents manquants (1 min sur 10)', full: 'Agents manquants (1 min sur 10)', int: true, f: agi, bins: [1, 2, 3, 5, 10], get: (c, p) => lvOf(c, p)?.shortHigh?.value ?? null, tip: (c, p) => shortTip(p) },
+        { k: 'worst', label: 'Manque au pire moment', full: 'Manque au pire moment', f: avg1, bins: [1, 2, 3, 5, 10], get: (c, p) => lvOf(c, p)?.short?.maxAvg ?? null, tip: (c, p) => worstTip(lvOf(c, p)?.short) },
+        { k: 'shortMin', label: 'Minutes en manque', full: 'Minutes en manque, par jour', f: avg1, bins: [1, 5, 10, 20, 30], get: (c, p) => lvOf(c, p)?.short?.minutes ?? null },
+        { k: 'surplusLow', label: 'Libres sans client, 9 min sur 10', full: 'Libres sans client, 9 min sur 10', pct: true, int: true, f: agi, bins: [1, 2, 3, 5, 10], get: (c, p) => lvOf(c, p)?.surplusLow?.value ?? null },
+        { k: 'online', label: 'Clients à servir', full: 'Clients à servir, en moyenne', f: ag1, bins: [1, 5, 10, 20, 30], get: (c, p) => lvOf(c, p)?.online?.avg ?? null },
+    ] },
+    { sec: 'Feuille de présence', scope: 'team', items: [
+        { k: 'present', label: 'En poste', full: 'En poste, en moyenne', f: ag1, bins: [1, 10, 20, 30, 40], get: (c, t) => (t === 'all' ? c.agents.present : c.agentsByTeam?.[t]?.present ?? null) },
+        { k: 'pause', label: 'En pause', full: 'En pause, en moyenne', f: ag1, bins: [1, 2, 3, 5, 10], get: (c, t) => (t === 'all' ? c.agents.pause : c.agentsByTeam?.[t]?.pause ?? null) },
+        { k: 'lunch', label: 'En déjeuner', full: 'En déjeuner, en moyenne', f: ag1, bins: [1, 2, 3, 5, 10], get: (c, t) => (t === 'all' ? c.agents.lunch : c.agentsByTeam?.[t]?.lunch ?? null) },
+    ] },
+]
+// Tranches fixes par mesure (bornes basses comprises) : la légende ne change pas d'un écran à l'autre
+const binLevel = (bins, v) => (v > 0 ? Math.max(1, bins.filter((b) => v >= b).length) : 0)
+const binLabels = (bins, f, int) => bins.map((b, i) => (i === bins.length - 1 ? `${f(b)} et plus` : int ? (bins[i + 1] - b === 1 ? f(b) : `${f(b)} à ${f(bins[i + 1] - 1)}`) : i === 0 ? `moins de ${f(bins[1])}` : `${f(b)} à ${f(bins[i + 1] - 0.1)}`))
+const M_BY = Object.fromEntries(MEASURES.flatMap((s) => s.items.map((m) => [m.k, { ...m, scope: s.scope, sec: s.sec }])))
+const curM = () => M_BY[S.gridM ?? S.gridDef]
+function rampOf(vals) {
+    const nz = vals.filter((v) => v > 0).sort((a, b) => a - b)
+    const distinct = [...new Set(nz)]
+    const L = Math.min(5, distinct.length)
+    if (!L) return { level: () => 0, groups: [] }
+    let bounds = []
+    for (let i = 1; i < L; i++) bounds.push(nz[Math.ceil((i * nz.length) / L) - 1])
+    bounds = [...new Set(bounds)].filter((b) => b < nz[nz.length - 1])
+    const n = bounds.length + 1
+    const lvl = (v) => (v > 0 ? bounds.filter((b) => v > b).length + 1 : 0)
+    const ink = (l) => (l === 0 ? 0 : n === 1 ? 3 : Math.round(1 + ((l - 1) * 4) / (n - 1)))
+    const groups = []
+    for (let l = 1; l <= n; l++) {
+        const g = nz.filter((v) => lvl(v) === l)
+        if (g.length) groups.push({ ink: ink(l), min: g[0], max: g[g.length - 1] })
+    }
+    return { level: (v) => ink(lvl(v)), groups }
+}
+function gridColumns() {
+    const v = V()
+    if (v.kind === 'week') {
+        return v.cur.days.filter((d) => !d.closed).map((d) => {
+            const date = parse(d.date)
+            const row = v.cur.rows.find((r) => r.key === d.date)
+            return { key: d.date, head: `${WD[date.getDay()]} ${date.getDate()}`, sub: d.closed ? 'Fermé' : '', row, closed: d.closed, title: longDate(d.date) }
+        })
+    }
+    return v.cur.rows.map((r) => ({ key: r.key, head: r.label, row: r, title: `les ${r.label.toLowerCase()}s`, days: r.days, dates: r.dates }))
+}
+function blockGrid() {
+    const v = V()
+    let m = curM()
+    // Sans classement pour la plateforme, les mesures « Client resté en file » sont sans objet
+    const sel = m.scope === 'team' ? S.gridTeam : m.scope === 'pf' ? S.pf : S.gridPf ?? S.pf
+    const cols = gridColumns()
+    const slots = v.cur.slots
+    const val = {}
+    const mags = []
+    cols.forEach((col) => slots.forEach((s) => {
+        const c = col.row?.cells.find((x) => x.slot === s)
+        let x
+        if (!c || c.state === 'closed') x = { closed: true }
+        else if (c.state !== 'open') x = { v: null }
+        else x = { v: m.get(c, sel) }
+        val[`${col.key}|${s}`] = x
+    }))
+    let N = 0
+    cols.forEach((col) => {
+        const dOf = (c) => (c.state !== 'open' ? 0 : m.scope === 'pfAll' ? c.live?.days ?? 0 : m.scope === 'team' ? col.days ?? 1
+            : M_BY[m.k].sec === 'Client resté en file' ? qcObj(c[sel])?.days ?? 0 : m.k === 'q_p90' || m.k === 'q_lost' || m.k === 'q_mis' ? c[sel]?.days?.loss ?? 0 : col.days ?? 1)
+        const n = Math.max(0, ...(col.row?.cells.map(dOf) ?? [0]))
+        N += col.closed ? 0 : n
+        col.sub = v.kind === 'weeks' && n < col.days ? `sur ${n} jour${n > 1 ? 's' : ''}` : col.sub ?? ''
+    })
+    const head = `<thead><tr><th class="l w2">Heure</th>${cols.map((c) => `<th class="w2 ${c.closed ? 'closedcol' : ''}" title="${esc(v.kind === 'weeks' ? `${c.dates.map((d) => shortDate(d)).join(', ')}` : c.title)}"><div>${c.head}</div><div class="thsub">${c.sub || '&nbsp;'}</div></th>`).join('')}</tr></thead>`
+    const body = slots.filter((s) => cols.some((c) => !val[`${c.key}|${s}`].closed)).map((s) => `<tr class="r-plain"><td class="l"><span class="dim-l">${s}</span></td>${cols.map((col) => {
+        const x = val[`${col.key}|${s}`]
+        if (col.closed) return '<td class="c closedcol"></td>'
+        if (x.closed) return '<td class="c out" title="Hors heures d’ouverture">—</td>'
+        if (x.v == null) return `<td class="c" data-act="cell" data-v="${col.key}|${s}">—</td>`
+        const lv = binLevel(m.bins, x.v)
+        const c = col.row.cells.find((z) => z.slot === s)
+        const tip = `${col.title}, ${s} – ${slotEnd(s)} · ${m.full} : ${m.f(x.v)}${m.tip ? ` · ${m.tip(c, sel)}` : ''}`
+        return `<td class="c ${lv ? `ink-${lv}` : ''} ${x.v === 0 ? 'zero' : ''}" data-act="cell" data-v="${col.key}|${s}" title="${esc(tip)}">${m.f(x.v)}</td>`
+    }).join('')}</tr>`).join('')
+    const legend = `<div class="ui-legend"><span>${esc(m.label)} :</span><span><i class="ink-0"></i>0</span>${binLabels(m.bins, m.f, m.int).map((l, i) => `<span><i class="ink-${i + 1}"></i>${l}</span>`).join('')}</div>`
+    const menu = S.menu ? `<div class="ui-pop m280 right"><div class="ui-pop-l">${MEASURES.map((s) => `<div class="pop-sec">${s.sec}</div>${s.items.map((it) => `<button type="button" class="ui-opt ${it.k === m.k ? 'sel' : ''}" data-act="measure" data-v="${it.k}"><span>${it.label}</span></button>`).join('')}`).join('')}</div></div>` : ''
+    const selector = m.scope === 'team' ? seg('team', [['all', 'Toutes les équipes'], ...v.cur.teamSummary.filter((t) => t.id !== 'none').map((t) => [t.id, t.name])], S.gridTeam, 'Équipe')
+        : m.scope === 'pf' ? pfSeg(false, S.pf, 'pf') : pfSeg(true, S.gridPf ?? S.pf, 'gpf')
+    const title = v.kind === 'week' ? 'Demi-heure par demi-heure' : 'Semaine type'
+    const subTip = v.kind === 'weeks' ? `En moyenne par jour · ${v.cur.rows.reduce((a, r) => a + (r.datesLeft?.length ?? 0), 0)} jours écartés (pertes non mesurées)${sel === 'both' ? " · Tout le centre n'est pas la somme des plateformes : solde des deux, minute par minute" : ''}` : m.k === 'worst' ? WORST_TIP : m.pct ? '9 minutes sur 10 de toutes les minutes relevées de ces jours' : m.scope === 'pfAll' || m.scope === 'team' ? 'Moyenne sur les minutes de ces jours' : 'Moyenne par jour'
+    const sub = v.kind === 'weeks' ? `sur ${v.cur.rows.reduce((a, r) => a + r.days, 0)} jours · semaines où les deux plateformes sont mesurées` : v.cur.days.some((d) => d.closed) ? 'dimanche fermé' : ''
+    return `<section class="ui-block"><div class="ui-sec"><h2 class="ui-h2">${title}</h2><span class="ui-sec-sub" title="${esc(subTip)}">${esc(sub)}</span><div class="ui-sec-tools">${selector}<div class="mm"><button type="button" class="ui-btn" data-act="menu" title="${esc(m.k === 'shortHigh' ? SHORT_TIP : m.k === 'worst' ? WORST_TIP : m.full)}">${esc(m.label)}${CHEV_D}</button>${menu}</div></div></div>
+    <div class="ui-card"><table class="ui-table grid" style="table-layout: fixed"><colgroup><col style="width: 92px">${cols.map(() => '<col>').join('')}</colgroup>${head}<tbody>${body}</tbody></table></div>${legend}</section>`
+}
+
+// ─── Bloc 3. Appels mis en file ─────────────────────────────────────────────
+const B3_ROWS = [
+    { k: 'mis', label: 'Mis en file', total: true, tip: "Décrochés dont l'attente d'un agent est mesurée + perdus en attendant un agent ; somme des lignes sans le sous-total" },
+    { k: 'at_once', label: 'Distribué aussitôt', tip: "Notre serveur : l'attente ne dépasse la sonnerie gagnante que d'1 s au plus. Voxnode : attente de 10 s au plus (un agent qui sonne y est vu sans appel)" },
+    { k: 'short', label: "Pas assez d'agents libres", tip: "À au moins une minute de l'attente : plus de clients en attente que d'agents libres sur sa plateforme, aucun agent libre de trop sur l'autre. Le relevé de la minute d'arrivée décrit l'état jusqu'à 59 s avant" },
+    { k: 'other_free', label: "Libres seulement sur l'autre plateforme", tip: "À au moins une minute de l'attente : manque sur sa plateforme, agents libres de trop sur l'autre" },
+    { k: 'free', label: 'Agent libre, client resté en file', sub: true, tip: "Sous-total, hors somme : appels qui n'ont jamais manqué d'agents. Chiffre prudent" },
+    { k: RANG, label: 'agent sonné, pas décroché', indent: true, tip: "Notre serveur : au moins une sonnerie complète ou refusée sans réponse (journal du serveur). Voxnode : non mesuré" },
+    { k: 'not_distributed', label: 'agent libre, non distribué', indent: true, tip: "Notre serveur : un agent libre selon nos téléphones était retiré de la file après une sonnerie sans réponse. Voxnode : à au moins une lecture, agents libres selon nous et sans appel selon Voxnode plus nombreux que les clients en file" },
+    { k: 'unexplained', label: 'Attente sans cause trouvée', tip: 'Aucune des causes précédentes, toutes les minutes mesurées' },
+    { k: 'not_measured', label: 'Agents non mesurés', tip: "Minute sans relevé complet des téléphones, ou liste de Voxnode absente (avant le 18/11) ; décrochés sans attente mesurée exclus" },
+]
+function noFreeOf(list, p) {
+    let m = 0
+    const s = { inCall: 0, pause: 0, lunch: 0, unavailable: 0 }
+    list.forEach((n) => {
+        if (!n?.minutes) return
+        m += n.minutes
+        Object.keys(s).forEach((k) => (s[k] += (n[k] ?? 0) * n.minutes))
+    })
+    if (!m) return ''
+    return `${nf(s.inCall / m, 1)} en appel · ${nf(s.pause / m, 1)} en pause (téléphone) · ${nf(s.lunch / m, 1)} en déjeuner · ${nf(s.unavailable / m, 1)} injoignables, en moyenne sur ces ${nf(m)} minutes`
+}
+// src[p] : un objet avec realWait, lostQueue, queueCauses (fate de la période ou case d'une demi-heure)
+// avg : valeurs moyennes par jour (cases de la grille) ; la part sur listQueued (total) se calcule alors sur la somme
+const SERVER_TIP = 'Notre serveur : classement des appels mis en file pas encore calculé (journal du serveur)'
+function b3Table(src, tips = {}, avg = false) {
+    const dec = avg ? avgV : n01
+    // Une plateforme sans classement n'a pas de colonnes (elles apparaissent quand la donnée arrive)
+    const PFS = ['server', 'voxnode'].filter((p) => qcObj(src[p]))
+    // Sous-lignes de « Agent libre, client resté en file » : seulement si une plateforme a les sonneries (Voxnode seul : elles répètent leur parent)
+    const rangOk = PFS.some((p) => qcObj(src[p])?.[RANG] != null)
+    const body = B3_ROWS.filter((r) => !r.indent || rangOk).map((r) => {
+        const cells = PFS.map((p, i) => {
+            const x = src[p]
+            const qc = qcObj(x)
+            const mis = x?.queued ?? null
+            let n
+            if (r.total) n = { calls: mis, lost: mis != null ? x.lostQueue : null }
+            else if (!qc) n = null
+            else if (r.k === 'free') n = qcFree(qc)
+            else if (r.k === RANG && qc[RANG] == null) n = null
+            else n = qcGet(qc, r.k)
+            const gs = i ? 'gs' : ''
+            if (n?.calls == null) {
+                const why = !qc && !r.total ? SERVER_TIP : r.k === RANG && p === 'voxnode' ? 'Les sonneries de Voxnode ne sont pas visibles' : r.k === 'not_distributed' || r.k === 'free' ? 'Liste de Voxnode absente sur la période' : ''
+                return `${td1('—', gs, why)}${td1('')}${td1('—')}`
+            }
+            // Part : toujours sur Mis en file ; « agent libre, non distribué » : la part sur les jours où la liste de Voxnode est lue, en infobulle
+            let part = ''
+            let partTip = ''
+            if (!r.total && mis) {
+                part = pc((n.calls / mis) * 100)
+                if ((r.k === 'not_distributed' || r.k === 'free') && qc?.listQueued) {
+                    const tot = avg ? n.calls * (qc.days ?? 1) : n.calls
+                    partTip = `${pc((tot / qc.listQueued) * 100)} sur ${qc.listDays} j : des ${nf(qc.listQueued)} appels mis en file les jours où la liste de Voxnode est lue`
+                }
+            }
+            const tip = r.k === 'short' ? tips[p] : undefined
+            return `${td1(dec(n.calls), gs, tip)}${td1(part, 'pt', partTip)}${td1(n.lost == null ? '—' : dec(n.lost))}`
+        }).join('')
+        const cls = r.total ? 'r-total' : r.sub ? 'r-plain r-sub' : 'r-plain'
+        const rtip = r.k === 'free' && !rangOk ? `${r.tip}. Chez Voxnode : agent libre, non distribué seulement (les sonneries n'y sont pas visibles)` : r.tip
+        return `<tr class="${cls}"><td class="l ${r.indent ? 'in' : ''}" title="${esc(rtip)}">${r.indent ? r.label : `<div class="lbl">${r.label}</div>`}</td>${cells}</tr>`
+    }).join('')
+    const th3 = (gs) => `<th class="${gs}" title="Appels mis en file dans cette cause">Appels</th><th class="pt" title="Part des mis en file (100 %)">Part</th><th title="Perdus en attendant un agent">Perdus</th>`
+    const head = `<thead><tr class="grp"><th></th>${PFS.map((p, i) => `<th class="g ${i ? 'gs' : ''}" colspan="3"${p === 'voxnode' ? ' title="Voxnode à 10 s près"' : ''}>${PF[p]}</th>`).join('')}</tr><tr><th class="l">Première cause</th>${PFS.map((p, i) => th3(i ? 'gs' : '')).join('')}</tr></thead>`
+    return `<table class="ui-table b3">${head}<tbody>${body}</tbody></table>`
+}
+function block3() {
+    const v = V()
+    const P = v.cur
+    const live = (p) => P.days.filter((d) => !d.closed).map((d) => d.live?.[p]?.noFree)
+    const tips = { server: noFreeOf(live('server')), voxnode: noFreeOf(live('voxnode')) }
+    return `<section class="ui-block fitblock"><div class="ui-sec"><h2 class="ui-h2">Appels mis en file</h2><span class="ui-sec-sub">${['server', 'voxnode'].filter((q) => qcObj(P.fate[q])).map((q) => `${PF[q]}${v.kind === 'day' ? '' : ` · sur ${qcObj(P.fate[q]).days ?? '—'} jours`}`).join(', ')}</span><div class="ui-sec-tools"><a class="ui-more" data-act="examples">Exemples d'appels non distribués chez Voxnode${CHEV_R}</a></div></div>
+    <div class="ui-card fit">${b3Table(P.fate, tips)}</div></section>`
+}
+
+// ─── Bloc 4. Équipes ────────────────────────────────────────────────────────
+const TM_COLS = [
+    { k: 'hours', label: "Heures<br>d'agents", f: hh, kind: 'pct', tip: "Temps de travail sur la feuille de présence, pauses et déjeuners exclus, aux heures d'ouverture" },
+    { k: 'answered', label: 'Décrochés', f: (v) => nf(v), kind: 'pct', tip: "Appels décrochés par les agents de l'équipe" },
+    { k: 'perHour', label: "Décrochés par<br>heure d'agent", f: (v) => nf(v, 1), kind: 'pct', sense: 'good', strong: true, ratio: true, tip: "Décrochés / heures d'agents ; dépend de la plateforme où travaille l'équipe" },
+    { k: 'talk', grp: 'pt', gs: true, label: 'Temps<br>en appel', f: (v) => pc(v), kind: 'pt', ratio: true, tip: 'Temps en appel / temps pointé' },
+    { k: 'pause', grp: 'pt', label: 'Temps<br>en pause', f: (v) => pc(v), kind: 'pt', ratio: true, tip: 'Pauses / temps pointé' },
+    { k: 'lunch', grp: 'pt', label: 'Temps<br>en déjeuner', f: (v) => pc(v), kind: 'pt', ratio: true, tip: 'Déjeuners / temps pointé' },
+]
+const TM_GRPS = { pt: ['Part du temps pointé', 'Temps pointé = travail + pauses + déjeuners'] }
+function teamVals(list) {
+    if (!list?.length) return null
+    const s = (k) => list.reduce((a, t) => a + (t[k] ?? 0), 0)
+    const pointed = s('pointedHours')
+    const hours = s('agentHours')
+    const byPf = list.some((t) => t.answeredServer != null) ? `Décrochés : ${nf(s('answeredServer'))} sur notre serveur, ${nf(s('answeredVoxnode'))} chez Voxnode` : ''
+    return { byPf, hours, answered: s('answered'), perHour: hours ? s('answered') / hours : null, talk: pointed ? (s('talkHours') / pointed) * 100 : null, pause: pointed ? (s('pauseHours') / pointed) * 100 : null, lunch: pointed ? (s('lunchHours') / pointed) * 100 : null }
+}
+function block4() {
+    const v = V()
+    const mode = S.cmp.tm
+    const cur = v.cur.teamSummary
+    const prev = v.prev?.teamSummary ?? []
+    const ids = cur.filter((t) => t.id !== 'none')
+    const empty = { agentHours: 0, answered: 0, pointedHours: 0, talkHours: 0, pauseHours: 0, lunchHours: 0 }
+    // Même règle qu'au bloc 1 : pas d'écart des décrochés si une plateforme n'est pas mesurée sur toute la période comparée
+    const ansCol = B1_COLS.find((c) => c.k === 'answered')
+    const ansOk = !v.prev?.coverage || ['server', 'voxnode'].every((q) => compFor(ansCol, periodFacts(v.cur, q), periodFacts(v.prev, q), q).ok)
+    const noAns = { ok: false, why: "Une plateforme n'est pas mesurée sur toute la période comparée : pas d'écart des décrochés (comme au bloc 1)" }
+    const row = (label, x, y, cls, opt = {}) => `<tr class="${cls}"${opt.tip ? ` title="${esc(opt.tip)}"` : ''}><td class="l"><div class="lbl">${label}</div></td>${TM_COLS.map((c) => {
+        let ce
+        if (opt.raw) ce = c.ratio ? { v: '—', c: '' } : { v: c.f(x[c.k]), c: '' }
+        else ce = cell(c.f, x[c.k], y?.[c.k], c.kind, c.sense, mode, !y ? { ok: false, why: 'Pas de période comparée' } : !ansOk && (c.k === 'answered' || c.k === 'perHour') ? noAns : { ok: true }, c.k === 'perHour' && x.byPf ? x.byPf : '')
+        return td(ce, [c.gs && 'gs', c.strong && 'strong'].filter(Boolean).join(' '))
+    }).join('')}</tr>`
+    const none = cur.find((z) => z.id === 'none') ?? { ...empty }
+    const body = row('Total', teamVals(cur), teamVals(prev), 'r-total') + ids.map((t) => {
+        const b = prev.find((z) => z.id === t.id) ?? (prev.length ? { ...empty } : null)
+        return row(t.name, teamVals([t]), b ? teamVals([b]) : null, 'r-plain')
+    }).join('') + (!none.agentHours && !none.answered ? '' : row('Sans équipe', teamVals([none]), null, 'r-plain', { raw: true, tip: "Tout le centre moins les équipes : agents sans équipe reconnue et décrochés sans agent. Sans écart ni rapport" }))
+    return `<section class="ui-block"><div class="ui-sec"><h2 class="ui-h2">Équipes</h2><span class="ui-sec-sub">${subVs()}</span><div class="ui-sec-tools">${cmpSeg('tm')}</div></div>
+    <div class="ui-card"><table class="ui-table tight"><thead>${grpRow(TM_COLS, TM_GRPS)}<tr><th class="l w2">Équipe</th>${TM_COLS.map((c) => `<th class="w2 ${c.gs ? 'gs' : ''}" title="${esc(c.tip)}">${c.label}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div></section>`
+}
+
+// ─── Page ───────────────────────────────────────────────────────────────────
+function header() {
+    const v = V()
+    const per = v.kind === 'day' ? 'day' : v.kind
+    const label = v.today ? "Aujourd'hui" : v.kind === 'day' ? cap(longDate(v.date)) : v.kind === 'week' ? `Semaine du ${parse(v.cur.from).getDate()} ${MONTHS[parse(v.cur.from).getMonth()]}` : `${shortDate(v.cur.from)} – ${shortDate(v.cur.to)}`
+    const ago = Math.round((Date.now() - LOADED_AT) / 1000)
+    return `<div class="ui-head"><h1 class="ui-h1">Service</h1>${seg('period', [['day', 'Jour'], ['week', 'Semaine'], ['weeks', '4 semaines']], per, 'Période')}
+        <div class="stepper"><button type="button" class="arr" aria-label="Précédent">${CHEV_L}</button><span class="dv">${label}</span><button type="button" class="arr" aria-label="Suivant"><span style="transform:rotate(180deg);display:inline-flex">${CHEV_L}</span></button></div>
+        <div class="ui-head-aside">${v.today ? `<span class="fresh" id="fresh">${fresh()}</span>` : ''}</div></div>`
+}
+function render() {
+    document.documentElement.classList.toggle('dark', S.theme === 'dark')
+    const v = V()
+    const blocks = [block1()]
+    if (!v.closed) {
+        if (v.kind === 'day') blocks.push(block2(), block3(), block4())
+        else blocks.push(blockDays(), blockGrid(), block3(), block4())
+    }
+    document.getElementById('app').innerHTML = `<div class="ui-page">${header()}${blocks.join('')}</div>`
+    renderProto()
+    renderDialog()
+    document.querySelectorAll('.ui-table td:first-child').forEach((t) => { if (!t.title) t.title = t.textContent.trim() })
+}
+
+// ─── Fenêtres ───────────────────────────────────────────────────────────────
+function dialog(title, sub, content, two = true, wide = two === true) {
+    return `<div class="overlay" data-act="close-ov"><div class="dialog ${wide ? 'wide2' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="dlg-h"><div><h3>${title}</h3>${sub ? `<p>${sub}</p>` : ''}</div><button type="button" class="ui-btn icon" aria-label="Fermer" data-act="close">${X_ICON}</button></div><div class="dlg-b"><div class="dlg ${two === 'flush' ? 'flush' : two ? 'two' : ''}">${content}</div></div></div></div>`
+}
+// Tableau, une valeur par ligne ; lignes et colonnes entièrement vides masquées
+const isEmpty = (x) => x == null || x === '—' || (typeof x === 'object' && x.v === '—')
+function triTable(first, rows, heads = ['Notre serveur', 'Voxnode', 'Tout le centre'], headTips = [], hideZero = false) {
+    const z = (x) => x === '0' || (x && typeof x === 'object' && x.v === '0')
+    if (hideZero) rows = rows.filter((r) => r.grp || r.keep || !r.vals.every((x) => z(x) || isEmpty(x)))
+    const data = rows.filter((r) => !r.grp)
+    const keep = heads.map((_, i) => data.some((r) => !isEmpty(r.vals[i])))
+    const shown = rows.filter((r, i) => (r.grp ? rows.slice(i + 1).find((x) => x.grp || !x.vals.every(isEmpty)) && !rows.slice(i + 1).find((x) => x.grp || !x.vals.every(isEmpty)).grp : !r.vals.every(isEmpty)))
+    const nCols = keep.filter(Boolean).length
+    const cellOf = (x) => (typeof x === 'object' && x ? `<td title="${esc(x.tip ?? '')}"><div class="v">${x.v}</div>${x.d != null ? `<div class="d">${x.d}</div>` : ''}</td>` : `<td><div class="v">${x ?? '—'}</div></td>`)
+    return `<div class="box"><table class="ui-table"><thead><tr><th class="l">${first}</th>${heads.map((h, i) => (keep[i] ? `<th${headTips[i] ? ` title="${esc(headTips[i])}"` : ''}>${h}</th>` : '')).join('')}</tr></thead><tbody>${shown.map((r) => r.grp ? `<tr><td class="l grp-row" colspan="${nCols + 1}">${r.grp}</td></tr>` : `<tr class="r-plain"><td class="l"${r.tip ? ` title="${esc(r.tip)}"` : ''}>${r.label}</td>${r.vals.map((x, i) => (keep[i] ? cellOf(x) : '')).join('')}</tr>`).join('')}</tbody></table></div>`
+}
+function agentsRows(c, withPresent) {
+    const L = c.live
+    const g = (p, f) => (L ? f(lvOf(c, p)) : null)
+    const tri = (f, fmt) => ['server', 'voxnode', 'both'].map((p) => { const v = g(p, f); return v == null ? '—' : fmt(v) })
+    const mins = (p, f) => (L ? f(lvOf(c, p))?.minutes : null)
+    const withMin = (f, fmt, k) => ['server', 'voxnode', 'both'].map((p) => { const v = g(p, (x) => f(x)); return v == null ? '—' : { v: fmt(v), tip: mins(p, k) ? `Sur ${nf(mins(p, k))} minutes` : '' } })
+    const rows = [
+        { label: 'Clients à servir, moyenne', tip: 'Agents en appel + clients en attente au-delà des agents libres', vals: withMin((x) => x?.online?.avg, ag1, (x) => x?.online) },
+        { label: 'Clients à servir, 9 min sur 10', vals: withMin((x) => x?.online?.p90, agi, (x) => x?.online) },
+        { label: 'Joignables, moyenne', tip: 'Agents libres ou en appel, selon nos téléphones', vals: [...tri((x) => x?.reachable, ag1).slice(0, 2), L ? ag1(L.reachable) : '—'] },
+        { label: 'Joignables, au moins 9 min sur 10', vals: [...withMin((x) => x?.nineOutOfTen?.reachableLow?.value, agi, (x) => x?.nineOutOfTen?.reachableLow).slice(0, 2), '—'] },
+        { label: 'Libres, moyenne', tip: 'Jamais cumulés entre les plateformes', vals: [...tri((x) => x?.free, ag1).slice(0, 2), '—'] },
+        { label: 'Agents manquants, 9 min sur 10', tip: "Clients en attente au-delà des agents libres, au plus, 9 minutes sur 10", vals: withMin((x) => x?.shortHigh?.value, agi, (x) => x?.shortHigh) },
+        ...(withPresent ? [{ label: 'En poste (feuille de présence)', vals: ['—', '—', ag1(c.agents.present)] }] : []),
+        { label: 'Libres sans client, 9 min sur 10', tip: 'Agents libres au-delà des clients en attente, au moins, 9 minutes sur 10', vals: withMin((x) => x?.surplusLow?.value, agi, (x) => x?.surplusLow) },
+        { label: 'Manque le plus fort', vals: tri((x) => x?.short?.max, agi) },
+        { label: 'Minutes en manque', tip: 'Minutes avec plus de clients en attente que d’agents libres (par jour)', vals: tri((x) => x?.short?.minutes, n01) },
+        { label: 'Injoignables, moyenne', tip: 'En ligne, téléphone non enregistré', vals: [...tri((x) => x?.unavailable, ag1).slice(0, 2), L ? ag1(L.unavailable) : '—'] },
+        { label: 'Téléphone en pause, 9 min sur 10', tip: 'Au plus, 9 minutes sur 10', vals: [...tri((x) => x?.nineOutOfTen?.pauseHigh?.value, agi).slice(0, 2), '—'] },
+        { label: 'Pointés sans téléphone', tip: 'Agents pointés dont la page est fermée', vals: ['—', '—', '—'] },
+        { label: 'Durée moyenne en appel', vals: ['—', '—', wait(c.agents.talkAvgSec)] },
+    ]
+    return triTable('Agents', rows, undefined, ['', '', 'Minutes où les deux plateformes sont relevées complètes'])
+}
+function teamsPart(c) {
+    const teams = V().cur.teamSummary.filter((t) => t.id !== 'none')
+    const T = (id) => c.agentsByTeam?.[id]
+    const rows = [{ label: '<b>Tout le centre</b>', vals: [ag1(c.agents.present), ag1(c.agents.pause), ag1(c.agents.lunch)] }, ...teams.map((t) => ({ label: t.name, vals: [ag1(T(t.id)?.present), ag1(T(t.id)?.pause), ag1(T(t.id)?.lunch)] }))]
+    return triTable('Équipe', rows, ['En poste', 'En pause', 'En déjeuner'])
+}
+// Tableau d'une fenêtre : une valeur par ligne et par colonne, l'écart à J-7 dessous quand il existe
+function flatTable(first, heads, rows) {
+    const body = rows.map((r) => `<tr class="r-plain"><td class="l"${r.tip ? ` title="${esc(r.tip)}"` : ''}>${r.label}</td>${r.cells.map((c) => td(c)).join('')}</tr>`).join('')
+    return `<table class="ui-table"><thead><tr><th class="l">${first}</th>${heads.map((h) => `<th${h[1] ? ` title="${esc(h[1])}"` : ''}>${h[0]}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>`
+}
+const PF3 = [['Notre serveur'], ['Voxnode'], ['Total', 'Somme des deux plateformes']]
+const PF3A = [['Notre serveur'], ['Voxnode'], ['Tout le centre', "Les deux plateformes ensemble, minute par minute (minutes où les deux sont relevées complètes) : pas la somme des colonnes"]]
+function callRows(c, pcell, fmtN) {
+    const P = ['server', 'voxnode', 'all']
+    const row = (label, f, kind, tip) => ({ label, tip, cells: P.map((p) => (c[p] && f(c[p]) != null ? cell(fmtN, f(c[p]), pcell?.[p] ? f(pcell[p]) : null, pcell ? kind : null, null, 'delta') : { v: '—', c: '' })) })
+    const w = (k) => ({ label: k === 'median' ? "Attente d'un agent, médiane" : "Attente d'un agent, 9 sur 10", tip: k === 'median' ? "Décrochés seulement, sonnerie comprise. Chez Voxnode : attente en deux temps : une partie des appels est prise aussitôt, les autres restent 1 à 3 min en file ; la médiane peut valoir 0 s" : 'Décrochés seulement, sonnerie comprise ; Voxnode à 10 s près', cells: ['server', 'voxnode'].map((p) => { const r = c[p].realWait; return r ? cell(wait, r[k], pcell?.[p]?.realWait?.[k], pcell ? 's' : null, null, 'delta', { ok: true }, `La plus longue : ${wait(r.max)} · ${nf(r.n)} décrochés mesurés`) : { v: '—', c: '' } }).concat({ v: '—', c: '' }) })
+    const prevRow = pcell ? [{ label: `Appels, ${longDate(V().prev.from)}`, cells: P.map((p) => (pcell[p] ? { v: fmtN(pcell[p].calls), c: '' } : { v: '—', c: '' })) }] : []
+    const rw2 = (label, f) => ({ label, cells: ['server', 'voxnode'].map((p) => { const r = c[p].realWait; return r ? { v: f(r), c: '' } : { v: '—', c: '' } }).concat({ v: '—', c: '' }) })
+    return [
+        row('Appels', (x) => x.calls, 'pct'),
+        ...prevRow,
+        row('Mis en file', (x) => x.queued, 'pct'),
+        row('Perdus en attendant un agent', (x) => x.lostQueue, 'pct'),
+        row("Perdus pendant le message d'accueil", (x) => x.lostIntro, 'pct'),
+        row("Perdus pendant l'attente imposée", (x) => x.lostForcedWait, 'pct'),
+        row('Perdus, moment inconnu', (x) => x.lostUnknown, 'pct', "Chez Voxnode : raccrochés avant d'apparaître chez Voxnode (en général pendant l'accueil)"),
+        w('median'), w('p90'),
+        rw2("Attente d'un agent, la plus longue", (r) => wait(r.max)),
+        rw2('Décrochés mesurés', (r) => fmtN(r.n)),
+    ]
+}
+// Cinq lignes d'agents ; le reste dans les infobulles
+function agentRows(c, pcell) {
+    const L = c.live
+    const PL = pcell?.live
+    const P = ['server', 'voxnode', 'both']
+    const lv = (x, p) => (x ? (p === 'both' ? x.both : x[p]) : null)
+    const one = (label, tip, f, fmt, onlyAll, noAll, extra) => ({
+        label, tip, cells: P.map((p) => {
+            if ((onlyAll && p !== 'both') || (noAll && p === 'both')) return { v: '—', c: '' }
+            const v = f(lv(L, p), p, c)
+            if (v == null) return { v: '—', c: '' }
+            const pv = pcell ? f(lv(PL, p), p, pcell) : null
+            return cell(fmt, v, pv, pcell ? 'n' : null, null, 'delta', { ok: true }, extra ? extra(lv(L, p), p) : '')
+        }),
+    })
+    return [
+        one('Clients à servir', 'Agents en appel + clients en attente au-delà des agents libres, en moyenne', (x) => x?.online?.avg, ag1, false, false, (x) => (x?.online ? `9 minutes sur 10 : ${nf(x.online.p90)} au plus · sur ${nf(x.online.minutes)} minutes` : '')),
+        one('Joignables', 'Agents libres ou en appel, selon nos téléphones, en moyenne', (x, p) => (p === 'both' ? L?.reachable : x?.reachable), ag1, false, false, (x, p) => (p === 'both' ? '' : x ? `Dont ${ag1(x.free)} libres en moyenne` : '')),
+        one('En appel', 'Agents en appel, selon nos téléphones, en moyenne', (x, p) => (p === 'both' ? (L?.server?.inCall ?? 0) + (L?.voxnode?.inCall ?? 0) : x?.inCall), ag1),
+        one('Injoignables', 'En ligne, téléphone non enregistré, en moyenne', (x, p) => (p === 'both' ? L?.unavailable : x?.unavailable), ag1, false, false, (x, p) => (p === 'both' || !x ? '' : `Téléphone en pause : ${agi(x.nineOutOfTen?.pauseHigh?.value)} au plus, 9 min sur 10`)),
+        one('Libres', 'Agents libres selon nos téléphones, en moyenne ; jamais cumulés entre plateformes', (x) => x?.free, ag1, false, true),
+        one('Agents manquants (1 min sur 10)', SHORT_TIP, (x) => x?.shortHigh?.value, agi, false, false, (x, p) => shortTip(p)),
+        one('Manque le plus fort', 'Le plus grand nombre de clients en attente au-delà des agents libres, sur une minute', (x) => x?.short?.max, agi),
+        one('Minutes en manque', 'Minutes avec plus de clients en attente que d’agents libres', (x) => x?.short?.minutes, avgV),
+        one('Libres sans client (9 min sur 10)', 'Agents libres au-delà des clients en attente, au moins 9 minutes sur 10', (x) => x?.surplusLow?.value, agi),
+        one('Durée moyenne en appel', 'Par décroché, tout le centre', (x, p, cc) => cc.agents?.talkAvgSec, wait, true),
+    ]
+}
+function teamRows(c, pcell) {
+    const teams = V().cur.teamSummary.filter((t) => t.id !== 'none')
+    const g = (cc, id) => (id === 'all' ? cc?.agents : cc?.agentsByTeam?.[id])
+    return [['all', '<b>Tout le centre</b>'], ...teams.map((t) => [t.id, t.name])].map(([id, label]) => ({
+        label, cells: ['present', 'pause', 'lunch'].map((k) => { const v = g(c, id)?.[k]; return v == null ? { v: '—', c: '' } : cell(ag1, v, pcell ? g(pcell, id)?.[k] : null, pcell ? 'n' : null, null, 'delta') }),
+    }))
+}
+function sections(c, pcell, opt) {
+    const tips = { server: noFreeOf([c.live?.server?.noFree]), voxnode: noFreeOf([c.live?.voxnode?.noFree]) }
+    return `<h4 class="h4">Les appels${opt.per}${opt.link ?? ''}</h4>${flatTable('', PF3, callRows(c, opt.prev ?? null, opt.avg ? avgV : n01).map((r) => (opt.prev ? { ...r, cells: r.cells.map((x) => ({ ...x, c: '' })) } : r)))}
+        <h4 class="h4">Agents</h4>${flatTable('', PF3A, agentRows(c, pcell))}
+        <h4 class="h4">Appels mis en file${opt.per}</h4>${b3Table(c, tips, opt.avg)}
+        <h4 class="h4">Par équipe</h4>${flatTable('', [['En poste'], ['En pause'], ['En déjeuner']], teamRows(c, pcell))}`
+}
+function slotDialog(slot) {
+    const v = V()
+    const c = v.cur.rows[0].cells.find((x) => x.slot === slot)
+    const pcell = v.prev?.rows?.[0]?.cells.find((x) => x.slot === slot && x.state === 'open')
+    const lostAll = ['server', 'voxnode'].reduce((a, p) => a + c[p].lostIntro + c[p].lostForcedWait + c[p].lostQueue + (c[p].lostUnknown ?? 0), 0)
+    const content = sections(c, null, { prev: pcell, per: '', avg: false, link: `<a class="ui-more">Les ${nf(lostAll)} appels perdus${CHEV_R}</a>` })
+    return dialog(`${cap(longDate(v.date))}, ${slot} – ${slotEnd(slot)}`, 'agents sur les minutes relevées', content, 'flush')
+}
+function cellDialog(key) {
+    const [col, slot] = key.split('|')
+    const v = V()
+    const c0 = gridColumns().find((x) => x.key === col)
+    const c = c0.row.cells.find((x) => x.slot === slot)
+    const sub = v.kind === 'week' ? 'agents sur les minutes relevées' : `${c0.dates.map(shortDate).join(', ')} · téléphones sur ${c.live?.days ?? 0} jours`
+    const per = v.kind === 'weeks' ? ', par jour' : ''
+    return dialog(`${cap(c0.title)}, ${slot} – ${slotEnd(slot)}`, sub, sections(c, null, { per, avg: v.kind === 'weeks' }), 'flush')
+}
+function callsDialog() {
+    const v = V()
+    const F = v.cur.fate
+    const P = ['server', 'voxnode', 'all']
+    const share = (n, of) => (n != null && of ? pc((n / of) * 100) : '')
+    const byWait = (key, of) => (F.server[key] ?? F.voxnode[key] ?? []).map((b, i) => ({ label: rng(b.from, b.to), vals: P.map((p) => { const x = F[p][key]?.[i]; return x ? { v: nf(x.calls), d: share(x.calls, of(p)) } : '—' }) }))
+    const hasTotal = !!(F.server.answeredByWait || F.voxnode.answeredByWait)
+    const perPf = (f) => P.map((p) => (f(F[p], p) == null ? '—' : nf(f(F[p], p))))
+    const waitPf = (k) => ['server', 'voxnode'].map((p) => wait(F[p][k])).concat('—')
+    const H3 = ['Notre serveur', 'Voxnode', 'Total']
+    // Deux répartitions côte à côte ; les lignes à 0 partout sont masquées
+    const byAgent = triTable('', [
+        { label: '<b>Décrochés</b>', keep: true, vals: perPf((x) => x.answered) },
+        ...byWait('realWaitByWait', (p) => F[p].realWaitMeasured || F[p].realWait?.n),
+        { label: 'attente non mesurée', tip: 'Voxnode : appels non suivis', vals: P.map((p) => { const f = (q) => (F[q].realWait ? F[q].answered - F[q].realWait.n : null); const v = p === 'all' ? (f('server') ?? 0) + (f('voxnode') ?? 0) : f(p); return v == null ? '—' : nf(v) }) },
+    ], H3, [], true)
+    const byTotal = hasTotal ? triTable('', [
+        ...byWait('answeredByWait', (p) => F[p].answered),
+        { label: 'Médiane', vals: waitPf('answerWaitMedianSec') },
+        { label: 'Moyenne', vals: waitPf('answerWaitAvgSec') },
+        { grp: 'Attente imposée faite (décrochés et perdus)' },
+        { label: 'médiane', vals: waitPf('forcedWaitMedianSec') },
+        { label: 'moyenne', vals: waitPf('forcedWaitAvgSec') },
+    ], H3, [], true) : ''
+    const lost = triTable('', [
+        { label: '<b>Perdus</b>', vals: perPf((x) => x.lost) },
+        { label: "pendant le message d'accueil", vals: perPf((x) => x.lostIntro) },
+        { label: "pendant l'attente imposée", vals: perPf((x) => x.lostForcedWait) },
+        { label: 'en attendant un agent', vals: perPf((x) => x.lostQueue) },
+        { label: '<span class="in2">dont numéros masqués</span>', vals: perPf((x) => x.lostMasked) },
+        { label: 'moment inconnu', vals: perPf((x) => x.lostUnknown) },
+        { label: 'Temps avant de raccrocher, médiane', vals: waitPf('lostWaitMedianSec') },
+        { label: 'Temps avant de raccrocher, moyenne', vals: waitPf('lostWaitAvgSec') },
+    ], H3, [], true)
+    const oh = F.outsideHours
+    const other = triTable('', [
+        { label: 'Ni décrochés ni perdus', tip: 'Appels sans durée (refusés avant la sonnerie) ou encore en cours', vals: perPf((x) => x.other) },
+        { label: "Appels vers l'agent IA", vals: ['—', '—', nf(F.aiCalls)] },
+        { label: "Hors heures d'ouverture", vals: ['—', '—', nf(oh.calls)] },
+        { label: 'dont décrochés', vals: ['—', '—', nf(oh.answered)] },
+        { label: 'dont perdus', vals: ['—', '—', nf(oh.lost)] },
+    ], ['Notre serveur', 'Voxnode', 'Total'])
+    const H = v.cur.hangups
+    const hang = H ? `<div class="box"><table class="ui-table"><thead><tr class="grp"><th></th><th class="g" colspan="3">Notre serveur</th><th class="g gs" colspan="3">Voxnode</th></tr><tr><th class="l w2">Temps avant<br>de raccrocher</th>${['', 'gs'].map((g) => `<th class="w2 ${g}" title="Accueil et attente imposée">Avant<br>la file</th><th class="w2">En attendant<br>un agent</th><th class="w2">Moment<br>inconnu</th>`).join('')}</tr></thead><tbody>${H.buckets.map((b, i) => (['server', 'voxnode'].every((q) => !H[q][i].forced && !H[q][i].queue && !H[q][i].unknown) ? '' : `<tr class="r-plain"><td class="l">${rng(b.from, b.to)}</td>${['server', 'voxnode'].map((p, j) => `${td1(nf(H[p][i].forced), j ? 'gs' : '')}${td1(nf(H[p][i].queue), 'strong')}${td1(nf(H[p][i].unknown))}`).join('')}</tr>`)).join('')}</tbody></table></div>` : ''
+    const open = v.cur.days.filter((d) => !d.closed && d.live)
+    const comp = (p) => (open.length ? pc(open.reduce((a, d) => a + (d.live[p]?.completeShare ?? 0), 0) / open.length, 0) : '—')
+    const note = `<p class="ui-note">Moment connu pour ${pc(F.server.lostMeasuredPct, 0)} et ${pc(F.voxnode.lostMeasuredPct, 0)} des perdus, attente d'un agent connue pour ${pc(F.server.realWaitMeasuredPct, 0)} et ${pc(F.voxnode.realWaitMeasuredPct, 0)} des décrochés (notre serveur et Voxnode).</p>`
+    const when = v.kind === 'day' ? longDate(v.date) : `du ${shortDate(v.cur.from)} au ${shortDate(v.cur.to)}`
+    return dialog('Détail des appels', `${when} · aux heures d'ouverture${v.until ? `, jusqu'à ${v.until}` : ''}`,
+        `<div class="col"><div><h4 class="h4">Décrochés selon l'attente d'un agent</h4>${byAgent}</div></div>
+        <div class="col">${byTotal ? `<div><h4 class="h4">Décrochés selon l'attente totale</h4>${byTotal}</div>` : `<div><h4 class="h4">Perdus</h4>${lost}</div>`}</div>
+        ${byTotal ? `<div class="col"><div><h4 class="h4">Perdus</h4>${lost}</div></div>` : ''}
+        <div class="col"><div><h4 class="h4">Ni décrochés ni perdus</h4>${other}</div></div>
+        ${hang ? `<div class="wide full"><h4 class="h4">Perdus selon le temps avant de raccrocher</h4>${hang}</div>` : ''}<div class="wide">${note}</div>`)
+}
+// Exemples Voxnode, regroupés par demi-heure d'entrée en file (heure de Paris), avec « Copier » les identifiants
+const parisHM = (s) => new Date(`${s.replace(' ', 'T')}Z`).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+function exampleGroups() {
+    const groups = new Map()
+    DATA.examples.examples.forEach((x) => {
+        const [h, m] = parisHM(x.entered_at).split(':').map(Number)
+        const slot = `${pad(h)}:${m < 30 ? '00' : '30'}`
+        if (!groups.has(slot)) groups.set(slot, [])
+        groups.get(slot).push(x)
+    })
+    return [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0]))
+}
+function examplesDialog() {
+    const E = DATA.examples
+    const lost = E.examples.filter((x) => x.lost).length
+    const body = exampleGroups().map(([slot, list]) => `<tbody><tr class="r-grp"><td class="l" colspan="6"><b>${slot} – ${slotEnd(slot)}</b> <span class="ui-muted">· ${nf(list.length)} appels, dont ${nf(list.filter((x) => x.lost).length)} perdus</span></td><td class="r"><button type="button" class="ui-btn sm" data-act="copy" data-v="${slot}" title="Copie les identifiants de la demi-heure, un par ligne">Copier</button></td></tr>
+        ${list.map((x) => `<tr class="r-plain"><td class="l">${parisHM(x.entered_at)}</td><td>${wait(x.wait_sec)}</td><td class="l">${x.lost ? 'Perdu' : 'Décroché'}</td><td class="gs">${nf(x.free_agents)}</td><td>${nf(x.queued)}</td><td class="ui-muted">${parisHM(x.seen_at)}</td><td class="l gs mono">${x.voxnode_id}</td></tr>`).join('')}</tbody>`).join('')
+    const top = `<div class="ex-top"><button type="button" class="ui-btn sm" data-act="copy" data-v="*" title="Copie tous les identifiants, un par ligne">Copier tout (${nf(E.examples.length)})</button></div>`
+    const table = `${top}<div class="box"><table class="ui-table"><thead><tr><th class="l">Entrée en file</th><th>Attente</th><th class="l">Issue</th><th class="gs w2" title="Au relevé de la liste de Voxnode">Agents libres (nos téléphones)<br>et sans appel (Voxnode)</th><th title="Clients dans la file de Voxnode, au relevé">Clients en file</th><th title="Heure du relevé de la liste de Voxnode">Relevé à</th><th class="l gs">Identifiant d'appel Voxnode</th></tr></thead>${body}</table></div>`
+    return dialog('Appels non distribués chez Voxnode', `${longDate(E.date)} · ${nf(E.examples.length)} appels restés en file avec des agents libres, dont ${nf(lost)} perdus`, table, false, true)
+}
+function renderDialog() {
+    const d = S.dlg
+    const el = document.getElementById('dlg')
+    if (!d) { el.innerHTML = ''; return }
+    el.innerHTML = d.k === 'slot' ? slotDialog(d.v) : d.k === 'cell' ? cellDialog(d.v) : d.k === 'calls' ? callsDialog() : examplesDialog()
+}
+
+// ─── Bandeau du prototype ───────────────────────────────────────────────────
+function renderProto() {
+    const b = (act, v, l, on) => `<button type="button" class="${on ? 'on' : ''}" data-act="${act}" data-v="${v}">${l}</button>`
+    document.getElementById('proto').innerHTML = `<b>Prototype Service</b>
+    <span class="grp"><span>Vue</span>${[['day', 'Jour 26/11'], ['today', "Aujourd'hui (coupé à 12:00)"], ['week', 'Semaine 48'], ['weeks4', '4 semaines'], ['closed', 'Dimanche fermé']].map(([k, l]) => b('view', k, l, S.view === k)).join('')}</span>
+    <span class="grp"><span>Thème</span>${b('theme', 'light', 'Clair', S.theme === 'light')}${b('theme', 'dark', 'Sombre', S.theme === 'dark')}</span>
+    <span class="grp"><span>Couleur des écarts</span>${b('color', 'none', 'Sans couleur', S.color === 'none')}${b('color', 'quality', 'Selon la qualité (taux, attentes, rapports)', S.color === 'quality')}${b('color', 'dashboard', 'Comme le Dashboard', S.color === 'dashboard')}</span>`
+}
+
+// ─── Actions ────────────────────────────────────────────────────────────────
+document.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-act]')
+    if (S.menu && !e.target.closest('.mm')) { S.menu = false; if (!t) return render() }
+    if (!t) return
+    const a = t.dataset.act
+    const v = t.dataset.v
+    if (a === 'close-ov' && e.target !== t) return
+    if (a === 'copy') {
+        const list = v === '*' ? DATA.examples.examples : exampleGroups().find(([s]) => s === v)?.[1] ?? []
+        navigator.clipboard?.writeText(list.map((x) => x.voxnode_id).join('\n')).then(() => { t.textContent = 'Copié' }, () => { t.textContent = 'Impossible' })
+        return
+    }
+    switch (a) {
+        case 'view': S.view = v; S.dlg = null; break
+        case 'theme': S.theme = v; break
+        case 'color': S.color = v; break
+        case 'gridDef': S.gridDef = v; S.gridM = null; break
+        case 'period': S.view = v === 'day' ? 'day' : v === 'week' ? 'week' : 'weeks4'; break
+        case 'goto': S.view = v; window.scrollTo(0, 0); break
+        case 'pf': S.pf = v; if (S.gridPf !== 'both') S.gridPf = null; break
+        case 'b2team': S.b2Team = v; break
+        case 'gpf': S.gridPf = v; if (v !== 'both') S.pf = v; break
+        case 'team': S.gridTeam = v; break
+        case 'cmp': { const [k, m] = v.split(':'); S.cmp[k] = m; break }
+        case 'menu': S.menu = !S.menu; break
+        case 'measure': S.gridM = v; S.menu = false; break
+        case 'slot': case 'cell': S.dlg = { k: a, v }; break
+        case 'calls': case 'examples': S.dlg = { k: a }; break
+        case 'close': case 'close-ov': S.dlg = null; break
+        default: return
+    }
+    render()
+})
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && (S.dlg || S.menu)) { S.dlg = null; S.menu = false; render() } })
+setInterval(() => { const f = document.getElementById('fresh'); if (f) f.textContent = fresh() }, 1000)
+// Adresse : ?view=…&theme=…&color=…&grid=…&pf=…&open=slot:12:00 (pour les captures)
+const Q = new URLSearchParams(location.search)
+if (Q.get('view')) S.view = Q.get('view')
+if (Q.get('theme')) S.theme = Q.get('theme')
+if (Q.get('color')) S.color = Q.get('color')
+if (Q.get('grid')) S.gridDef = Q.get('grid')
+if (Q.get('pf')) S.pf = Q.get('pf')
+if (Q.get('open')) { const [k, ...r] = Q.get('open').split(':'); S.dlg = { k, v: r.join(':') } }
+render()
+</script>
+</body>
+</html>
