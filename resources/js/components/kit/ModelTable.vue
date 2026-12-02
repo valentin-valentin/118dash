@@ -8,7 +8,8 @@
  *        cols[i].w : largeur d'une colonne dont l'en-tête d'un ou deux mots ne tient pas dans la largeur commune),
  *   tw : largeur du tableau (px) ; les colonnes de chiffres se partagent ce qui reste après lw (tableaux d'une même fenêtre),
  *   slot « label » (facultatif, { r }) : contenu de la 1re case d'une rangée (pastilles colorées…), à la place du libellé.
- *   rows : [{ key, cls, label, sub, lcls, ltip, strong, now, link, cells: [{ v, c, dir, tip, cls, span, key }] }], empty
+ *   rows : [{ key, cls, label, sub, lcls, ltip, strong, now, link, cells: [{ v, c, tone, gap, tip, cls, span, key }] }], empty
+ *   (tone : couleur de l'écart, gapTone de kit/table.js ; gap : sens déclaré de la colonne, posé en data-gap pour ui:check)
  *   Noms de sources, providers, companies : sub (rangée) ou v (case) en liste [[kind, nom], …] ; chacun porte le carré de sa
  *   couleur (EntityName), séparés par « · ». Libellé d'une rangée : ent [kind, nom] (carré de couleur) ou pc
  *   { company, provider } (pastilles d'une paire, Provider · Company : PcTags).
@@ -112,7 +113,7 @@ const w2 = computed(() => props.t.w2 !== false || props.t.cols.some((c) => Strin
                             </td>
                             <td v-for="(c, i) in r.cells" :key="i" :colspan="c.span" :class="[cellCls(c), ...sepCls(t, i)]" :title="c.tip" @click="c.key && (emit('cell', c.key), $event.stopPropagation())">
                                 <div class="v"><template v-if="Array.isArray(c.v)"><template v-for="([k, n], j) in c.v" :key="j">{{ j ? ' · ' : '' }}<EntityName :kind="k" :name="n" /></template></template><template v-else>{{ c.v }}</template></div>
-                                <div v-if="hasD" class="d" :class="[c.dir, dOf(c, i) === '—' && 'nil']">{{ dOf(c, i) }}</div>
+                                <div v-if="hasD" class="d" :class="[dOf(c, i) !== '—' && c.tone, dOf(c, i) === '—' && 'nil']" :data-gap="c.gap || null">{{ dOf(c, i) }}</div>
                             </td>
                         </template>
                     </tr>

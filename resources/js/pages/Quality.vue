@@ -9,7 +9,7 @@ import FilterPills from '@/components/kit/FilterPills.vue'
 import MonthStepper from '@/components/kit/MonthStepper.vue'
 import Notice from '@/components/kit/Notice.vue'
 import ScrollBox from '@/components/kit/ScrollBox.vue'
-import { isNil } from '@/components/kit/table'
+import { gapTone, isNil } from '@/components/kit/table'
 import { useFilters } from '@/composables/useFilters'
 import { readParam, writeParam } from '@/composables/useUrlParam'
 import { dayTime, loadError } from '@/lib/format'
@@ -119,13 +119,17 @@ const quality = computed(() => {
             n: measured,
             mos: mos == null ? '—' : nf(mos, 2),
             mosD: mos != null && pmos != null ? signed(Number(nf(mos, 2).replace(',', '.')) - Number(nf(pmos, 2).replace(',', '.')), 2) : '',
+            // Couleur de l'écart : règle commune du kit (gapTone, 03/12) : score en baisse de 10 % ou plus en rouge, jamais de vert
+            mosT: mos != null && pmos != null ? gapTone('bad-down', mos, pmos) : '',
             measured: nf(measured),
             coverage: eligible ? `${pc((measured / eligible) * 100)} des appels avec agent` : '',
             levels: LEVELS.map((l) => {
                 const n = sumOf(list, (x) => x.levels[l.k])
                 const share = measured ? pc((n / measured) * 100) : ''
-                const d = l.k === 'bad' && badPct != null && pBadPct != null ? ` · ${signed(badPct - pBadPct, 1, ' pt')}` : ''
-                return { k: l.k, v: nf(n), c: share + d }
+                // Dégradés : l'écart de leur part, en points, rouge à partir de +2 pt (gapTone, sur les parts arrondies comme l'écart écrit)
+                const cmp = l.k === 'bad' && badPct != null && pBadPct != null
+                const r1 = (z) => Math.round(z * 10) / 10
+                return { k: l.k, v: nf(n), c: share, dc: cmp ? signed(badPct - pBadPct, 1, ' pt') : '', dt: cmp ? gapTone('bad-up', r1(badPct), r1(pBadPct), { pt: true }) : '' }
             }),
             degraded: bad,
         }
@@ -226,9 +230,9 @@ if (import.meta.env.DEV) {
                                 <tr v-for="(r, ri) in quality.rows" :key="r.name" :class="ri === 0 ? 'r-total' : 'r-plain'">
                                     <!-- Plateforme : carré de couleur puis le nom, comme Live et la fiche d'appel -->
                                     <td class="l"><span class="lbl"><i v-if="r.pf" class="ui-pf" :class="r.pf" />{{ r.name }}</span></td>
-                                    <td :class="isNil(r.mos) && 'zero'"><div class="v">{{ r.mos }}</div><div class="d">{{ r.mosD }}</div></td>
+                                    <td :class="isNil(r.mos) && 'zero'"><div class="v">{{ r.mos }}</div><div class="d" :class="r.mosT" :data-gap="r.mosD ? 'bad-down' : null">{{ r.mosD }}</div></td>
                                     <td :class="isNil(r.measured) && 'zero'"><div class="v">{{ r.measured }}</div><div class="d">{{ r.coverage }}</div></td>
-                                    <td v-for="(l, i) in r.levels" :key="l.k" :class="[i === 0 && 'gs', isNil(l.v) && 'zero']"><div class="v" :class="l.k === 'bad' && !isNil(l.v) && 'ui-neg'">{{ l.v }}</div><div class="d">{{ l.c }}</div></td>
+                                    <td v-for="(l, i) in r.levels" :key="l.k" :class="[i === 0 && 'gs', isNil(l.v) && 'zero']"><div class="v" :class="l.k === 'bad' && !isNil(l.v) && 'ui-neg'">{{ l.v }}</div><div class="d">{{ l.c }}<template v-if="l.dc">{{ l.c ? ' · ' : '' }}<span :class="l.dt" data-gap="bad-up">{{ l.dc }}</span></template></div></td>
                                 </tr>
                             </tbody>
                         </table>

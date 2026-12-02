@@ -8,6 +8,7 @@ import DayStepper from '@/components/kit/DayStepper.vue'
 import DetailDialog from '@/components/kit/DetailDialog.vue'
 import FilterPills from '@/components/kit/FilterPills.vue'
 import ModelTable from '@/components/kit/ModelTable.vue'
+import { gapTone } from '@/components/kit/table'
 import Notice from '@/components/kit/Notice.vue'
 import WeekStepper from '@/components/kit/WeekStepper.vue'
 import { useFilters } from '@/composables/useFilters'
@@ -276,9 +277,11 @@ function variation(cur, prev, kind) {
     if (kind === 'n') return { diff, text: `${flat ? '' : diff > 0 ? '+' : '−'}${nf(Math.abs(diff), 1)}` }
     return { diff, text: `${flat ? '' : diff > 0 ? '+' : '−'}${nf(Math.abs(diff), 1)}${kind === 'pt' ? ' pt' : ' %'}` }
 }
-// Sans couleur tant que le propriétaire n'a pas tranché (conventions)
+// Couleur de l'écart : règle commune du kit (gapTone, décidée le 03/12) ; sense : sens déclaré du chiffre ('bad-up' : perdus,
+// attente, rejets, sonneries sans réponse ; défaut 'neutral' : volumes, heures, parts d'une répartition, jamais en couleur).
+// Pas de vert sur cette page (elle n'en avait pas). Parts et sonneries / 100 : couleur sur les valeurs arrondies, comme l'écart écrit
 // Ligne de comparaison toujours réservée : « — » quand il n'y a pas d'écart (raison en infobulle)
-function cell(fmt, v, p, kind, mode, comp = { ok: true }, tipMore = '') {
+function cell(fmt, v, p, kind, mode, comp = { ok: true }, tipMore = '', sense = 'neutral') {
     const tip = (...a) => a.filter(Boolean).join(' · ') || undefined
     if (v == null) return { v: '—', c: kind ? '—' : '', tip: tip(tipMore) }
     if (!kind) return { v: fmt(v), c: '', tip: tip(tipMore) }
@@ -288,7 +291,8 @@ function cell(fmt, v, p, kind, mode, comp = { ok: true }, tipMore = '') {
     if (v === 0 && p === 0) return { v: fmt(v), c: '—', tip: tip(tipMore, "0 contre 0 : pas d'écart") }
     const vr = variation(v, p, kind)
     if (!vr) return { v: fmt(v), c: '—', tip: tip(tipMore, 'Pas de valeur à comparer') }
-    return { v: fmt(v), c: mode === 'delta' ? vr.text : fmt(p), tip: tip(tipMore, `Comparé : ${fmt(p)} (${vr.text})`) }
+    const r1 = (z) => (kind === 'pt' || kind === 'n' ? Math.round(z * 10) / 10 : z)
+    return { v: fmt(v), c: mode === 'delta' ? vr.text : fmt(p), tone: mode === 'delta' ? gapTone(sense, r1(v), r1(p), { pt: kind === 'pt' }) : '', gap: sense, tip: tip(tipMore, `Comparé : ${fmt(p)} (${vr.text})`) }
 }
 // Zéro, quel que soit le format (0, 0,0, 0,0 %, 0 s, 0 h 00) : toujours grisé
 const isZero = (v) => /^0(,0+)?( %| pt| s| h 00)?$/.test(String(v))
@@ -355,14 +359,14 @@ const VOX_MED = "Chez Voxnode : attente en deux temps : une partie des appels es
 const B1_COLS = [
     { k: 'calls', label: 'Appels', f: (v) => nf(v), kind: 'pct', need: ['v'], pfNeed: true, tip: "Appels aux heures d'ouverture, sans les tests ni l'agent IA (donc différents du Dashboard) = décrochés + perdus + ni décrochés ni perdus" },
     { k: 'answered', label: 'Décrochés', f: (v) => nf(v), kind: 'pct', need: ['v'], pfNeed: true, tip: 'Appels décrochés par un agent' },
-    { k: 'pct', label: '% des\nmis en file', f: (v) => pc(v), kind: 'pt', need: ['q'], gs: true, strong: true, grp: 'lq', tip: "Perdus en attendant un agent / mis en file (passés en file d'attente d'un agent, agent sonné aussitôt compris). Moment inconnu hors du calcul. Total : les deux plateformes, sur les seuls jours où leurs pertes sont mesurées" },
-    { k: 'lq', label: 'Appels', f: (v) => nf(v), kind: 'pct', need: ['q'], pfNeed: true, grp: 'lq', tip: "Raccrochés en attendant un agent (après l'attente imposée, s'il y en a une)" },
-    { k: 'ns', label: 'Jamais servis', f: (v) => nf(v), kind: 'pct', need: ['q'], pfNeed: true, grp: 'lq', tip: "Parmi les perdus en attendant un agent : aucun appel du même numéro décroché après lui dans la journée, sur les deux plateformes (vue coupée : avant l'heure de coupe) ; numéros masqués exclus." },
-    { k: 'intro', label: 'Avant la file', f: (v) => nf(v), kind: 'pct', need: ['q'], pfNeed: true, gs: true, grp: 'other', tip: "Avant la file (accueil et attente imposée) : raccrochés pendant le message d'accueil ou l'attente imposée (voulue) ; aucun agent, mais pas faute d'agents" },
+    { k: 'pct', label: '% des\nmis en file', sense: 'bad-up', f: (v) => pc(v), kind: 'pt', need: ['q'], gs: true, strong: true, grp: 'lq', tip: "Perdus en attendant un agent / mis en file (passés en file d'attente d'un agent, agent sonné aussitôt compris). Moment inconnu hors du calcul. Total : les deux plateformes, sur les seuls jours où leurs pertes sont mesurées" },
+    { k: 'lq', label: 'Appels', sense: 'bad-up', f: (v) => nf(v), kind: 'pct', need: ['q'], pfNeed: true, grp: 'lq', tip: "Raccrochés en attendant un agent (après l'attente imposée, s'il y en a une)" },
+    { k: 'ns', label: 'Jamais servis', sense: 'bad-up', f: (v) => nf(v), kind: 'pct', need: ['q'], pfNeed: true, grp: 'lq', tip: "Parmi les perdus en attendant un agent : aucun appel du même numéro décroché après lui dans la journée, sur les deux plateformes (vue coupée : avant l'heure de coupe) ; numéros masqués exclus." },
+    { k: 'intro', label: 'Avant la file', sense: 'bad-up', f: (v) => nf(v), kind: 'pct', need: ['q'], pfNeed: true, gs: true, grp: 'other', tip: "Avant la file (accueil et attente imposée) : raccrochés pendant le message d'accueil ou l'attente imposée (voulue) ; aucun agent, mais pas faute d'agents" },
     // A4, tour 7 : même couverture des pertes des deux côtés (aucun jour mesuré des deux côtés compris : même définition)
-    { k: 'unk', label: 'Moment inconnu', w: '120px', f: (v) => nf(v), kind: 'pct', need: ['qs'], pfNeed: true, grp: 'other', tip: "Perdus dont le moment où ils ont raccroché n'est pas mesuré, jours non mesurés compris" },
-    { k: 'p90', label: '9 sur 10', f: wait, kind: 's', need: ['q'], gs: true, grp: 'wait', tip: "Attente d'un agent, sonnerie comprise, que 9 décrochés sur 10 n'ont pas dépassée. Décrochés seulement ; Voxnode à 10 s près" },
-    { k: 'med', label: 'Médiane', f: wait, kind: 's', need: ['q'], grp: 'wait', tip: "Attente d'un agent, sonnerie comprise, que la moitié des décrochés n'a pas dépassée. Voxnode à 10 s près" },
+    { k: 'unk', label: 'Moment inconnu', sense: 'bad-up', w: '120px', f: (v) => nf(v), kind: 'pct', need: ['qs'], pfNeed: true, grp: 'other', tip: "Perdus dont le moment où ils ont raccroché n'est pas mesuré, jours non mesurés compris" },
+    { k: 'p90', label: '9 sur 10', sense: 'bad-up', f: wait, kind: 's', need: ['q'], gs: true, grp: 'wait', tip: "Attente d'un agent, sonnerie comprise, que 9 décrochés sur 10 n'ont pas dépassée. Décrochés seulement ; Voxnode à 10 s près" },
+    { k: 'med', label: 'Médiane', sense: 'bad-up', f: wait, kind: 's', need: ['q'], grp: 'wait', tip: "Attente d'un agent, sonnerie comprise, que la moitié des décrochés n'a pas dépassée. Voxnode à 10 s près" },
 ]
 const B1_GRPS = { lq: ['Perdus en attendant un agent', "Raccrochés en attendant un agent (après l'attente imposée, s'il y en a une)"], other: ['Autres perdus', 'Perdus avant la file (accueil et attente imposée), ou à un moment non mesuré'], wait: ["Attente d'un agent", 'Décrochés seulement, sonnerie comprise ; Voxnode à 10 s près ; jamais cumulée entre plateformes'], free: ['', ''], res: ['Première cause', 'Chaque appel mis en file compté dans sa première cause, comme au bloc Appels mis en file (trois des causes ici)'] }
 // En-têtes de groupe d'une liste de colonnes (grp, gs)
@@ -414,7 +418,7 @@ function b1Cells(x, y, mode, p, comps, hold, cols = B1_COLS) {
         if (comp.ok && variation(x[c.k], y?.[c.k], c.kind) == null) comp = { ok: false, why: x[c.k] === 0 && y?.[c.k] === 0 ? "0 contre 0 : pas d'écart" : 'Pas de valeur à comparer' }
         // Voxnode : attentes et écarts sur les valeurs à 10 s près
         const r10 = (z) => (z == null || p !== 'voxnode' || c.kind !== 's' ? z : Math.round(z / 10) * 10)
-        return withCls(cell(c.f, r10(x[c.k]), r10(y?.[c.k]), c.kind, mode, comp, more), ...cls)
+        return withCls(cell(c.f, r10(x[c.k]), r10(y?.[c.k]), c.kind, mode, comp, more, c.sense), ...cls)
     })
 }
 // La période affichée, au même format que « vs … » : « jeudi 15 octobre », « semaine du 12 octobre », « 2 nov. – 29 nov. » (N6, D7, tour 6)
@@ -926,8 +930,8 @@ const TM_COLS = [
     { k: 'talk', grp: 'pt', gs: true, label: 'En appel', f: (v) => pc(v), kind: 'pt', ratio: true, tip: 'Temps en appel / temps pointé' },
     { k: 'pause', grp: 'pt', label: 'En pause', f: (v) => pc(v), kind: 'pt', ratio: true, tip: 'Pauses / temps pointé' },
     { k: 'lunch', grp: 'pt', label: 'En déjeuner', f: (v) => pc(v), kind: 'pt', ratio: true, tip: 'Déjeuners / temps pointé' },
-    { k: 'ringC', grp: 'ring', gs: true, rings: true, w: '144px', label: 'Complètes', f: d1, kind: 'n', ratio: true, tip: "Sonneries complètes sans réponse (14 s et plus), pour 100 décrochés de l'équipe sur notre serveur. Total : toutes les sonneries / tous les décrochés sur notre serveur. Dessous : écart en sonneries pour 100 décrochés" },
-    { k: 'ringR', grp: 'ring', rings: true, w: '144px', label: 'Refusées', f: d1, kind: 'n', ratio: true, tip: "Le téléphone de l'agent a rejeté l'appel en moins de 14 s (micro refusé par le navigateur, refus de l'agent, poste occupé). L'agent est ensuite retiré de la file jusqu'à sa reprise. Pour 100 décrochés de l'équipe sur notre serveur ; Total : toutes les sonneries / tous les décrochés sur notre serveur. Dessous : écart en sonneries pour 100 décrochés" },
+    { k: 'ringC', grp: 'ring', gs: true, rings: true, sense: 'bad-up', w: '144px', label: 'Complètes', f: d1, kind: 'n', ratio: true, tip: "Sonneries complètes sans réponse (14 s et plus), pour 100 décrochés de l'équipe sur notre serveur. Total : toutes les sonneries / tous les décrochés sur notre serveur. Dessous : écart en sonneries pour 100 décrochés" },
+    { k: 'ringR', grp: 'ring', rings: true, sense: 'bad-up', w: '144px', label: 'Refusées', f: d1, kind: 'n', ratio: true, tip: "Le téléphone de l'agent a rejeté l'appel en moins de 14 s (micro refusé par le navigateur, refus de l'agent, poste occupé). L'agent est ensuite retiré de la file jusqu'à sa reprise. Pour 100 décrochés de l'équipe sur notre serveur ; Total : toutes les sonneries / tous les décrochés sur notre serveur. Dessous : écart en sonneries pour 100 décrochés" },
 ]
 function teamVals(list) {
     if (!list?.length) return null
@@ -971,7 +975,7 @@ const block4 = computed(() => {
             // Sans équipe : ni écart ni rapport (X2)
             // Sonneries comprises (O7, tour 6) : les nombres bruts en infobulle
             if (raw) return withCls({ v: c.ratio ? '—' : c.f(x[c.k]), c: '', tip: c.ratio ? `Sans rapport : agents sans équipe et décrochés sans agent${c.rings && x.ringTip ? ` · ${x.ringTip}` : ''}` : 'Sans écart' }, c.gs && 'gs', c.strong && 'strong')
-            const ce = cell(c.f, x[c.k], y?.[c.k], c.kind, mode, !y ? { ok: false, why: 'Pas de période comparée' } : ringNo ?? (!ansOk && key !== 'all' && (c.k === 'answered' || c.k === 'perHour') ? noAns : { ok: true }), c.k === 'perHour' ? x.byPf : c.rings ? x.ringTip : '')
+            const ce = cell(c.f, x[c.k], y?.[c.k], c.kind, mode, !y ? { ok: false, why: 'Pas de période comparée' } : ringNo ?? (!ansOk && key !== 'all' && (c.k === 'answered' || c.k === 'perHour') ? noAns : { ok: true }), c.k === 'perHour' ? x.byPf : c.rings ? x.ringTip : '', c.sense)
             return withCls(ce, c.gs && 'gs', c.strong && 'strong')
         }),
     })
@@ -1019,7 +1023,7 @@ const TD_COLS = [
     { k: 'plan', grp: 'gap', gs: true, gap: true, label: 'De planning', tip: "Heures d'agents en trop / manquantes, demi-heure par demi-heure : agents présents sur la feuille − agents nécessaires" },
     { k: 'real', grp: 'gap', gap: true, label: 'Réel', tip: 'Heures en trop / manquantes : agents joignables (téléphone connecté) − agents nécessaires ; seulement les jours où les téléphones sont relevés' },
     { k: 'brk', gs: true, label: 'Pauses et\ndéjeuners', f: hh, kind: 'pct', tip: "Temps en pause et en déjeuner sur la feuille de présence, aux heures d'ouverture" },
-    { k: 'missed', label: 'Sonnés sans\nréponse', f: (v) => nf(v), kind: 'pct', tip: "Appels qui ont sonné chez un agent sans qu'il décroche (journal des agents : sonnerie arrivée au bout)" },
+    { k: 'missed', label: 'Sonnés sans\nréponse', sense: 'bad-up', f: (v) => nf(v), kind: 'pct', tip: "Appels qui ont sonné chez un agent sans qu'il décroche (journal des agents : sonnerie arrivée au bout)" },
 ]
 // Total d'une liste d'équipes (teamSummary) : mêmes heures, décrochés et décrochés par heure que la vue Par équipe (teamVals)
 function tdTotal(list) {
@@ -1049,7 +1053,7 @@ const blockTmDays = computed(() => {
         const cls = [c.gs && 'gs', c.strong && 'strong']
         if (!x) return plain('—', ...cls)
         if (c.gap) return plain(gapTxt(x[c.k]?.[0], x[c.k]?.[1]), ...cls)
-        return withCls(cell(c.f, x[c.k], y?.[c.k] ?? null, c.kind, mode, y ? { ok: true } : { ok: false, why: why ?? 'Pas de valeur à comparer' }), ...cls)
+        return withCls(cell(c.f, x[c.k], y?.[c.k] ?? null, c.kind, mode, y ? { ok: true } : { ok: false, why: why ?? 'Pas de valeur à comparer' }, '', c.sense), ...cls)
     })
     // Total : la rangée Total de la vue Par équipe (toutes les équipes) ou la rangée de l'équipe, comparées de même
     const cur = v.cur.teamSummary ?? []
@@ -1206,7 +1210,7 @@ function rjModel(list, inDlg) {
         { label: "Fin de l'assignation", gs: true, w: '120px', tip: "Fin de l'assignation qui précède le dernier rejet du numéro sur la période ; réassignation éventuelle en infobulle" },
     ]
     const share = (n) => (T.total ? `${pc((n / T.total) * 100)} des rejetés` : '')
-    const cmpCell = (x, y, more = '') => withCls(cell((z) => nf(z), x, y, 'pct', mode, y == null ? { ok: false, why: 'Pas de période comparée' } : { ok: true }, more))
+    const cmpCell = (x, y, more = '') => withCls(cell((z) => nf(z), x, y, 'pct', mode, y == null ? { ok: false, why: 'Pas de période comparée' } : { ok: true }, more, 'bad-up'))
     const rows = [{
         key: 'all', label: 'Total', sub: NB(callersTxt(T.callers ?? 0)), strong: true, cls: 'r-total', link: 'rj:all',
         ltip: `${nf(T.total)} rejets de ${callersTxt(T.callers ?? 0)} distincts (numéros masqués exclus) sur ${nf(d.cur.numbers.length)} numéros`,
@@ -1221,7 +1225,7 @@ function rjModel(list, inDlg) {
     for (const n of list) {
         // Écart d'un numéro : ses rejetés de la période comparée ; aucun alors : pas d'écart en %, la valeur 0 en infobulle (A6, O7)
         const tot = !d.prev ? withCls(cell((z) => nf(z), n.total, null, 'pct', mode, { ok: false, why: 'Pas de période comparée' }))
-            : n.prev ? withCls(cell((z) => nf(z), n.total, n.prev, 'pct', mode, { ok: true }))
+            : n.prev ? withCls(cell((z) => nf(z), n.total, n.prev, 'pct', mode, { ok: true }, '', 'bad-up'))
             : { v: nf(n.total), c: mode === 'delta' ? '—' : '0', cls: '', tip: `Aucun rejet ${prevName(v)} : pas d'écart en %` }
         const re = n.reassigned_at ? ` · réassigné le ${endLong(n.reassigned_at)}` : ' · pas réassigné depuis'
         // O4 : d'autres rejets du numéro sont datés d'une fin antérieure (rejets d'avant une réassignation)
@@ -1287,7 +1291,7 @@ function rjGrid(total, rows, first, lw = '86px') {
         ...keys.map((k, i) => ({ label: RJ_HEAD[k], gs: i === 0 || k === 'never_assigned', grp: RJ_OPT.includes(k) ? undefined : 'since', tip: `${reasonTip(k)}. Part et valeur comparée en infobulle` })),
     ]
     const share = (x, n) => (x?.total ? `${pc((n / x.total) * 100)} des rejetés` : '')
-    const cmpC = (x, y, k, why, cls) => withCls(cell((z) => nf(z), x?.[k] ?? 0, y ? y[k] ?? 0 : null, 'pct', mode, y ? { ok: true } : { ok: false, why }, k === 'total' ? '' : share(x, x?.[k] ?? 0)), cls)
+    const cmpC = (x, y, k, why, cls) => withCls(cell((z) => nf(z), x?.[k] ?? 0, y ? y[k] ?? 0 : null, 'pct', mode, y ? { ok: true } : { ok: false, why }, k === 'total' ? '' : share(x, x?.[k] ?? 0), 'bad-up'), cls)
     const cellsOf = (r, strong) => [
         cmpC(r.x, r.y, 'total', r.why, strong && 'strong'),
         cmpC(r.x, r.y, 'existing', r.why, 'gs'),
@@ -1447,7 +1451,7 @@ function rjShareRows(T, P, items) {
     const sh = (X, n) => (X?.total ? Math.round((n / X.total) * 1000) / 10 : null)
     return items.map(({ label, ltip, x, y, more }) => ({
         label, ltip,
-        cells: [withCls(cell((z) => nf(z), x, P ? y : null, 'pct', mode, comp)), withCls(cell((z) => pc(z), sh(T, x), P ? sh(P, y) : null, 'pt', mode, comp), 'part'), ...(more ?? [])],
+        cells: [withCls(cell((z) => nf(z), x, P ? y : null, 'pct', mode, comp, '', 'bad-up')), withCls(cell((z) => pc(z), sh(T, x), P ? sh(P, y) : null, 'pt', mode, comp), 'part'), ...(more ?? [])],
     }))
 }
 // « Rejetés » partout, comme la colonne du bloc (O5, N5, tour 6)
@@ -1462,7 +1466,7 @@ const rjDlg = computed(() => {
     if (dlg.key === 'nums') return { title: 'Appels rejetés, numéro par numéro', sub: when, t: rjModel(d.cur.numbers, true) }
     const multi = v.cur.from !== v.cur.to
     const comp = (P) => (P != null ? { ok: true } : { ok: false, why: 'Pas de période comparée' })
-    const nCell = (x, y, cls, more = '') => withCls(cell((z) => nf(z), x, y ?? null, 'pct', cmp.b1, comp(y), more), cls)
+    const nCell = (x, y, cls, more = '') => withCls(cell((z) => nf(z), x, y ?? null, 'pct', cmp.b1, comp(y), more, 'bad-up'), cls)
     if (dlg.key === 'all') {
         const T = d.cur.total
         const P = d.prev?.total
@@ -1557,7 +1561,7 @@ const FORCED_TIP = "Perdus avant la file avec une attente imposée : le message 
 // Les appels d'une demi-heure ou d'une case ; pcell : la même demi-heure à J-7 → écart sous chaque valeur, au format de la page (D18, N20)
 function callRows(c, pcell, fmtN) {
     const P = ['server', 'voxnode', 'all']
-    const row = (label, fn, kind = 'pct', ltip, lcls) => ({
+    const row = (label, fn, kind = 'pct', ltip, lcls, sense = 'neutral') => ({
         label, ltip, lcls,
         cells: P.map((p) => {
             // La case entière (root) : Tout le centre se calcule sur elle, à J-7 comme sur la période (A1, D1, tour 7)
@@ -1566,7 +1570,7 @@ function callRows(c, pcell, fmtN) {
             if (x == null) return plain('—')
             if (!pcell) return plain(f(x))
             const y = pcell[p] ? fn(pcell[p], p, pcell) : null
-            return withCls(cell(f, x, y, kind, cmp.b1, { ok: true }))
+            return withCls(cell(f, x, y, kind, cmp.b1, { ok: true }, '', sense))
         }),
     })
     // Attentes : Voxnode à 10 s près, valeur et écart ; jamais cumulées (Total « — »)
@@ -1574,14 +1578,14 @@ function callRows(c, pcell, fmtN) {
     return [
         row('Appels', (x) => x.calls),
         row('Mis en file', (x) => x.queued),
-        row('Perdus en attendant un agent', (x) => x.lostQueue),
-        row('Perdus avant la file', (x) => x.lostForced),
-        row(INTRO_L, (x) => x.lostIntro, 'pct', INTRO_TIP, 'in'),
-        row(FORCED_L, (x) => x.lostForcedWait, 'pct', FORCED_TIP, 'in'),
-        row('Perdus, moment inconnu', (x) => x.lostUnknown, 'pct', ["Chez Voxnode : raccrochés avant d'apparaître chez Voxnode (en général pendant l'accueil)", c.lossGap ? `Pertes non mesurées ce jour-là sur ${c.lossGap.map((p) => PFL[p]).join(' et ')} : tous ses appels non décrochés sont comptés ici, comme pour le jour` : ''].filter(Boolean).join(' · ')),
-        row("Attente d'un agent, médiane", rw('median'), 's', `Décrochés seulement, sonnerie comprise. ${VOX_MED}`),
-        row("Attente d'un agent, 9 sur 10", rw('p90'), 's', 'Décrochés seulement, sonnerie comprise ; Voxnode à 10 s près'),
-        row("Attente d'un agent, la plus longue", rw('max'), 's'),
+        row('Perdus en attendant un agent', (x) => x.lostQueue, 'pct', undefined, undefined, 'bad-up'),
+        row('Perdus avant la file', (x) => x.lostForced, 'pct', undefined, undefined, 'bad-up'),
+        row(INTRO_L, (x) => x.lostIntro, 'pct', INTRO_TIP, 'in', 'bad-up'),
+        row(FORCED_L, (x) => x.lostForcedWait, 'pct', FORCED_TIP, 'in', 'bad-up'),
+        row('Perdus, moment inconnu', (x) => x.lostUnknown, 'pct', ["Chez Voxnode : raccrochés avant d'apparaître chez Voxnode (en général pendant l'accueil)", c.lossGap ? `Pertes non mesurées ce jour-là sur ${c.lossGap.map((p) => PFL[p]).join(' et ')} : tous ses appels non décrochés sont comptés ici, comme pour le jour` : ''].filter(Boolean).join(' · '), undefined, 'bad-up'),
+        row("Attente d'un agent, médiane", rw('median'), 's', `Décrochés seulement, sonnerie comprise. ${VOX_MED}`, undefined, 'bad-up'),
+        row("Attente d'un agent, 9 sur 10", rw('p90'), 's', 'Décrochés seulement, sonnerie comprise ; Voxnode à 10 s près', undefined, 'bad-up'),
+        row("Attente d'un agent, la plus longue", rw('max'), 's', undefined, undefined, 'bad-up'),
         // Décrochés mesurés : moyenne par date dans une case (API), total sinon ; Tout le centre = somme
         row('Décrochés mesurés', (x, p, z) => (p === 'all' ? (z.server?.realWait?.n == null && z.voxnode?.realWait?.n == null ? null : (z.server?.realWait?.n ?? 0) + (z.voxnode?.realWait?.n ?? 0)) : x.realWait?.n ?? null), 'pct', "Décrochés dont l'attente d'un agent est mesurée, rangés à l'heure d'entrée en file : ils peuvent dépasser les décrochés de la demi-heure"),
     ]

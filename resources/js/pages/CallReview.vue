@@ -13,7 +13,7 @@ import Notice from '@/components/kit/Notice.vue'
 import ScrollBox from '@/components/kit/ScrollBox.vue'
 import SearchField from '@/components/kit/SearchField.vue'
 import WeekStepper from '@/components/kit/WeekStepper.vue'
-import { isNil } from '@/components/kit/table'
+import { gapTone, isNil } from '@/components/kit/table'
 import { useCallPlayer } from '@/composables/useCallPlayer'
 import { useFilters } from '@/composables/useFilters'
 import { useUrlParam } from '@/composables/useUrlParam'
@@ -238,7 +238,10 @@ function cmpRate(cur, prev, base, pbase, { ok = true, why = '', of = 'décroché
     const b = (prev / pbase) * 100
     const dec = d ?? decOf(a, b)
     const c = ptf(a - b, dec, cur !== prev)
-    return { v: nf(cur), p, pv: nf(prev), c, tip: `${nf(a, dec)} % des ${nf(base)} ${of}\nComparé : ${nf(prev)} (${n.c}), ${nf(b, dec)} % des ${nf(pbase)} ${of}\nÉcart de la part : ${c}` }
+    // Couleur de l'écart : règle commune du kit (gapTone, 03/12) : plus d'appels à vérifier, rouge à partir de +2 pt (parts arrondies
+    // comme l'écart écrit) ; jamais de vert
+    const r = (z) => Math.round(z * 10 ** dec) / 10 ** dec
+    return { v: nf(cur), p, pv: nf(prev), c, tone: gapTone('bad-up', r(a), r(b), { pt: true }), tip: `${nf(a, dec)} % des ${nf(base)} ${of}\nComparé : ${nf(prev)} (${n.c}), ${nf(b, dec)} % des ${nf(pbase)} ${of}\nÉcart de la part : ${c}` }
 }
 const dayLabel = (s) => { const d = parse(s); return `${dn(d.getDate())} ${MONTHS[d.getMonth()]}` }
 // Colonnes : À vérifier, puis deux groupes à filet (Comportement, Audio), chacun avec son total en tête (T2, P3)
@@ -757,7 +760,7 @@ if (import.meta.env.DEV) {
                         </template>
                         <template #c-part="{ r }">
                             <div class="v" :title="rankD(r.src).tip">{{ r.part }}</div>
-                            <div class="d" :class="rankD(r.src).c === '—' && 'nil'" :title="rankD(r.src).tip">{{ rankD(r.src).c }}</div>
+                            <div class="d" :class="rankD(r.src).c === '—' ? 'nil' : rankD(r.src).tone" :data-gap="rankD(r.src).tone !== undefined ? 'bad-up' : null" :title="rankD(r.src).tip">{{ rankD(r.src).c }}</div>
                         </template>
                     </ListTable>
                 </div>

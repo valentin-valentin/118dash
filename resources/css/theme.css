@@ -150,8 +150,9 @@ html.dark { --ct-slate: color-mix(in srgb, #64748b 40%, #eceef1); --ct-gray: col
     /* La couleur vient de la cellule ou de la valeur (ui-neg, ui-muted…), sinon du tableau */
     .ui-table .v { font-size: 13.5px; line-height: 19px; }
     .ui-table .d { min-height: 16px; font-size: 12px; line-height: 16px; color: var(--tx-3); }
-    .ui-table .d.up { color: var(--pos); }
-    .ui-table .d.down { color: var(--neg); }
+    /* Écart coloré (kit/table.js gapTone, règle du 03/12) : rouge = dégradation ; vert = amélioration (Dashboard seulement) */
+    .ui-table .d.bad, .ui-table .d .bad { color: var(--neg); }
+    .ui-table .d.good, .ui-table .d .good { color: var(--pos); }
     .ui-table td.strong .v { font-weight: 600; }
     .ui-table .lbl { font-size: 13.5px; line-height: 19px; font-weight: 500; }
     .ui-table .sub { font-size: 12px; line-height: 16px; color: var(--tx-3); }
@@ -171,7 +172,7 @@ html.dark { --ct-slate: color-mix(in srgb, #64748b 40%, #eceef1); --ct-gray: col
        Un voile posé par-dessus le fond de chaque case (background-image) : la couleur propre de la case reste, la rangée entière s'assombrit d'un cran. */
     @media (hover: hover) { .ui-table tbody tr:hover > td { background-image: linear-gradient(var(--row-hover), var(--row-hover)); } }
     .ui-table .sun .v, .ui-table .sun td.l { color: var(--tx-3); }
-    .ui-table .sun .d.up, .ui-table .sun .d.down { color: var(--tx-3); }
+    .ui-table .sun .d.bad, .ui-table .sun .d.good { color: var(--tx-3); }
     /* Texte vide aligné sur les en-têtes : le retrait des bords du tableau (14 px au téléphone) */
     .ui-table td.empty { padding: 28px var(--edge-x); color: var(--tx-3); }
     .ui-table th.sortable { cursor: pointer; user-select: none; }

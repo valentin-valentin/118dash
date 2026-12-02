@@ -11,7 +11,7 @@ import MonthStepper from '@/components/kit/MonthStepper.vue'
 import Notice from '@/components/kit/Notice.vue'
 import ScrollBox from '@/components/kit/ScrollBox.vue'
 import Treemap from '@/components/kit/Treemap.vue'
-import { isNil } from '@/components/kit/table'
+import { gapTone, isNil } from '@/components/kit/table'
 import { useFilters } from '@/composables/useFilters'
 import { useUrlParam } from '@/composables/useUrlParam'
 import { hm, hourRange, loadError, money, plural } from '@/lib/format'
@@ -49,16 +49,19 @@ function variation(cur, prev, kind = 'pct') {
     if (cur == null || prev == null || (kind === 'pct' && !prev) || (!cur && !prev)) return null
     const diff = kind === 'pt' ? cur - prev : ((cur - prev) / prev) * 100
     const flat = Math.abs(diff) < 0.05
-    return { diff, text: `${flat ? '' : diff > 0 ? '+' : '−'}${nf(Math.abs(diff), 1)}${kind === 'pt' ? ' pt' : ' %'}`, dir: flat ? 'flat' : diff > 0 ? 'up' : 'down' }
+    return { diff, text: `${flat ? '' : diff > 0 ? '+' : '−'}${nf(Math.abs(diff), 1)}${kind === 'pt' ? ' pt' : ' %'}` }
 }
-// Une valeur et sa comparaison, écrite dessous. L'écart n'est en couleur qu'à partir de ±10 % (ou ±2 points).
+// Une valeur et sa comparaison, écrite dessous. Couleur de l'écart : règle commune du kit (gapTone, décidée le 03/12) ; sense : sens
+// déclaré par la colonne ('bad-up' : non décrochés, attente ; le reste, volumes et argent, 'neutral', toujours gris). Le Dashboard
+// garde le vert d'une amélioration (good), seule page qui l'avait
 const cmpMode = ref('delta')
-function cell(fmt, v, p, kind) {
+function cell(fmt, v, p, kind, sense = 'neutral') {
     const vr = kind ? variation(v, p, kind) : null
     return {
         v: fmt(v),
         c: vr ? (cmpMode.value === 'delta' ? vr.text : fmt(p)) : '',
-        dir: vr && cmpMode.value === 'delta' && Math.abs(vr.diff) >= (kind === 'pt' ? 2 : 10) ? vr.dir : '',
+        tone: vr && cmpMode.value === 'delta' ? gapTone(sense, v, p, { pt: kind === 'pt', good: true }) : '',
+        gap: kind ? sense : undefined,
         tip: vr ? `Comparé : ${fmt(p)} (${vr.text})` : undefined,
     }
 }
@@ -163,11 +166,11 @@ const DISP_KEYS = ['displays', 'per100', 'visitors', 'robots', 'closed', 'noNumb
 const COLS = computed(() => [
     { k: 'calls', label: 'Appels', f: (v) => nf(v), cmp: 'pct' },
     ...(f.with_rejected ? [{ k: 'rejected', label: 'Rejetés', f: (v) => nf(v) }] : []),
-    // Non décrochés et attente : une hausse est une dégradation (inv : rouge quand ça monte)
+    // Non décrochés et attente : une hausse est une dégradation (sense 'bad-up' : rouge quand ça monte)
     ...(f.with_loss ? [
-        { k: 'lost', label: 'Non décrochés', f: (v) => nf(v), cmp: 'pct', inv: true, tip: 'Appels raccrochés avant qu’un agent décroche' },
-        { k: 'lostPct', label: 'Part non décr.', f: (v) => pc(v), cmp: 'pt', inv: true, tip: 'Part des appels raccrochés avant qu’un agent décroche' },
-        { k: 'wait', label: "Attente d'un agent", f: ms, cmp: 'pct', inv: true, tip: "Attente moyenne d'un agent, sonnerie comprise, sans l'accueil ni l'attente imposée (même mesure que Service), sur les appels décrochés où elle est mesurée" },
+        { k: 'lost', label: 'Non décrochés', f: (v) => nf(v), cmp: 'pct', sense: 'bad-up', tip: 'Appels raccrochés avant qu’un agent décroche' },
+        { k: 'lostPct', label: 'Part non décr.', f: (v) => pc(v), cmp: 'pt', sense: 'bad-up', tip: 'Part des appels raccrochés avant qu’un agent décroche' },
+        { k: 'wait', label: "Attente d'un agent", f: ms, cmp: 'pct', sense: 'bad-up', tip: "Attente moyenne d'un agent, sonnerie comprise, sans l'accueil ni l'attente imposée (même mesure que Service), sur les appels décrochés où elle est mesurée" },
     ] : []),
     { k: 'displays', label: 'Affichages', f: (v) => nf(v), cmp: 'pct', tip: 'Numéros affichés, robots exclus en mode Navigateur, service fermé inclus' },
     { k: 'per100', label: 'App. / 100 aff.', f: (v) => nf(v, 1), tip: 'Appels de 10 s et plus pour 100 affichages service ouvert' },
@@ -186,8 +189,7 @@ const COLS = computed(() => [
 ])
 // Squelette : une valeur type par colonne (largeur d'un mois chargé), pour que les colonnes ne bougent pas à l'arrivée des chiffres
 const PH = { calls: '00 000', rejected: '0 000', lost: '0 000', lostPct: '00,0 %', wait: '0:00', caCall: '00,00 €', displays: '000 000', per100: '00,0', total: '0 000 h 00', avg: '0:00', p30: '00,0 %', dispTot: '0 000 h 00', dispAvg: '0:00', quality: '0,00', ca: '000 000 €', rev: '000 000 €', ben: '000 000 €', total_duration: '0 000 h 00', avg_duration: '0:00', reverse: '000 000 €', benefice: '000 000 €' }
-const INV = { up: 'down', down: 'up' }
-const rowCells = (c, p) => COLS.value.map((col) => { const x = cell(col.f, c?.[col.k], p?.[col.k], col.cmp); return { ...x, dir: col.inv ? INV[x.dir] ?? x.dir : x.dir, gs: col.gs, strong: col.strong } })
+const rowCells = (c, p) => COLS.value.map((col) => ({ ...cell(col.f, c?.[col.k], p?.[col.k], col.cmp, col.sense), gs: col.gs, strong: col.strong }))
 // Part non décrochés, attente d'un agent (sur les décrochés où elle est mesurée), CA par appel : rapports des sommes (une semaine, le mois)
 const ratios = (calls, lost, ans, ws, ca) => ({ lostPct: calls && lost != null ? (lost / calls) * 100 : null, wait: ans ? ws / ans : null, caCall: calls && ca != null ? ca / calls : null })
 function dayVals(it, ds) {
@@ -548,7 +550,7 @@ if (import.meta.env.DEV) {
                     <span class="ui-sec-sub">jour vs J-7, semaine vs S-1</span>
                     <div class="ui-sec-tools">
                         <div class="ui-seg" role="group" aria-label="Sous chaque valeur">
-                            <button type="button" :class="cmpMode === 'delta' && 'on'" title="Écart en couleur à partir de ±10 % (±2 pt pour une part), sauf le dimanche" @click="cmpMode = 'delta'">Écart</button>
+                            <button type="button" :class="cmpMode === 'delta' && 'on'" title="Écart en rouge quand les non décrochés ou l'attente se dégradent de 10 % ou plus (2 pt pour une part), en vert quand ils s'améliorent d'autant ; volumes et montants en gris ; pas de couleur le dimanche" @click="cmpMode = 'delta'">Écart</button>
                             <button type="button" :class="cmpMode === 'prev' && 'on'" @click="cmpMode = 'prev'">Valeur comparée</button>
                         </div>
                         <div class="cols">
@@ -576,17 +578,17 @@ if (import.meta.env.DEV) {
                             <tbody>
                                 <tr class="r-total">
                                     <td class="l"><span class="lbl">{{ table.month.label }}</span><div class="sub">{{ table.month.sub }}</div></td>
-                                    <td v-for="(c, i) in table.month.cells" :key="i" :class="[c.gs && 'gs', c.strong && 'strong', isNil(c.v) && 'zero']" :title="c.tip"><div class="v">{{ c.v }}</div><div class="d" :class="c.dir">{{ c.c }}</div></td>
+                                    <td v-for="(c, i) in table.month.cells" :key="i" :class="[c.gs && 'gs', c.strong && 'strong', isNil(c.v) && 'zero']" :title="c.tip"><div class="v">{{ c.v }}</div><div class="d" :class="c.tone" :data-gap="c.gap">{{ c.c }}</div></td>
                                 </tr>
                             </tbody>
                             <tbody v-for="w in table.weeks" :key="w.key">
                                 <tr class="r-week">
                                     <td class="l"><span class="lbl">{{ w.label }}</span><div class="sub">{{ w.range }}</div></td>
-                                    <td v-for="(c, i) in w.cells" :key="i" :class="[c.gs && 'gs', c.strong && 'strong', isNil(c.v) && 'zero']" :title="c.tip"><div class="v">{{ c.v }}</div><div class="d" :class="c.dir">{{ c.c }}</div></td>
+                                    <td v-for="(c, i) in w.cells" :key="i" :class="[c.gs && 'gs', c.strong && 'strong', isNil(c.v) && 'zero']" :title="c.tip"><div class="v">{{ c.v }}</div><div class="d" :class="c.tone" :data-gap="c.gap">{{ c.c }}</div></td>
                                 </tr>
                                 <tr v-for="d in w.days" :key="d.key" class="r-link" :class="[d.sun && 'sun', d.has && 'has']" @click="openDay(d)">
                                     <td class="l" :title="d.sun ? 'Dimanche : écarts sans couleur' : undefined"><span class="wd">{{ d.wd }}</span><span class="dn">{{ d.d }}</span><span v-if="d.today" class="ui-now">en cours</span></td>
-                                    <td v-for="(c, i) in d.cells" :key="i" :class="[c.gs && 'gs', c.strong && 'strong', isNil(c.v) && 'zero']" :title="c.tip"><div class="v">{{ c.v }}</div><div class="d" :class="c.dir">{{ c.c }}</div></td>
+                                    <td v-for="(c, i) in d.cells" :key="i" :class="[c.gs && 'gs', c.strong && 'strong', isNil(c.v) && 'zero']" :title="c.tip"><div class="v">{{ c.v }}</div><div class="d" :class="c.tone" :data-gap="c.gap">{{ c.c }}</div></td>
                                 </tr>
                             </tbody>
                         </template>
@@ -662,12 +664,12 @@ if (import.meta.env.DEV) {
                             <tr class="r-total">
                                 <td class="l"><span class="lbl">Total</span></td>
                                 <td v-if="!noDisp" class="l" />
-                                <td v-for="c in srcCols" :key="c.k" :class="[sourceRows.total[c.k].gs && 'gs', isNil(sourceRows.total[c.k].v) && 'zero']" :title="sourceRows.total[c.k].tip"><div class="v">{{ sourceRows.total[c.k].v }}</div><div class="d" :class="sourceRows.total[c.k].dir">{{ sourceRows.total[c.k].c }}</div></td>
+                                <td v-for="c in srcCols" :key="c.k" :class="[sourceRows.total[c.k].gs && 'gs', isNil(sourceRows.total[c.k].v) && 'zero']" :title="sourceRows.total[c.k].tip"><div class="v">{{ sourceRows.total[c.k].v }}</div><div class="d" :class="sourceRows.total[c.k].tone" :data-gap="sourceRows.total[c.k].gap">{{ sourceRows.total[c.k].c }}</div></td>
                             </tr>
                             <tr v-for="r in sourceRows.rows" :key="r.id" class="r-link" @click="openSource(r)">
                                 <td class="l"><span class="lbl"><EntityName kind="source" :name="r.name" /></span></td>
                                 <td v-if="!noDisp" class="l" :class="!r.mode && 'zero'"><span v-if="r.mode" class="ui-tag">{{ r.mode }}</span><template v-else>—</template></td>
-                                <td v-for="c in srcCols" :key="c.k" :class="[r.c[c.k].gs && 'gs', isNil(r.c[c.k].v) && 'zero']" :title="r.c[c.k].tip"><div class="v">{{ r.c[c.k].v }}</div><div class="d" :class="r.c[c.k].dir">{{ r.c[c.k].c }}</div></td>
+                                <td v-for="c in srcCols" :key="c.k" :class="[r.c[c.k].gs && 'gs', isNil(r.c[c.k].v) && 'zero']" :title="r.c[c.k].tip"><div class="v">{{ r.c[c.k].v }}</div><div class="d" :class="r.c[c.k].tone" :data-gap="r.c[c.k].gap">{{ r.c[c.k].c }}</div></td>
                             </tr>
                         </tbody>
                     </table>
@@ -691,12 +693,12 @@ if (import.meta.env.DEV) {
                         <tbody v-else>
                             <tr class="r-total">
                                 <td class="l"><span class="lbl">Total</span></td>
-                                <td v-for="(c, i) in companyRows.total" :key="i" :class="[c.gs && 'gs', c.strong && 'strong', isNil(c.v) && 'zero']" :title="c.tip"><div class="v">{{ c.v }}</div><div class="d" :class="c.dir">{{ c.c }}</div></td>
+                                <td v-for="(c, i) in companyRows.total" :key="i" :class="[c.gs && 'gs', c.strong && 'strong', isNil(c.v) && 'zero']" :title="c.tip"><div class="v">{{ c.v }}</div><div class="d" :class="c.tone" :data-gap="c.gap">{{ c.c }}</div></td>
                             </tr>
                             <tr v-for="r in companyRows.rows" :key="r.name" class="r-plain">
                                 <td v-if="r.none" class="l" title="Appels sans company (Jour par jour − somme des companies)"><span class="lbl ui-muted">{{ r.name }}</span></td>
                                 <td v-else class="l"><span class="lbl"><EntityName kind="company" :name="r.name" :color="r.color" /></span></td>
-                                <td v-for="(c, i) in r.cells" :key="i" :class="[c.gs && 'gs', c.strong && 'strong', isNil(c.v) && 'zero']" :title="c.tip"><div class="v">{{ c.v }}</div><div class="d" :class="c.dir">{{ c.c }}</div></td>
+                                <td v-for="(c, i) in r.cells" :key="i" :class="[c.gs && 'gs', c.strong && 'strong', isNil(c.v) && 'zero']" :title="c.tip"><div class="v">{{ c.v }}</div><div class="d" :class="c.tone" :data-gap="c.gap">{{ c.c }}</div></td>
                             </tr>
                         </tbody>
                     </table>
@@ -718,11 +720,11 @@ if (import.meta.env.DEV) {
                 <tbody>
                     <tr class="r-total">
                         <td class="l"><span class="lbl">Journée</span></td>
-                        <td v-for="(c, i) in modal.total" :key="i" :class="[c.gs && 'gs', c.strong && 'strong', isNil(c.v) && 'zero']"><div class="v">{{ c.v }}</div><div class="d" :class="c.dir">{{ c.c }}</div></td>
+                        <td v-for="(c, i) in modal.total" :key="i" :class="[c.gs && 'gs', c.strong && 'strong', isNil(c.v) && 'zero']"><div class="v">{{ c.v }}</div><div class="d" :class="c.tone" :data-gap="c.gap">{{ c.c }}</div></td>
                     </tr>
                     <tr v-for="r in modal.rows" :key="r.key" class="r-plain">
                         <td class="l dim-l">{{ r.label }}</td>
-                        <td v-for="(c, i) in r.cells" :key="i" :class="[c.gs && 'gs', c.strong && 'strong', isNil(c.v) && 'zero']" :title="c.tip"><div class="v">{{ c.v }}</div><div class="d" :class="c.dir">{{ c.c }}</div></td>
+                        <td v-for="(c, i) in r.cells" :key="i" :class="[c.gs && 'gs', c.strong && 'strong', isNil(c.v) && 'zero']" :title="c.tip"><div class="v">{{ c.v }}</div><div class="d" :class="c.tone" :data-gap="c.gap">{{ c.c }}</div></td>
                     </tr>
                 </tbody>
             </table>
@@ -732,11 +734,11 @@ if (import.meta.env.DEV) {
                     <!-- Rangée du mois en tête, comme Jour par jour -->
                     <tr class="r-total">
                         <td class="l"><span class="lbl">{{ modal.total.label }}</span><div class="sub">{{ modal.total.sub }}</div></td>
-                        <td v-for="c in modal.cols" :key="c.k" :class="[modal.total.c[c.k].gs && 'gs', isNil(modal.total.c[c.k].v) && 'zero']" :title="modal.total.c[c.k].tip"><div class="v">{{ modal.total.c[c.k].v }}</div><div class="d" :class="modal.total.c[c.k].dir">{{ modal.total.c[c.k].c }}</div></td>
+                        <td v-for="c in modal.cols" :key="c.k" :class="[modal.total.c[c.k].gs && 'gs', isNil(modal.total.c[c.k].v) && 'zero']" :title="modal.total.c[c.k].tip"><div class="v">{{ modal.total.c[c.k].v }}</div><div class="d" :class="modal.total.c[c.k].tone" :data-gap="modal.total.c[c.k].gap">{{ modal.total.c[c.k].c }}</div></td>
                     </tr>
                     <tr v-for="r in modal.rows" :key="r.key" class="r-plain" :class="r.sun && 'sun'">
                         <td class="l"><span class="wd">{{ r.wd }}</span><span class="dn">{{ r.d }}</span></td>
-                        <td v-for="c in modal.cols" :key="c.k" :class="[r.c[c.k].gs && 'gs', isNil(r.c[c.k].v) && 'zero']" :title="r.c[c.k].tip"><div class="v">{{ r.c[c.k].v }}</div><div class="d" :class="r.c[c.k].dir">{{ r.c[c.k].c }}</div></td>
+                        <td v-for="c in modal.cols" :key="c.k" :class="[r.c[c.k].gs && 'gs', isNil(r.c[c.k].v) && 'zero']" :title="r.c[c.k].tip"><div class="v">{{ r.c[c.k].v }}</div><div class="d" :class="r.c[c.k].tone" :data-gap="r.c[c.k].gap">{{ r.c[c.k].c }}</div></td>
                     </tr>
                 </tbody>
             </table>

@@ -6,7 +6,8 @@
  *   - tailles de texte et graisses : chaque valeur avec ses exemples, valeurs rares signalées ;
  *   - titres de blocs (h2/h3) : x de départ, taille, graisse, espace au-dessus (doivent être identiques) ;
  *   - retraits horizontaux des cellules de tableaux et hauteurs de rangées : valeurs rares signalées ;
- *   - noms de sources, providers et companies : chacun avec sa marque de couleur (data-entity), aucun nom connu écrit nu.
+ *   - noms de sources, providers et companies : chacun avec sa marque de couleur (data-entity), aucun nom connu écrit nu ;
+ *   - écarts en couleur : sens déclaré (data-gap), jamais sur une colonne neutre, rouge seulement pour une dégradation.
  * Renvoie { problems (échecs), warnings (valeurs isolées, à regarder une par une), inventory }.
  */
 export function styleAudit() {
@@ -137,6 +138,31 @@ export function styleAudit() {
             }
         }
         if (bare.length) problems.push(`nom affiché sans sa couleur (EntityName, PcTags) : ${[...new Set(bare)].slice(0, 6).join(', ')}${bare.length > 6 ? '…' : ''}`)
+    }
+    // Couleur des écarts (règle du 03/12, kit/table.js gapTone, regles-pixel.md) : un écart signé (« +12,3 % », « −2,0 pt »,
+    // « +1 min 05 ») en rouge ou en vert déclare le sens de sa colonne (data-gap) ; jamais de couleur sur une colonne « neutral »
+    // (volumes, argent) ; rouge seulement dans le sens d'une dégradation (hausse sur « bad-up », baisse sur « bad-down »), vert
+    // seulement dans l'autre sens. Fenêtres comprises (hors de <main>).
+    {
+        const tone = (v) => { const d = document.createElement('div'); d.style.color = `var(${v})`; document.body.appendChild(d); const c = getComputedStyle(d).color; d.remove(); return c }
+        const NEG = tone('--neg'), POS = tone('--pos')
+        const bad = []
+        for (const el of document.querySelectorAll('.ui-table .d, .ui-table .d span, [data-gap]')) {
+            if (el.offsetParent === null || el.closest('[data-ui-ok], [data-sidebar]')) continue
+            const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').replace(/\u00a0/g, ' ').trim()
+            const m = own.match(/^(?:≈\s*)?([+−-])\s?\d/)
+            if (!m) continue
+            const c = getComputedStyle(el).color
+            const red = c === NEG, green = c === POS
+            if (!red && !green) continue
+            const gap = el.closest('[data-gap]')?.dataset.gap
+            const up = m[1] === '+'
+            const what = `« ${own} »${gap ? ` (${gap})` : ''} dans « ${label(el.closest('td') || el)} »`
+            if (!gap) bad.push(`écart en ${red ? 'rouge' : 'vert'} sans sens déclaré (data-gap) ${what}`)
+            else if (gap === 'neutral') bad.push(`écart en ${red ? 'rouge' : 'vert'} sur une colonne neutre (volume, argent) ${what}`)
+            else if (red !== (gap === 'bad-up' ? up : !up)) bad.push(`écart en ${red ? 'rouge' : 'vert'} dans le mauvais sens ${what}`)
+        }
+        if (bad.length) problems.push(`couleur des écarts : ${[...new Set(bad)].slice(0, 6).join(' ; ')}${bad.length > 6 ? '…' : ''}`)
     }
     const dump = (m) => Object.fromEntries([...m].map(([k, v]) => [k, v.length]))
     return { problems, warnings, inventory: { texte: dump(fg), taille: dump(fs), graisse: dump(fw), bordure: dump(bd), fond: dump(bg), retraitCellule: dump(padX), hauteurRangée: dump(rowH) } }

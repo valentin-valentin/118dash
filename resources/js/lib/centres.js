@@ -1,6 +1,7 @@
 // Centres (page et rapport) : formats, dates, mesures calculées sur les sommes du serveur (CallcenterController::sumsSql),
 // colonnes de chaque tableau. Une seule définition par chiffre : la page et le rapport lisent les mêmes.
 // Règles : docs/refonte/centres/plan.md (§ 4, § 6) et resources/assistant/glossaire.md (section Centres).
+import { gapTone } from '@/components/kit/table'
 
 // ─── Formats ──────────────────────────────────────────────────────────────────
 // Signe moins typographique « − » (conventions § 2)
@@ -218,7 +219,11 @@ export function cellOf(col, x, y, mode, base = 'Comparé', same = false) {
     const c = mode === 'prev' ? fmt(p) : approx ?? ''
     const gap = eg ? `écart ${eg}` : vr && vr !== '—' ? vr : ''
     const tip = p != null ? `${base} : ${fmt(p)}${gap ? ` (${gap})` : ''}` : undefined
-    return { v: fmt(v), c, tip: wait ? `${tip ? `${tip} · ` : ''}montant incomplet, ${wait}` : tip }
+    // Couleur de l'écart : règle commune du kit (gapTone, 03/12) ; col.sense : 'bad-up' (attente, dégradés), 'bad-down' (score) ;
+    // les autres colonnes (volumes, argent, durées, parts) sont 'neutral' : jamais en couleur. Pas de vert sur cette page
+    const sense = col.sense ?? 'neutral'
+    const tone = mode === 'delta' && vr && vr !== '—' ? gapTone(sense, v, p, { pt: col.kind === 'pt' }) : ''
+    return { v: fmt(v), c, tone, gap: sense, tip: wait ? `${tip ? `${tip} · ` : ''}montant incomplet, ${wait}` : tip }
 }
 
 // ─── Colonnes ─────────────────────────────────────────────────────────────────
@@ -250,7 +255,7 @@ export const B2 = [
     { k: 'talkMinPerAgentDay', label: 'Conversation', f: hmin, kind: 'pct', grp: 'day', talk: true, tip: 'Temps de conversation / journées-agent ; pauses et transferts exclus' },
 ]
 export const B3 = [
-    { k: 'avgWait', label: 'Attente', f: ms, kind: 'pct', gs: true, tip: 'Avant l\'agent : accueil et file ; attente négative gardée pour les durées incohérentes' },
+    { k: 'avgWait', label: 'Attente', f: ms, kind: 'pct', sense: 'bad-up', gs: true, tip: 'Avant l\'agent : accueil et file ; attente négative gardée pour les durées incohérentes' },
     { k: 'avgAgent', label: 'Avec l\'agent', f: ms, kind: 'pct', strong: true, tip: 'Temps moyen avec l\'agent, par appel fini' },
     { k: 'avgTalk', label: 'dont\nconversation', f: ms, kind: 'pct', talk: true, tip: 'Temps avec l\'agent hors mise en attente' },
     { k: 'avgPause', label: 'dont client\nen pause', f: ms, kind: 'pct', talk: true, tip: 'Le client mis en pause par l\'agent pendant l\'appel' },
@@ -259,9 +264,9 @@ export const B3 = [
     { k: 'agentShare', label: 'Part\navec l\'agent', f: pc, kind: 'pt', tip: 'Temps avec l\'agent, en part de la durée totale' },
     { k: 'waitShare', label: 'Part en\nattente', f: pc, kind: 'pt', opt: true, tip: 'Attente, en part de la durée totale' },
     { k: 'transferShare', label: 'Part en\ntransfert', f: pc, kind: 'pt', opt: true, tip: 'Transfert, en part de la durée totale' },
-    { k: 'score', label: 'Score', f: sc, kind: 'abs2', grp: 'q', gs: true, q: true, tip: 'Score audio moyen des appels mesurés, sur 4,4 ; écart en points de score' },
-    { k: 'degraded', label: 'Dégradés', f: nf, kind: 'pct', grp: 'q', q: true, tip: 'Score inférieur à 3,1' },
-    { k: 'degradedShare', label: 'En % des\nmesurés', f: pc, kind: 'pt', grp: 'q', q: true, tip: 'Dégradés / mesurés' },
+    { k: 'score', label: 'Score', f: sc, kind: 'abs2', sense: 'bad-down', grp: 'q', gs: true, q: true, tip: 'Score audio moyen des appels mesurés, sur 4,4 ; écart en points de score' },
+    { k: 'degraded', label: 'Dégradés', f: nf, kind: 'pct', sense: 'bad-up', grp: 'q', q: true, tip: 'Score inférieur à 3,1' },
+    { k: 'degradedShare', label: 'En % des\nmesurés', f: pc, kind: 'pt', sense: 'bad-up', grp: 'q', q: true, tip: 'Dégradés / mesurés' },
     { k: 'measured', label: 'Mesurés', f: nf, kind: 'pct', grp: 'q', q: true, opt: true, tip: 'Appels dont la qualité audio est mesurée' },
     { k: 'measuredShare', label: 'Mesurés,\npart des appels', f: pc, kind: 'pt', grp: 'q', q: true, opt: true, tip: 'Mesurés / appels' },
 ]
@@ -283,8 +288,8 @@ export const AG = [
     { k: 'avgPause', label: 'dont client\nen pause', f: ms, kind: 'pct', talk: true, tip: 'Le client mis en pause par l\'agent pendant l\'appel' },
     { k: 'avgTransfer', label: 'Transfert', f: ms, kind: 'pct', opt: true, tip: 'Vers la marque' },
     { k: 'agentShare', label: 'Part\navec l\'agent', f: pc, kind: 'pt', opt: true, tip: 'Temps avec l\'agent, en part de la durée totale' },
-    { k: 'score', label: 'Score\naudio', f: sc, kind: 'abs2', q: true, tip: 'Score audio moyen de ses appels mesurés, sur 4,4 ; écart en points de score' },
-    { k: 'degraded', label: 'Dégradés', f: nf, kind: 'pct', avg: 'add', q: true, opt: true, tip: 'Appels au score inférieur à 3,1' },
+    { k: 'score', label: 'Score\naudio', f: sc, kind: 'abs2', sense: 'bad-down', q: true, tip: 'Score audio moyen de ses appels mesurés, sur 4,4 ; écart en points de score' },
+    { k: 'degraded', label: 'Dégradés', f: nf, kind: 'pct', sense: 'bad-up', avg: 'add', q: true, opt: true, tip: 'Appels au score inférieur à 3,1' },
 ]
 // Dans le temps : les mêmes colonnes pour chaque centre
 export const TM = [
@@ -308,8 +313,8 @@ export const AD = [
     { k: 'avgTransfer', label: 'Transfert', f: ms, kind: 'pct' },
     { k: 'agentShare', label: 'Part\navec l\'agent', f: pc, kind: 'pt' },
     { k: 'talkMin', label: 'Conversation', f: hmin, kind: 'pct', avg: 'add', gs: true, talk: true, tip: 'Temps de conversation, pauses et transferts exclus' },
-    { k: 'score', label: 'Score\naudio', f: sc, kind: 'abs2', gs: true, q: true, tip: 'Score audio moyen de ses appels mesurés, sur 4,4 ; écart en points de score' },
-    { k: 'degraded', label: 'Dégradés', f: nf, kind: 'pct', avg: 'add', q: true },
+    { k: 'score', label: 'Score\naudio', f: sc, kind: 'abs2', sense: 'bad-down', gs: true, q: true, tip: 'Score audio moyen de ses appels mesurés, sur 4,4 ; écart en points de score' },
+    { k: 'degraded', label: 'Dégradés', f: nf, kind: 'pct', sense: 'bad-up', avg: 'add', q: true },
 ]
 
 /** Agent moyen d'un centre (base de l'écart d'un agent) : colonnes additives / agents, les autres = valeur du centre. */

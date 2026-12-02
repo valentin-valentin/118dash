@@ -859,7 +859,7 @@ if (import.meta.env.DEV) {
                         <div class="ui-card agents" :class="agentFit && 'hug'" data-shot="agent" data-shot-click="tr.r-link >> nth=0">
                             <ListTable v-model:sort="sort" :cols="agentTable" :rows="agentRows" row-key="agent" link fixed :empty="agentEmpty" @row="openAgent">
                                 <template #c-agent="{ r }"><div class="lbl">{{ agentFull(r.agent) }}</div><div v-if="r.sub" class="sub">{{ r.sub }}</div></template>
-                                <template v-for="c in agentCols" :key="c.k" #[`c-${c.k}`]="{ r }"><div class="v" :title="r.cells[c.k].tip">{{ r.cells[c.k].v }}</div><div class="d" :class="r.cells[c.k].c === '—' && 'nil'">{{ r.cells[c.k].c }}</div></template>
+                                <template v-for="c in agentCols" :key="c.k" #[`c-${c.k}`]="{ r }"><div class="v" :title="r.cells[c.k].tip">{{ r.cells[c.k].v }}</div><div class="d" :class="r.cells[c.k].c === '—' ? 'nil' : r.cells[c.k].tone" :data-gap="r.cells[c.k].gap">{{ r.cells[c.k].c }}</div></template>
                             </ListTable>
                         </div>
                     </section>

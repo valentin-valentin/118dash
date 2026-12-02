@@ -9,6 +9,7 @@ import ListTable from '@/components/kit/ListTable.vue'
 import ModelTable from '@/components/kit/ModelTable.vue'
 import SearchField from '@/components/kit/SearchField.vue'
 import Notice from '@/components/kit/Notice.vue'
+import { gapTone } from '@/components/kit/table'
 import { PF_CLS, PLATFORMS, REASON_TIP, deletedOn, delta, dts, fmtNum, getJson, hms, nf, pct, qs, reason, secs, when } from '@/lib/numeros'
 import { until } from '@/lib/marques'
 import { useCmpLabel } from '@/components/numeros/period'
@@ -64,16 +65,20 @@ function ptDelta(cur, prev) {
 }
 // 0 contre 0 : un écart nul, que le tableau montre « — » (T16), comme le taux d'échec à côté ; « nouveau » sans base ; « — » sans comparaison
 const cmpD = (n, prev) => delta(n, prev) || (prev === 0 ? (n ? 'nouveau' : '0,0 %') : '—')
+// Couleur de l'écart : règle commune du kit (gapTone, 03/12) : échecs, essais en échec et taux d'échec en hausse (+10 %, +2 pt) en
+// rouge ; Routages, un volume, jamais en couleur ; pas de vert. Taux : l'écart en points arrondi comme ptDelta l'écrit
+const bad = (n, prev) => ({ tone: gapTone('bad-up', n, prev), gap: 'bad-up' })
+const badPt = (a, b) => ({ tone: a == null || b == null ? '' : gapTone('bad-up', Math.round((a - b) * 1000) / 10, 0, { pt: true }), gap: 'bad-up' })
 const sumT = computed(() => {
     const d = sum.data
     if (!d) return null
     const share = (e, n) => (n ? e / n : null)
     const cells = (x, base) => [
         { v: nf(x.n), c: cmpD(x.n, x.prev_n), tip: `Comparé : ${nf(x.prev_n)}` },
-        { v: nf(x.e), c: cmpD(x.e, x.prev_e), tip: `Comparé : ${nf(x.prev_e)}` },
+        { v: nf(x.e), c: cmpD(x.e, x.prev_e), ...bad(x.e, x.prev_e), tip: `Comparé : ${nf(x.prev_e)}` },
         // Essais en échec, nouveaux essais compris : chacun retarde l'arrivée du numéro sur sa plateforme (revue O3, finition 3)
-        { v: nf(x.tries), c: cmpD(x.tries, x.prev_tries), tip: `Comparé : ${nf(x.prev_tries)}` },
-        { v: x.n ? pct(x.e, x.n) : '—', c: x.n && x.prev_n ? ptDelta(share(x.e, x.n), share(x.prev_e, x.prev_n)) : '—', tip: x.prev_n ? `Comparé : ${pct(x.prev_e, x.prev_n)}` : null },
+        { v: nf(x.tries), c: cmpD(x.tries, x.prev_tries), ...bad(x.tries, x.prev_tries), tip: `Comparé : ${nf(x.prev_tries)}` },
+        { v: x.n ? pct(x.e, x.n) : '—', c: x.n && x.prev_n ? ptDelta(share(x.e, x.n), share(x.prev_e, x.prev_n)) : '—', ...(x.n && x.prev_n ? badPt(share(x.e, x.n), share(x.prev_e, x.prev_n)) : {}), tip: x.prev_n ? `Comparé : ${pct(x.prev_e, x.prev_n)}` : null },
         { v: x.last ? when(x.last) : '—' },
     ]
     const rows = [{ key: 'total', cls: 'r-total', label: 'Total', strong: true, cells: cells(d.total) }]
@@ -88,7 +93,7 @@ const sumT = computed(() => {
         }
         for (const c of p.causes) {
             rows.push({ key: `p${p.provider_id}-${c.cause}`, label: c.cause, lcls: 'in', ltip: c.cause, link: { provider: p.provider_id, cause: c.cause }, cells: [
-                { v: '' }, { v: nf(c.n), c: cmpD(c.n, c.prev_n), tip: `Comparé : ${nf(c.prev_n)}` }, { v: '' }, { v: pct(c.n, p.n), c: p.prev_n ? ptDelta(share(c.n, p.n), share(c.prev_n, p.prev_n)) : '—' }, { v: when(c.last) },
+                { v: '' }, { v: nf(c.n), c: cmpD(c.n, c.prev_n), ...bad(c.n, c.prev_n), tip: `Comparé : ${nf(c.prev_n)}` }, { v: '' }, { v: pct(c.n, p.n), c: p.prev_n ? ptDelta(share(c.n, p.n), share(c.prev_n, p.prev_n)) : '—', ...(p.prev_n ? badPt(share(c.n, p.n), share(c.prev_n, p.prev_n)) : {}) }, { v: when(c.last) },
             ] })
         }
     }
