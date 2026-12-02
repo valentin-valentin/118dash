@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\Agents;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Middleware;
@@ -55,6 +56,9 @@ class HandleInertiaRequests extends Middleware
                 'provider' => DB::table('providers')->pluck('color', 'name'),
                 'company' => DB::table('companies')->pluck('color', 'name'),
             ],
+            // Prénom de chaque agent (identifiant voxnode => prénom) : un agent s'écrit partout « dedi031 Léontine »
+            // (lib/calls.js agentFull), même quand la page ne reçoit que l'identifiant
+            'agentNames' => fn () => $request->user() === null ? null : Agents::names(),
         ];
     }
 }

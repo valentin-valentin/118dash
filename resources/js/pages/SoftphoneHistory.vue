@@ -107,17 +107,17 @@ const callsTo = (c) => `/calls?q=${encodeURIComponent(dialed(c))}&period=all`
 
 // Résultat (dial_status du serveur SIP) ; rouge = l'appel n'a pas pu aboutir
 const RESULT = {
-    ANSWER: { label: 'Répondu' },
-    NOANSWER: { label: 'Sans réponse' },
+    ANSWER: { label: 'Décroché' },
+    NOANSWER: { label: 'Non décroché' },
     BUSY: { label: 'Occupé' },
-    CANCEL: { label: 'Annulé', tip: 'Raccroché avant la réponse' },
+    CANCEL: { label: 'Annulé', tip: "Raccroché avant que l'appelé décroche" },
     CONGESTION: { label: 'Échec du réseau', bad: true },
     CHANUNAVAIL: { label: 'Ligne indisponible', bad: true },
     NOT_REACHED: { label: "N'a pas atteint notre serveur", bad: true, tip: 'Seul le journal du navigateur existe' },
 }
 // Filtre Résultat : les échecs (en rouge) d'un coup, puis les résultats courants
 const FIELDS = [
-    { k: 'result', label: 'Résultat', fixed: [{ value: 'fail', label: 'échecs' }, { value: 'ANSWER', label: 'répondus' }, { value: 'CANCEL', label: 'annulés' }, { value: 'NOANSWER', label: 'sans réponse' }, { value: 'BUSY', label: 'occupés' }] },
+    { k: 'result', label: 'Résultat', fixed: [{ value: 'fail', label: 'échecs' }, { value: 'ANSWER', label: 'décrochés' }, { value: 'CANCEL', label: 'annulés' }, { value: 'NOANSWER', label: 'non décrochés' }, { value: 'BUSY', label: 'occupés' }] },
 ]
 function result(c) {
     if (c.dial_status === '') {
@@ -157,7 +157,7 @@ function when(epoch) {
     return `${Number(p.day)} ${MS[Number(p.month) - 1]} ${p.hour}:${p.minute}:${p.second}`
 }
 const secs = (s) => (s === null || s === undefined ? '—' : formatDuration(s))
-// Conversation : 0:00 pour un appel répondu puis raccroché dans la seconde (3 sur 214 répondus en 90 jours) ; « — » sans réponse
+// Conversation : 0:00 pour un appel décroché puis raccroché dans la seconde (3 sur 214 décrochés en 90 jours) ; « — » non décroché
 const talk = (c) => (c.dial_status === 'ANSWER' ? secs(c.answered_seconds ?? 0) : c.answered_seconds ? secs(c.answered_seconds) : '—')
 
 const FILES = { recording: 'enregistrement', server_log: 'journal Asterisk', browser_log: 'journal du navigateur' }
@@ -173,7 +173,7 @@ const cols = [
     { k: 'result', label: 'Résultat', l: true, w: '220px' },
     { k: 'operator_cause', label: "Réponse de l'opérateur", l: true, tip: "Dernière réponse SIP de l'opérateur" },
     { k: 'duration', label: 'Durée', gs: true, w: '80px', tip: 'De la composition à la fin, sonnerie comprise' },
-    { k: 'answered_seconds', label: 'Conversation', w: '110px', tip: 'Depuis la réponse ; 0:00 : répondu puis raccroché dans la seconde' },
+    { k: 'answered_seconds', label: 'Conversation', w: '110px', tip: 'Depuis le décroché ; 0:00 : décroché puis raccroché dans la seconde' },
     { k: 'rec', label: 'Écoute', l: true, gs: true, w: '150px', tip: "Enregistrement dès la composition du numéro ; « envoi en cours » : l'enregistrement ou les journaux sont encore sur le serveur SIP" },
 ]
 

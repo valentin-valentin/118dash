@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Call;
 use App\Support\Agents;
+use App\Support\Motifs;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
@@ -316,10 +317,13 @@ class CallReviewController extends Controller
             return fn (Builder $b) => $b->where('calls.caller', 'like', "%{$n}%");
         }
         $like = '%'.addcslashes($q, '%_\\').'%';
+        // Motifs affichés avec les libellés du poste : chercher « oublié » trouve aussi le code client_forgot_to_hangup
+        $codes = array_keys(array_filter(Motifs::LABELS, fn ($l) => mb_stripos($l, $q) !== false));
 
         return fn (Builder $b) => $b->where(fn ($w) => $w->where('calls.brand_name', 'like', $like)
             ->orWhere('calls.phone_agent_hangup_reason', 'like', $like)
             ->orWhere('calls.phone_reported_by_agent_reason', 'like', $like)
+            ->when($codes, fn ($w) => $w->orWhereIn('calls.phone_agent_hangup_reason', $codes)->orWhereIn('calls.phone_reported_by_agent_reason', $codes))
             ->orWhere('calls.agent_name', 'like', $like));
     }
 

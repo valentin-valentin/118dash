@@ -6,6 +6,7 @@ import SearchField from '@/components/kit/SearchField.vue'
 import SelectField from '@/components/kit/SelectField.vue'
 import { useUrlParam } from '@/composables/useUrlParam'
 import { dayTime, plural } from '@/lib/format'
+import { agentFull } from '@/lib/calls'
 
 /**
  * Appels dégradés du mois (score < 3,1), dans une fenêtre du kit : la liste à gauche (mêmes filtres que la page, plus
@@ -177,7 +178,7 @@ defineExpose({
                         <tbody v-else>
                             <tr v-for="c in calls" :key="c.id" class="r-link" :class="selectedId === c.id && 'r-sel'" @click="selectedId = c.id">
                                 <!-- Liste d'un seul agent : la marque en tête (l'agent serait répété sur chaque rangée, N15) -->
-                                <td class="l" :title="c.agent || undefined"><div class="lbl">{{ (oneAgent ? c.brand : c.agent) || '—' }}</div><div class="sub">{{ dayTime(c.called_at) }} · <i class="ui-pf" :class="c.platform === 'selfhosted' ? 'ours' : 'theirs'" />{{ PLATFORMS[c.platform] }}</div></td>
+                                <td class="l" :title="c.agent || undefined"><div class="lbl">{{ (oneAgent ? c.brand : agentFull(c.agent)) || '—' }}</div><div class="sub">{{ dayTime(c.called_at) }} · <i class="ui-pf" :class="c.platform === 'selfhosted' ? 'ours' : 'theirs'" />{{ PLATFORMS[c.platform] }}</div></td>
                                 <td><div class="v">{{ score(c.mos) }}</div></td>
                             </tr>
                         </tbody>

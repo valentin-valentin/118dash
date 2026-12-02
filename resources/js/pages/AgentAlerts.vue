@@ -14,6 +14,7 @@ import { isNil } from '@/components/kit/table'
 import WeekStepper from '@/components/kit/WeekStepper.vue'
 import { useFilters } from '@/composables/useFilters'
 import { firstName } from '@/lib/calls'
+import { motifLabel } from '@/lib/motifs'
 
 /**
  * Alertes agents : qui pose problème et de quelle façon (Par agent), est-ce plus ou moins qu'avant (Par type d'alerte),
@@ -145,7 +146,7 @@ function detailOf(a) {
         case 'page_taken_over': return `Deuxième page ouverte${STATE[d.state] ? ` (il était ${STATE[d.state]})` : ''}`
         case 'old_page_still_open': return 'Ancienne page restée ouverte à côté de la nouvelle'
         case 'phone_left_off': case 'pin_not_typed': return range()
-        case 'agent_hangup': return `Après ${d.after_s ?? '?'} s d'appel${d.reason ? ` · raison : « ${d.reason} »` : ''}`
+        case 'agent_hangup': return `Après ${d.after_s ?? '?'} s d'appel${motifLabel(d.reason) ? ` · raison : « ${motifLabel(d.reason)} »` : ''}`
         case 'transfer_within_10s': return `Après ${d.after_s ?? '?'} s${d.brand ? `, vers ${d.brand}` : ''}${d.number ? ` (${d.number})` : ''}`
         case 'hold_too_long': return `${d.hold_s != null ? span(d.hold_s) : '20 min'} en attente, raccroché par la page`
         case 'ring_not_received': return "La page n'a pas reçu la sonnerie"

@@ -8,6 +8,7 @@ import Notice from '@/components/kit/Notice.vue'
 import { isNil } from '@/components/kit/table'
 import { isOn, play } from '@/composables/useAudioPlayer'
 import { OUTCOMES, agentFull, carrierName, centerOf, formatDuration, formatPhone, isMasked, longDateTime, parisDay, platformLabel, shortDateTime } from '@/lib/calls'
+import { motifCode, motifLabel } from '@/lib/motifs'
 
 /**
  * Fiche d'un appel (fenêtre de la page Appels, ouverte par ?appel= ; /calls/{id} y redirige) : déroulé et écoute, l'appel (appelant, numéro appelé,
@@ -168,9 +169,9 @@ const remarks = computed(() => {
     if (!x) return []
     const backup = D.value.outcome === 'backup'
     return [
-        x.phone_agent_hangup && { label: "Raccroché par l'agent", detail: x.phone_agent_hangup_reason },
-        x.phone_reported_by_agent && { label: "Signalé par l'agent", detail: x.phone_reported_by_agent_reason },
-        x.phone_cant_provide_service && { label: 'Service impossible à rendre', detail: x.phone_cant_provide_service_reason },
+        x.phone_agent_hangup && { label: "Raccroché par l'agent", detail: motifLabel(x.phone_agent_hangup_reason), code: motifCode(x.phone_agent_hangup_reason) },
+        x.phone_reported_by_agent && { label: "Signalé par l'agent", detail: motifLabel(x.phone_reported_by_agent_reason), code: motifCode(x.phone_reported_by_agent_reason) },
+        x.phone_cant_provide_service && { label: 'Service impossible à rendre', detail: motifLabel(x.phone_cant_provide_service_reason), code: motifCode(x.phone_cant_provide_service_reason) },
         x.callback_for_offer && { label: 'Rappel pour une offre', detail: null },
         x.transfer_against_advice && { label: 'Transféré contre la suggestion', detail: backup ? "l'agent a choisi la marque ; l'appel a fini au Backup" : "Backup suggéré, l'agent a choisi la marque" },
         x.transfer_recall_to_brand && { label: 'Rappel transféré à la marque', detail: backup ? "l'appel a fini au Backup" : 'le client avait appelé cette marque dans les 48 h' },
@@ -292,7 +293,7 @@ function listenOther(o) {
             <section v-if="remarks.length">
                 <h4 class="ui-dlg-h4">Remarques de l'agent<a :href="links.review" class="ui-more">À vérifier<ChevronRight :size="13" :stroke-width="2" /></a></h4>
                 <dl class="ui-facts">
-                    <div v-for="r in remarks" :key="r.label"><dt>{{ r.label }}</dt><dd :class="!r.detail && 'nil'">{{ r.detail || '—' }}</dd></div>
+                    <div v-for="r in remarks" :key="r.label"><dt>{{ r.label }}</dt><dd :class="!r.detail && 'nil'" :title="r.code">{{ r.detail || '—' }}</dd></div>
                 </dl>
             </section>
 

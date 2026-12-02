@@ -1577,7 +1577,7 @@ watch(narrow, (n) => !n && (mobileDz.value = false))
             <table class="ui-table rc-t">
                     <thead><tr><th v-if="!R.sent" class="l rc-ck"><input type="checkbox" class="ck ui-check" :checked="recapOn.length === R.rows.length" :indeterminate.prop="recapOn.length > 0 && recapOn.length < R.rows.length" aria-label="Inclure toutes les demandes" @change="R.rows.forEach((r) => (r.on = $event.target.checked))" /></th><th class="l">Demande</th><th class="l" :title="recapMotif ? '' : 'Dessous : le motif de la proposition'">Marque</th><th class="l">{{ R.sent ? 'Autres noms ajoutés' : 'Autres noms à ajouter' }}</th><th>Appels</th><th v-if="R.sent" class="l">État</th></tr></thead>
                     <tbody>
-                        <tr v-for="(r, i) in R.rows" :key="r.key" class="r-plain" :class="[i === R.active && 'r-sel', !r.on && 'off']" @click="R.active = i">
+                        <tr v-for="(r, i) in R.rows" :key="r.key" class="r-link" :class="[i === R.active && 'r-sel', !r.on && 'off']" @click="R.active = i">
                             <!-- Après l'envoi, un compte rendu : plus de cases (O5) -->
                             <td v-if="!R.sent" class="l rc-ck"><input v-model="r.on" type="checkbox" class="ck ui-check" :aria-label="`Inclure ${r.name}`" /></td>
                             <td class="l rc-w"><div class="lbl">{{ r.name }}</div><div v-if="recap2" class="sub">{{ r.heard ? `entendu ${r.heard}` : '' }}<template v-if="r.lot.heard && r.lot.listen?.quote"> · <button type="button" class="ui-lnk" @click.stop="playLot(r)">▶ « {{ r.lot.listen.quote }} »</button></template></div></td>

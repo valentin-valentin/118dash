@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Helpers\CarrierHelper;
 use App\Models\Call;
 use App\Support\Agents;
+use App\Support\Motifs;
 use App\Support\PhoneNumber;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -803,17 +804,14 @@ class CallController extends Controller
 
     /**
      * Remarques de l'agent d'un appel, mêmes mots que le filtre « Remarque de l'agent » : [libellé, motif écrit par l'agent].
-     * Motifs du signalement : codes du poste agent, avec les libellés du poste (comme À vérifier) ; les autres tels quels.
+     * Motifs : codes du poste agent traduits avec les libellés du poste (App\Support\Motifs, comme la fiche et À vérifier) ; les autres tels quels.
      */
     private static function remarks(Call $c): array
     {
-        $reported = ['client_is_suspect' => 'Le client est suspicieux', 'client_is_insulting' => 'Le client est insultant'];
-        $reason = fn ($v) => ($v = trim((string) $v)) === '' ? null : $v;
-
         return array_values(array_filter([
-            $c->phone_agent_hangup ? ["Raccroché par l'agent", $reason($c->phone_agent_hangup_reason)] : null,
-            $c->phone_reported_by_agent ? ["Signalé par l'agent", $reason($reported[$c->phone_reported_by_agent_reason] ?? $c->phone_reported_by_agent_reason)] : null,
-            $c->phone_cant_provide_service ? ['Service impossible à rendre', $reason($c->phone_cant_provide_service_reason)] : null,
+            $c->phone_agent_hangup ? ["Raccroché par l'agent", Motifs::label($c->phone_agent_hangup_reason)] : null,
+            $c->phone_reported_by_agent ? ["Signalé par l'agent", Motifs::label($c->phone_reported_by_agent_reason)] : null,
+            $c->phone_cant_provide_service ? ['Service impossible à rendre', Motifs::label($c->phone_cant_provide_service_reason)] : null,
         ]));
     }
 

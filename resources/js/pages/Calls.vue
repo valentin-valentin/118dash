@@ -696,8 +696,8 @@ const totalCols = computed(() => {
 const PER_PAGES = [50, 100, 250, 500]
 const firstRow = computed(() => (f.page - 1) * f.per_page + 1)
 const goPage = (n) => n >= 1 && n <= list.lastPage && (f.page = n)
-// Pied (kit/ListPager) : seulement quand la liste est là et dépasse le plus petit choix (sinon une page, rien à choisir)
-const showPager = computed(() => !list.error && rows.value.length > 0 && list.total > PER_PAGES[0])
+// Pied (kit/ListPager) : seulement quand la liste est là ; sous le plus petit choix, ListPager se masque lui-même
+const showPager = computed(() => !list.error && rows.value.length > 0)
 
 // ─── Écoute depuis la liste ───────────────────────────────────────────────────
 function listen(r, part) {

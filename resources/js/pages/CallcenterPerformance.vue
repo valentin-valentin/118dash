@@ -777,7 +777,7 @@ if (import.meta.env.DEV) {
 </script>
 
 <template>
-    <Head title="Performance call centers" />
+    <Head title="Performance CC" />
 
     <AppLayout>
         <div class="ui-page">

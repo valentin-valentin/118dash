@@ -11,6 +11,9 @@ import ModelTable from '@/components/kit/ModelTable.vue'
 import Notice from '@/components/kit/Notice.vue'
 import WeekStepper from '@/components/kit/WeekStepper.vue'
 import { useFilters } from '@/composables/useFilters'
+import { useUrlParam } from '@/composables/useUrlParam'
+import { agentFull } from '@/lib/calls'
+import { phone as fmtPhone } from '@/lib/format'
 
 /**
  * Service : le service a-t-il été bon (Le service), quand ça a coincé (demi-heure par demi-heure, jour par jour,
@@ -1144,7 +1147,8 @@ async function loadRejected(force = false) {
 }
 watch(rjRange, () => loadRejected(), { immediate: true })
 // « +33893040626 » → « 08 93 04 06 26 »
-const phone = (n) => { if (!n) return '—'; const d = String(n).replace(/^\+33/, '0'); return /^0\d{9}$/.test(d) ? d.replace(/(\d{2})(?=\d)/g, '$1 ') : n }
+// Numéro : la forme commune (lib/format phone : « 01 70 81 46 02 », numéro court « 1044 », Belgique…)
+const phone = fmtPhone
 // « 5 févr. », avec l'année si elle n'est pas celle de la période (N8)
 const dayYr = (s) => { const y = parse(RV.value?.cur.to ?? today.value).getFullYear(); const d = parse(s); return `${shortDate(s)}${d.getFullYear() !== y ? ` ${d.getFullYear()}` : ''}` }
 // Fin de l'assignation : l'heure seule pour le jour affiché (D8), sinon le jour et l'heure
@@ -1759,7 +1763,7 @@ const ringsDlg = computed(() => {
     // D10, tour 7 : « Toutes » en colonne, « Total » réservé à la rangée
     const cols = [{ label: 'Toutes', tip: 'Complètes + refusées ; tri du plus au moins sonné' }, { label: 'Complètes', tip: "Sonneries sans réponse de 14 s et plus, notre serveur" }, { label: 'Refusées', tip: REFUSED_TIP }]
     const rows = [{ label: 'Total', strong: true, cls: 'r-total', cells: [plain(nf(s('n'))), plain(nf(s('complete'))), plain(nf(s('refused')))] },
-        ...list.map((a) => ({ label: a.agent, ltip: teams.value.find((t) => t.id === a.team)?.name ?? a.team, cells: [plain(nf(a.n)), plain(nf(a.complete)), plain(nf(a.refused))] }))]
+        ...list.map((a) => ({ label: agentFull(a.agent) ?? a.agent, ltip: teams.value.find((t) => t.id === a.team)?.name ?? a.team, cells: [plain(nf(a.n)), plain(nf(a.complete)), plain(nf(a.refused))] }))]
     const d = V.value.cur.ringsByAgent.days
     return { title: 'Sonneries sans réponse', sub: `${cap(name)} · notre serveur · ${periodName(V.value)}${V.value.kind !== 'day' && d ? ` · sur ${jours(d)}` : ''}`, t: flat('Agent', cols, rows, '220px', '120px') }
 })
@@ -1790,6 +1794,23 @@ const slotsSoFar = () => {
     return Math.min(24, Math.max(1, Math.floor((h * 60 + m - 30 - 480) / 30)))
 }
 const skeleton = computed(() => [['Le service', 3, 54, 82], ...(f.period === 'day' ? [['Demi-heure par demi-heure', f.date >= today.value ? slotsSoFar() : 24, 38, 90]] : [[f.period === 'week' ? 'Jour par jour' : 'Semaine par semaine', f.period === 'week' ? 6 : 4, 54, 82], [f.period === 'week' ? 'Demi-heure par demi-heure' : 'Semaine type', 24, 38, 48]]), ['Appels mis en file', 9, 54, 74], ['Équipes', 4, 54, 82]])
+
+// ─── Fenêtre dans l'adresse (« Copier le lien ») ──────────────────────────────
+// ?fenetre=<sorte>[:<clé>] : calls, slot:10:30, cell:<mesure>|<créneau>, rings:<équipe>, rj:<numéro|all|nums>, examples.
+// Le mois des rejetés a déjà le sien (rj_month). Rouverte une fois les chiffres chargés (les fenêtres les lisent).
+const urlDlg = useUrlParam('fenetre', () => (dlg.open && dlg.kind !== 'rjm' ? (dlg.key ? `${dlg.kind}:${dlg.key}` : dlg.kind) : null))
+if (urlDlg) {
+    const i = urlDlg.indexOf(':')
+    const [kind, key] = i < 0 ? [urlDlg, ''] : [urlDlg.slice(0, i), urlDlg.slice(i + 1)]
+    let done = false
+    watch(V, (v) => {
+        if (!v || done) return
+        done = true
+        if (kind === 'rj') openRj(key)
+        else if (kind === 'examples') openExamples()
+        else if (['calls', 'slot', 'cell', 'rings'].includes(kind)) openDlg(kind, key)
+    }, { immediate: true })
+}
 
 // ─── États pour ui:check et ui:shots (hors production) ──────────────────────
 // window.__uiStates : les états que la vue affichée peut montrer ; window.__uiSetState(nom) : promesse résolue une fois l'état affiché
@@ -2042,7 +2063,7 @@ if (import.meta.env.DEV) {
         </div>
 
         <!-- ═══ Fenêtres ═══ -->
-        <DetailDialog v-model:open="dlg.open" :title="dlgTitle" :sub="dlgSub" :fit="dlg.kind !== 'examples'" :wide="(dlg.kind === 'rj' && dlg.key === 'nums') || dlg.kind === 'rjm'">
+        <DetailDialog v-model:open="dlg.open" link :title="dlgTitle" :sub="dlgSub" :fit="dlg.kind !== 'examples'" :wide="(dlg.kind === 'rj' && dlg.key === 'nums') || dlg.kind === 'rjm'">
             <template v-if="dlg.kind === 'examples' && ex.list?.length" #actions>
                 <button type="button" class="ui-btn" title="Copie tous les identifiants, un par ligne" @click="copyAllIds">{{ copyAll === 'ok' ? 'Copié' : copyAll === 'ko' ? 'Copie impossible' : `Copier tout (${nf(ex.list.length)})` }}</button>
             </template>

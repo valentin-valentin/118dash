@@ -13,6 +13,7 @@ import { isNil } from '@/components/kit/table'
 import { useFilters } from '@/composables/useFilters'
 import { readParam, writeParam } from '@/composables/useUrlParam'
 import { dayTime, loadError } from '@/lib/format'
+import { agentFull } from '@/lib/calls'
 
 /**
  * Qualité audio du mois : score moyen et répartition par niveau, par plateforme ; derniers appels dégradés
@@ -135,9 +136,9 @@ const quality = computed(() => {
         degradedCount: all.degraded,
         // Même ordre que partout : Total, Notre serveur, Voxnode
         rows: [all, row('Notre serveur', [p.selfhosted]), row('Voxnode', [p.voxnode])],
-        calls: (report.value.degraded_calls ?? []).map((c) => ({ id: c.id, at: dayTime(c.called_at), agent: c.agent || '—', center: c.center || '', brand: c.brand || '—', platform: c.platform === 'selfhosted' ? 'Notre serveur' : 'Voxnode', pf: c.platform === 'selfhosted' ? 'ours' : 'theirs', mos: nf(c.mos, 1), loss: pc(c.loss_pct), jitter: c.jitter_ms == null ? '—' : `${c.jitter_ms} ms`, rtt: c.rtt_ms == null ? '—' : `${c.rtt_ms} ms` })),
+        calls: (report.value.degraded_calls ?? []).map((c) => ({ id: c.id, at: dayTime(c.called_at), agent: agentFull(c.agent) ?? '—', center: c.center || '', brand: c.brand || '—', platform: c.platform === 'selfhosted' ? 'Notre serveur' : 'Voxnode', pf: c.platform === 'selfhosted' ? 'ours' : 'theirs', mos: nf(c.mos, 1), loss: pc(c.loss_pct), jitter: c.jitter_ms == null ? '—' : `${c.jitter_ms} ms`, rtt: c.rtt_ms == null ? '—' : `${c.rtt_ms} ms` })),
         // Part de dégradés sous le nombre, comme Par plateforme
-        agents: (report.value.agents ?? []).map((a) => ({ agent: a.agent, center: a.center || '', mos: a.mos == null ? '—' : nf(a.mos, 2), degraded: nf(a.degraded), measured: nf(a.measured), pct: `${pc((a.degraded / a.measured) * 100)} des mesurés` })),
+        agents: (report.value.agents ?? []).map((a) => ({ agent: a.agent, label: agentFull(a.agent), center: a.center || '', mos: a.mos == null ? '—' : nf(a.mos, 2), degraded: nf(a.degraded), measured: nf(a.measured), pct: `${pc((a.degraded / a.measured) * 100)} des mesurés` })),
     }
 })
 
@@ -286,9 +287,9 @@ if (import.meta.env.DEV) {
                             <tbody v-if="!quality"><tr v-for="n in 3" :key="n"><td colspan="4"><div class="ui-sk" /></td></tr></tbody>
                             <tbody v-else-if="!quality.agents.length"><tr><td colspan="4" class="l empty">Aucun agent avec un appel dégradé.</td></tr></tbody>
                             <tbody v-else>
-                                <tr v-for="a in quality.agents" :key="a.agent" class="r-link" :title="`Voir les appels dégradés de ${a.agent}`" @click="openDegraded({ agent: a.agent })">
+                                <tr v-for="a in quality.agents" :key="a.agent" class="r-link" :title="`Voir les appels dégradés de ${a.label}`" @click="openDegraded({ agent: a.agent })">
                                     <!-- Agent et son centre dessous en gris, comme Derniers appels dégradés -->
-                                    <td class="l"><div class="v lbl">{{ a.agent }}</div><div class="d">{{ a.center }}</div></td>
+                                    <td class="l"><div class="v lbl">{{ a.label }}</div><div class="d">{{ a.center }}</div></td>
                                     <td :class="isNil(a.mos) && 'zero'"><div class="v">{{ a.mos }}</div></td>
                                     <td><div class="v">{{ a.measured }}</div></td>
                                     <td class="gs"><div class="v">{{ a.degraded }}</div><div class="d">{{ a.pct }}</div></td>

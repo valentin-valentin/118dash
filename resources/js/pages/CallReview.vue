@@ -18,6 +18,7 @@ import { useCallPlayer } from '@/composables/useCallPlayer'
 import { useFilters } from '@/composables/useFilters'
 import { useUrlParam } from '@/composables/useUrlParam'
 import { agentFull, agentLabel, durationParts, formatDuration, formatPhone, longDateTime, parisDay } from '@/lib/calls'
+import { motifCode, motifLabel } from '@/lib/motifs'
 
 /**
  * Appels à vérifier (plan docs/refonte/a-verifier/plan.md, §7) : quels appels réécouter, et quels agents reviennent.
@@ -79,11 +80,11 @@ const caseTip = (k) => `${CASES[k].label} : ${CASES[k].tip.charAt(0).toLowerCase
 // En-tête coupé là où le libellé le dit (« \n »)
 const hl = (s) => String(s).split('\n')
 const BEHAVIOUR = ['reported', 'hangup', 'blacklist', 'against', 'recall']
-// Motifs du signalement : codes du poste agent, libellés exacts du poste (voxnode118, R1)
-const REPORT_REASONS = { client_is_suspect: 'Le client est suspicieux', client_is_insulting: 'Le client est insultant' }
+// Motifs du signalement et du raccroché : codes du poste agent traduits avec les libellés du poste (lib/motifs, comme la fiche
+// d'appel et l'export) ; un motif tapé par l'agent reste tel quel, le code brut en infobulle
 function motif(c, call) {
-    if (c.key === 'reported') return REPORT_REASONS[c.detail] ?? c.detail ?? '—'
-    if (c.key === 'hangup' || c.key === 'blacklist') return c.detail?.trim() || '—'
+    if (c.key === 'reported' || c.key === 'hangup') return motifLabel(c.detail) ?? '—'
+    if (c.key === 'blacklist') return c.detail?.trim() || '—'
     if (c.key === 'against') return `Vers ${call.brand || '—'}${c.toInternal ? ' · renvoyé au service interne' : ''}`
     if (c.key === 'recall') return `Vers ${call.brand || '—'}`
     if (c.key === 'audio') return `${level(c.mos)} · ${score1(c.mos)}`
@@ -457,7 +458,7 @@ const listSort = computed({
     set: (v) => (f.sort = v?.k === 'score' ? 'score' : ''),
 })
 // Pied de liste : seulement au-delà du plus petit choix (50), comme Appels (sinon une page, rien à choisir)
-const listPager = computed(() => (L.value && L.value.total > 50 ? { page: L.value.page, last_page: L.value.lastPage, total: L.value.total, per_page: L.value.perPage ?? f.per_page } : null))
+const listPager = computed(() => (L.value ? { page: L.value.page, last_page: L.value.lastPage, total: L.value.total, per_page: L.value.perPage ?? f.per_page } : null))
 const searchHint = computed(() => (audioView.value ? ['Appelant, agent ou marque', 'Rechercher un appelant, un agent ou une marque'] : ['Appelant, agent, marque ou motif', 'Rechercher un appelant, un agent, une marque ou un motif']))
 
 // ─── Par agent ───────────────────────────────────────────────────────────────
@@ -745,7 +746,7 @@ if (import.meta.env.DEV) {
 </script>
 
 <template>
-    <Head title="Appels à vérifier" />
+    <Head title="À vérifier" />
     <AppLayout>
         <div class="ui-page" :class="player.state.call && 'with-player'">
             <div class="ui-head">
@@ -924,7 +925,7 @@ if (import.meta.env.DEV) {
                     <dl v-else class="ui-facts boxed stack">
                         <template v-for="x in C.cases" :key="x.key">
                             <dt :title="CASES[x.key].tip">{{ CASES[x.key].label }}</dt>
-                            <dd :class="motif(x, C) === '—' && 'nil'">{{ motif(x, C) }}<template v-if="x.key === 'against' && C.duration_transfer != null"> · transfert de {{ formatDuration(C.duration_transfer) }}</template></dd>
+                            <dd :class="motif(x, C) === '—' && 'nil'" :title="x.key === 'reported' || x.key === 'hangup' ? motifCode(x.detail) : undefined">{{ motif(x, C) }}<template v-if="x.key === 'against' && C.duration_transfer != null"> · transfert de {{ formatDuration(C.duration_transfer) }}</template></dd>
                             <template v-if="x.key === 'recall'">
                                 <dt>Appel précédent</dt>
                                 <dd v-if="dlg.data.previous" class="prev">

@@ -16,7 +16,7 @@ const store = { form: () => ({ action: '/register', method: 'post' }) }
         title="Create an account"
         description="Enter your details below to create your account"
     >
-        <Head title="Register" />
+        <Head title="Inscription" />
 
         <Form
             v-bind="store.form()"

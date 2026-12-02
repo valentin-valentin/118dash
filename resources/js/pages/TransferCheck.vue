@@ -15,7 +15,7 @@ import { isOn, play as playItem, player } from '@/composables/useAudioPlayer'
 import { useFilters } from '@/composables/useFilters'
 import { useUrlParam, writeParam } from '@/composables/useUrlParam'
 import { call as callNumber, normalizeNumber } from '@/composables/useSoftphone'
-import { agentLabel, formatPhone } from '@/lib/calls'
+import { agentFull, formatPhone } from '@/lib/calls'
 import { api, day, dayTime, errText, nf, plural, until } from '@/lib/marques'
 
 /**
@@ -413,7 +413,7 @@ load()
                                 <div class="v"><span class="rec"><button v-if="t.record_transfer" type="button" class="ui-btn icon sm" :class="isOn(tKey(t)) && 'on'" :aria-label="isOn(tKey(t)) ? 'Pause' : 'Écouter le transfert'" :title="isOn(tKey(t)) ? 'Pause' : 'Écouter le transfert'" @click.stop="listen(dlg.b, t)"><Pause v-if="isOn(tKey(t))" :size="13" :stroke-width="2.4" /><Play v-else :size="13" :stroke-width="2.4" /></button><span class="n" :class="t.seconds == null && 'nil'" :title="t.seconds == null ? 'Pas d\'enregistrement' : ''" data-ui-ok>{{ dur(t.seconds) }}</span></span></div>
                             </template>
                             <template #c-caller="{ r: t }"><div class="v cut">{{ formatPhone(t.caller) }}</div></template>
-                            <template #c-agent="{ r: t }"><div class="v cut" :title="t.agent_name || ''" data-ui-ok>{{ agentLabel(t.agent_name) ?? '—' }}</div></template>
+                            <template #c-agent="{ r: t }"><div class="v cut" :title="t.agent_name || ''" data-ui-ok>{{ agentFull(t.agent_name) ?? '—' }}</div></template>
                             <template #c-duration_agent="{ r: t }"><div class="v">{{ dur(t.duration_agent) }}</div></template>
                             <template #c-hangup="{ r: t }"><div class="v cut" :title="hangupLabel(t)" data-ui-ok>{{ hangupLabel(t) }}</div></template>
                             <template #c-dialed="{ r: t }"><div class="v cut" :title="phoneText(t.dialed)" data-ui-ok>{{ phoneText(t.dialed) === phoneText(dlg.b.phonenumber) ? '—' : phoneText(t.dialed) }}</div></template>

@@ -42,8 +42,13 @@ const props = defineProps({
 const TZ = 'Europe/Paris'
 const nf = (n) => (n == null ? '—' : Number(n).toLocaleString('fr-FR'))
 const plural = (n, one, many) => `${nf(n)} ${n > 1 ? many : one}`
-// « 8 oct. 2026 » ; « 13 oct. 2026 15:34 » : un seul format de date sur la page
-const dateFr = (iso) => (iso ? new Date(iso).toLocaleDateString('fr-FR', { timeZone: TZ, day: 'numeric', month: 'short', year: 'numeric' }) : '—')
+// « 12 oct. », l'année seulement si ce n'est pas l'année en cours (comme Appels, Sources : « 3 mars 2024 »)
+const THIS_YEAR = new Date().toLocaleDateString('fr-FR', { timeZone: TZ, year: 'numeric' })
+const dateFr = (iso) => {
+    if (!iso) return '—'
+    const y = new Date(iso).toLocaleDateString('fr-FR', { timeZone: TZ, year: 'numeric' })
+    return new Date(iso).toLocaleDateString('fr-FR', { timeZone: TZ, day: 'numeric', month: 'short', ...(y !== THIS_YEAR ? { year: 'numeric' } : {}) })
+}
 const timeFr = (iso) => new Date(iso).toLocaleTimeString('fr-FR', { timeZone: TZ, hour: '2-digit', minute: '2-digit' })
 const dateTimeFr = (iso) => (iso ? `${dateFr(iso)} ${timeFr(iso)}` : '—')
 const dur = (s) => (Number(s) > 0 ? formatDuration(s) : '—')
@@ -209,9 +214,9 @@ function onFonts() {
 // Recherche : le curseur y est à l'ouverture, seulement avec une souris (sur téléphone, le clavier cacherait la liste)
 const finePointer = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: fine)').matches
 const lastPage = computed(() => (L.data ? Math.max(1, Math.ceil(L.data.total / L.data.per_page)) : 1))
-// Pied de liste (kit/ListPager, comme Appels) : seulement quand la liste dépasse le plus petit choix (sinon rien à choisir)
+// Pied de liste (kit/ListPager, comme Appels) : seulement quand la liste est là ; sous le plus petit choix, ListPager se masque lui-même
 const PER_PAGES = [50, 100]
-const showPager = computed(() => !!L.data?.items.length && L.data.total > PER_PAGES[0])
+const showPager = computed(() => !!L.data?.items.length)
 const goPage = (n) => n >= 1 && n <= lastPage.value && (f.page = n)
 const filtered = computed(() => !!(f.source.length || f.note.length))
 // Numéro cherché, valide et non inscrit (sans autre filtre) : « … n'est pas inscrit » et « L'inscrire »

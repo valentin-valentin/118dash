@@ -18,6 +18,7 @@ import ColumnsMenu from '@/components/centres/ColumnsMenu.vue'
 import SkeletonTable from '@/components/centres/SkeletonTable.vue'
 import { useFilters } from '@/composables/useFilters'
 import { useUrlParam } from '@/composables/useUrlParam'
+import { agentFull } from '@/lib/calls'
 import {
     AD, AG, B1, B2, B3, TM, WD, ZERO, addDays, addSums, averageAgent, cellOf, groupsOf, isoWeek, longDate, metrics,
     mondayOf, mondayOfDate, monthName, nf, parse, periodOf, prevMonth, monthEnd, spanLabel,
@@ -241,7 +242,7 @@ function centreRows(cols, { withNone = false, onlyNone = new Set() } = {}) {
         // est dans l'infobulle (D11, tour 3 : « dedi005, dedi015 » sous « 1 agent »)
         if (k === 'madagascar' && v.cur.remote) rows.push({ key: 'remote', label: 'dont Remote', sub: remoteOn.value.join(', ') || undefined, ltip: `Agents à distance de Madagascar : ${props.remote.join(', ')}`, lcls: 'in', link: 'madagascar', cells: cells(v.cur.remote, v.prev.remote) })
     }
-    if (withNone) rows.push({ key: 'none', cls: 'r-plain sun', label: 'Sans centre', sub: 'appels sans agent d\'un centre', ltip: 'Appels sans agent d\'un centre (perdus en file, numéro court), hors du Total des centres. Total des centres + Sans centre = Total du tableau jour par jour du Dashboard', cells: cells(v.cur.none, v.prev.none, { only: onlyNone }) })
+    if (withNone) rows.push({ key: 'none', cls: 'r-plain sun', label: 'Sans centre', sub: 'appels sans agent d\'un centre', ltip: 'Appels sans agent d\'un centre (non décrochés, numéro court), hors du Total des centres. Total des centres + Sans centre = Total du tableau jour par jour du Dashboard', cells: cells(v.cur.none, v.prev.none, { only: onlyNone }) })
     return rows
 }
 const remoteOn = computed(() => (V.value?.cur.s.agents ?? []).filter((a) => props.remote.includes(a.agent) && a.answered > 0).map((a) => a.agent).sort())
@@ -355,7 +356,7 @@ const agentRows = computed(() => {
         return { agent: a.agent, ck, remote: remote.has(a.agent), m, alone, avg: alone ? null : averageAgent(v.cur.c[ck], AG) }
     })
     const needle = f.q.trim().toLowerCase()
-    const list = rows.filter((r) => (!f.centre || r.ck === f.centre) && (!needle || r.agent.toLowerCase().includes(needle)))
+    const list = rows.filter((r) => (!f.centre || r.ck === f.centre) && (!needle || agentFull(r.agent).toLowerCase().includes(needle)))
     const dir = f.dir === 'asc' ? 1 : -1
     const val = (r) => (f.sort === 'agent' ? r.agent : r.m[f.sort])
     // « Tous » : tous les agents triés ensemble (le centre est dans la sous-ligne) : un tri qui saute d'un centre à l'autre
@@ -576,7 +577,7 @@ const agentHead = computed(() => {
     const base = hour ? `journée et chaque heure ${vsLabel.value}` : `total ${vsLabel.value} · ${weeks ? 'chaque semaine vs S-1' : 'chaque jour vs J-7'}`
     // Pas de filet : la fenêtre n'a pas de groupes (R3)
     const cols = winCols.value.map((c) => ({ label: c.label, tip: c.tip, w: `${ADW[c.k] ?? 96}px` }))
-    return { title: `${AW.agent}, ${step}`, sub: `${LBL[AW.ck] ?? ''}${AW.remote ? ' · Remote' : ''} · ${periodTxt(Q.value.from, Q.value.to)}\n${base}`, first: hour ? 'Heure' : weeks ? 'Semaine' : 'Jour', cols }
+    return { title: `${agentFull(AW.agent)}, ${step}`, sub: `${LBL[AW.ck] ?? ''}${AW.remote ? ' · Remote' : ''} · ${periodTxt(Q.value.from, Q.value.to)}\n${base}`, first: hour ? 'Heure' : weeks ? 'Semaine' : 'Jour', cols }
 })
 const agentSk = computed(() => ({ cls: 'pin', lw: ALW, first: agentHead.value.first, groups: null, cols: agentHead.value.cols, rows: [{ label: isDay.value ? 'Journée' : 'Total', cls: 'r-total' }, ...Array.from({ length: 10 }, () => ({}))] }))
 const agentWin = computed(() => {
@@ -857,7 +858,7 @@ if (import.meta.env.DEV) {
                         </div>
                         <div class="ui-card agents" :class="agentFit && 'hug'" data-shot="agent" data-shot-click="tr.r-link >> nth=0">
                             <ListTable v-model:sort="sort" :cols="agentTable" :rows="agentRows" row-key="agent" link fixed :empty="agentEmpty" @row="openAgent">
-                                <template #c-agent="{ r }"><div class="lbl">{{ r.agent }}</div><div v-if="r.sub" class="sub">{{ r.sub }}</div></template>
+                                <template #c-agent="{ r }"><div class="lbl">{{ agentFull(r.agent) }}</div><div v-if="r.sub" class="sub">{{ r.sub }}</div></template>
                                 <template v-for="c in agentCols" :key="c.k" #[`c-${c.k}`]="{ r }"><div class="v" :title="r.cells[c.k].tip">{{ r.cells[c.k].v }}</div><div class="d" :class="r.cells[c.k].c === '—' && 'nil'">{{ r.cells[c.k].c }}</div></template>
                             </ListTable>
                         </div>
@@ -891,8 +892,8 @@ if (import.meta.env.DEV) {
 
         <!-- ═══ Fenêtre d'un agent ═══ -->
         <DetailDialog v-model:open="AW.open" :title="agentWin.title" :sub="agentWin.sub" fit wide link>
-            <Notice v-if="AW.missing" class="dlg-msg" :closable="false">Aucun chiffre de {{ AW.agent }} sur cette période.</Notice>
-            <Notice v-else-if="AW.error" class="dlg-msg" tone="error" :closable="false" action="Réessayer" :title="`Erreur : ${AW.error}`" @act="retryAgent">Impossible de charger les chiffres de {{ AW.agent }}.</Notice>
+            <Notice v-if="AW.missing" class="dlg-msg" :closable="false">Aucun chiffre de {{ agentFull(AW.agent) }} sur cette période.</Notice>
+            <Notice v-else-if="AW.error" class="dlg-msg" tone="error" :closable="false" action="Réessayer" :title="`Erreur : ${AW.error}`" @act="retryAgent">Impossible de charger les chiffres de {{ agentFull(AW.agent) }}.</Notice>
             <SkeletonTable v-else-if="!agentWin.t" :t="agentSk" />
             <ModelTable v-else :t="agentWin.t" />
             <template #foot>

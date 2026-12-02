@@ -1,3 +1,4 @@
+import { agentFull } from '@/lib/calls'
 import { xsrfToken } from '@/lib/csrf'
 
 // Marques demandées et Marques : appels au serveur et formats communs (plan docs/refonte/marques/plan.md).
@@ -53,8 +54,9 @@ export const errText = (m) => {
     return code ? `le serveur n'a pas répondu (${code[1]})` : m || 'erreur inconnue'
 }
 
-// Agent d'un appel : une adresse SIP brute (« +33…@1.2.3.4 ») n'est pas un nom d'agent → « — » (O6)
-export const agentName = (a) => (!a || String(a).includes('@') ? '—' : a)
+// Agent d'un appel : une adresse SIP brute (« +33…@1.2.3.4 ») n'est pas un nom d'agent → « — » (O6) ; sinon « dedi031 Léontine »,
+// comme partout (lib/calls agentFull)
+export const agentName = (a) => (!a || String(a).includes('@') ? '—' : agentFull(a) ?? a)
 
 // Type d'une fiche : la valeur enregistrée (anglais, lue par le poste des agents) reste en base ; l'interface l'écrit en
 // français (D6, N4, O4). Une valeur inconnue s'affiche telle quelle.

@@ -1,4 +1,5 @@
 // Affichage d'un appel (table calls), partagé par la liste des appels et la fiche d'un appel.
+import { usePage } from '@inertiajs/vue3'
 
 const TZ = 'Europe/Paris'
 
@@ -88,11 +89,13 @@ export function firstName(agentName, name) {
     return !n || n.toLowerCase() === String(agentName ?? '').toLowerCase() || /^CC\d+-\d+$/i.test(n) ? '' : n
 }
 
-// Un agent partout de la même façon : identifiant et prénom, « dedi031 Léontine » (names : identifiant → prénom)
+// Un agent partout de la même façon : identifiant et prénom, « dedi031 Léontine » (names : identifiant → prénom ; par
+// défaut, les prénoms partagés par HandleInertiaRequests, pour toutes les pages)
+const page = usePage()
 export function agentFull(agentName, names) {
     const label = agentLabel(agentName)
     if (!label) return null
-    const n = firstName(agentName, names?.[agentName])
+    const n = firstName(agentName, (names ?? page?.props?.agentNames)?.[agentName])
     return n ? `${label} ${n}` : label
 }
 
