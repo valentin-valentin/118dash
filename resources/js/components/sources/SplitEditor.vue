@@ -238,10 +238,7 @@ defineExpose({ openFor, src, rows, error, confirmRow, bar, q, searchOpen, open, 
     <DetailDialog v-model:open="open" :title="src ? `Répartition ${de(src.name)}` : 'Répartition'" fit link :on-key="onKey">
         <div v-if="src" class="se" :style="widths">
             <div v-if="only" class="warn">
-                <Notice tone="warn" :closable="false">
-                    Aucun numéro ne sera affiché si notre serveur est désactivé ou en panne. Ajoutez un fournisseur qui passe par Voxnode.
-                    <span v-if="down" class="now">{{ down[0].toUpperCase() + down.slice(1) }} en ce moment : cette source n'affiche aucun numéro.</span>
-                </Notice>
+                <Notice tone="warn" :closable="false"><span class="l">Aucun numéro ne sera affiché si notre serveur est désactivé ou en panne. Ajoutez un fournisseur qui passe par Voxnode.</span><span v-if="down" class="l now">{{ down[0].toUpperCase() + down.slice(1) }} en ce moment : cette source n'affiche aucun numéro.</span></Notice>
             </div>
             <div class="ui-twrap" :class="more && 'more'"><div ref="box" class="ui-tscroll">
                 <table ref="table" class="ui-table se-t">
@@ -310,7 +307,9 @@ defineExpose({ openFor, src, rows, error, confirmRow, bar, q, searchOpen, open, 
 .se { min-width: 640px; }
 /* Avertissement « notre serveur seulement » en haut de la fenêtre, aux marges du contenu (20 px, 14 sur téléphone) */
 .warn { padding: 16px 20px 4px; }
-.warn .now { display: block; margin-top: 2px; color: var(--neg); font-weight: 500; }
+.warn :deep(.ui-alert) { padding-top: 10px; padding-bottom: 10px; }
+.warn .l { display: block; line-height: 19px; }
+.warn .now { margin-top: 2px; color: var(--neg); font-weight: 500; }
 .se-t td { vertical-align: middle; padding-top: 6px; padding-bottom: 6px; }
 .se-t td.ro .v { line-height: 30px; }
 .se-t td.w .ui-field { width: 72px; }
