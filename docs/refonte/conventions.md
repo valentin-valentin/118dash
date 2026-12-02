@@ -242,3 +242,4 @@ Les styles sont dans T:89-120.
     - Dans D, la base de comparaison « vs octobre, à jour égal » est écrite deux fois dans le même tableau Jour par jour (sous-titre de la ligne du mois, D:183) et une fois sur chaque bloc suivant (D:423, D:455).
 
 Je n'ai modifié aucun fichier.
+**Correction du 03/12 (propriétaire, après la mise en prod) :** sur le Dashboard, les volumes et l'argent (appels, affichages, durée, CA, reverse, bénéfice) sont de nouveau en couleur : vert quand ils montent, rouge quand ils baissent (`bad-down` avec `good`), à ±10 %. Le but est de voir d'un coup d'œil si la journée se passe bien. Non décrochés reste en gris (total mêlé) ; l'attente d'un agent reste en `bad-up` ; le dimanche reste sans couleur.
