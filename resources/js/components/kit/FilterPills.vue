@@ -99,6 +99,8 @@ function resetAll() {
                     <label v-for="o in shownOpts(fd)" :key="o.value" class="ui-opt">
                         <input :type="fd.single ? 'radio' : 'checkbox'" :checked="filters[fd.k].includes(o.value)" @change="toggleValue(fd, o.value)" />
                         <span v-if="entityOf(fd)" class="ui-ent" :data-entity="entityOf(fd)"><i class="ui-sw" :class="swOf(fd, o.label) && `c-${swOf(fd, o.label)}`" />{{ o.label }}</span>
+                        <!-- Catégorie à couleur d'identité (type d'alerte : o.sw) : le même carré que dans la page -->
+                        <span v-else-if="o.sw" class="ui-ent"><i class="ui-sw" :class="`c-${o.sw}`" />{{ o.label }}</span>
                         <span v-else>{{ o.label }}</span>
                         <!-- Choix désactivé (company arrêtée) : gardé pour lire son historique, en fin de liste, étiquette grise comme les marques -->
                         <span v-if="o.off" class="ui-tag off">désactivée</span>

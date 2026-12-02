@@ -470,6 +470,12 @@ html.dark { --ct-slate: color-mix(in srgb, #64748b 40%, #eceef1); --ct-gray: col
     .ui-ent { white-space: nowrap; }
     .ui-sw { display: inline-block; width: 8px; height: 8px; margin-right: 9px; border-radius: 2px; vertical-align: 1px; background: var(--tx-4); }
     .ui-sw.c-slate { background: #64748b; } .ui-sw.c-gray { background: #6b7280; } .ui-sw.c-zinc { background: #71717a; } .ui-sw.c-red { background: #dc2626; } .ui-sw.c-orange { background: #ea580c; } .ui-sw.c-amber { background: #d97706; } .ui-sw.c-yellow { background: #ca8a04; } .ui-sw.c-lime { background: #65a30d; } .ui-sw.c-green { background: #16a34a; } .ui-sw.c-emerald { background: #059669; } .ui-sw.c-teal { background: #0d9488; } .ui-sw.c-cyan { background: #0891b2; } .ui-sw.c-sky { background: #0284c7; } .ui-sw.c-blue { background: #2563eb; } .ui-sw.c-indigo { background: #4f46e5; } .ui-sw.c-violet { background: #7c3aed; } .ui-sw.c-purple { background: #9333ea; } .ui-sw.c-fuchsia { background: #c026d3; } .ui-sw.c-pink { background: #db2777; } .ui-sw.c-rose { background: #e11d48; }
+    /* Carré d'une catégorie au-dessus du libellé d'une colonne (type d'alerte ; th.has-sw) : tous à la même hauteur, en haut
+       de l'en-tête, aligné à droite sur le libellé ; hors du flux, il n'élargit pas une colonne de chiffres */
+    .ui-table th.has-sw { padding-top: 16px; }
+    .ui-table th.has-sw .ui-sw.top { position: absolute; top: 8px; right: var(--cell-x); margin: 0; }
+    .ui-table th.has-sw:last-child .ui-sw.top { right: var(--edge-x); }
+    .ui-dlg-flat .ui-table thead th.has-sw, .ui-dlg-cols .ui-table thead th.has-sw { position: relative; }
     /* Pastille colorée d'un nom (Provider, company : couleur enregistrée dans la base) : fond teinté, point plein, nom dans la
        teinte ; reconnaissable d'un coup d'œil dans une liste (répartition des sources). Teintes mêlées aux variables du thème :
        lisibles en clair et en sombre. 16 px de haut : tient dans une ligne de tableau (.v 19 px, .d 16 px). */
@@ -487,6 +493,7 @@ html.dark { --ct-slate: color-mix(in srgb, #64748b 40%, #eceef1); --ct-gray: col
     .ui-table.dense { --cell-x: 5px; --group-x: 12px; --sep-x: 5px; --edge-x: 14px; }
 
     .ui-table th { position: static; }
+    .ui-table thead th.has-sw { position: relative; }
     .ui-card { overflow-x: auto; }
     .ui-tscroll { overflow-x: auto; }
 }

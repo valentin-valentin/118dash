@@ -8,7 +8,9 @@
  *        cols[i].w : largeur d'une colonne dont l'en-tête d'un ou deux mots ne tient pas dans la largeur commune),
  *   tw : largeur du tableau (px) ; les colonnes de chiffres se partagent ce qui reste après lw (tableaux d'une même fenêtre),
  *   slot « label » (facultatif, { r }) : contenu de la 1re case d'une rangée (pastilles colorées…), à la place du libellé.
- *   rows : [{ key, cls, label, sub, lcls, ltip, strong, now, link, cells: [{ v, c, tone, gap, tip, cls, span, key }] }], empty
+ *   rows : [{ key, cls, label, sub, lcls, ltip, strong, now, link, sw, cells: [{ v, c, tone, gap, tip, cls, span, key }] }], empty
+ *   sw (rangée ou colonne) : couleur d'identité d'une catégorie (« orange »…, palette .ui-sw du thème) : carré devant le libellé
+ *   d'une rangée ; au-dessus du libellé d'une colonne (.ui-sw.top : il n'élargit pas une colonne de chiffres)
  *   (tone : couleur de l'écart, gapTone de kit/table.js ; gap : sens déclaré de la colonne, posé en data-gap pour ui:check)
  *   Noms de sources, providers, companies : sub (rangée) ou v (case) en liste [[kind, nom], …] ; chacun porte le carré de sa
  *   couleur (EntityName), séparés par « · ». Libellé d'une rangée : ent [kind, nom] (carré de couleur) ou pc
@@ -92,7 +94,8 @@ const w2 = computed(() => props.t.w2 !== false || props.t.cols.some((c) => Strin
                     </tr>
                     <tr>
                         <th class="l" :class="[w2 && 'w2', t.groups && 'ge']">{{ t.first }}<div v-if="t.cols.some((c) => c.sub)" class="ui-thsub">&nbsp;</div></th>
-                        <th v-for="(c, i) in t.cols" :key="i" :class="[w2 && 'w2', c.cls, ...sepCls(t, i)]" :title="c.tip">
+                        <th v-for="(c, i) in t.cols" :key="i" :class="[w2 && 'w2', c.cls, c.sw && 'has-sw', ...sepCls(t, i)]" :title="c.tip">
+                            <i v-if="c.sw" class="ui-sw top" :class="`c-${c.sw}`" />
                             <template v-for="(l, j) in lines(c.label)" :key="j">{{ j ? ' ' : '' }}<span class="hp">{{ l }}</span></template>
                             <div v-if="t.cols.some((x) => x.sub)" class="ui-thsub">{{ c.sub || ' ' }}</div>
                         </th>
@@ -107,6 +110,7 @@ const w2 = computed(() => props.t.w2 !== false || props.t.cols.some((c) => Strin
                                 <slot name="label" :r="r"><PcTags v-if="r.pc" :p="{ company: entOf('company', r.pc.company), provider: entOf('provider', r.pc.provider) }" />
                                 <div v-else-if="r.strong || r.sub" class="lbl"><EntityName v-if="r.ent" :kind="r.ent[0]" :name="r.ent[1]" /><template v-else>{{ r.label }}</template></div>
                                 <EntityName v-else-if="r.ent" :kind="r.ent[0]" :name="r.ent[1]" />
+                                <span v-else-if="r.sw" class="ui-ent"><i class="ui-sw" :class="`c-${r.sw}`" />{{ r.label }}</span>
                                 <template v-else>{{ r.label }}</template></slot>
                                 <div v-if="Array.isArray(r.sub) ? r.sub.length : r.sub" class="sub"><template v-if="Array.isArray(r.sub)"><template v-for="([k, n], j) in r.sub" :key="j">{{ j ? ' · ' : '' }}<EntityName :kind="k" :name="n" /></template></template><template v-else>{{ r.sub }}</template></div>
                                 <span v-if="r.now" class="ui-now">{{ r.now }}</span>

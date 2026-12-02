@@ -91,8 +91,8 @@ export function tableAudit() {
 
         // 3. En-têtes : deux lignes au plus ; texte aligné sur les valeurs
         leafTh.forEach((th, i) => {
-            // lignes du libellé seul (sans la sous-ligne .ui-thsub)
-            const lr = textRects(th).filter((r) => ![...th.querySelectorAll('.ui-thsub')].some((sub) => { const b = sub.getBoundingClientRect(); return r.top >= b.top - 1 && r.bottom <= b.bottom + 1 }))
+            // lignes du libellé seul (sans la sous-ligne .ui-thsub ni le carré de couleur d'une catégorie .ui-sw, qui n'est pas du texte)
+            const lr = textRects(th).filter((r) => ![...th.querySelectorAll('.ui-thsub, .ui-sw')].some((sub) => { const b = sub.getBoundingClientRect(); return r.top >= b.top - 1 && r.bottom <= b.bottom + 1 }))
             const n = new Set(lr.map((x) => Math.round(x.top))).size
             if (n > 2) push(`en-tête « ${txt(th)} » sur ${n} lignes`)
             if (i === 0 || getComputedStyle(th).textAlign !== 'right') return

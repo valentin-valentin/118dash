@@ -97,29 +97,33 @@ const NB = (x) => x.replace(/ /g, '\u00a0').replace(/-/g, '\u2011')
 const hlines = (s) => String(s).split('\n').map(NB)
 
 // ─── Types d'alertes (libellés relus à la revue du plan, plan.md §4 « Libellés ») ─
+// c : couleur d'identité du type (palette .ui-sw du thème), pour le repérer d'un coup d'œil, comme avant la refonte ;
+// carré devant le nom du type (Par type d'alerte, pastille Alerte) ou au-dessus de son en-tête, pastille teintée pour une alerte (liste,
+// déroulé). Ni rouge ni rose (rouge = dégradation) ; gris = fait qu'on ne sait pas classer (Autre, Non vérifiable).
+// Règle et raisons : docs/refonte/conventions.md, « Alertes agents : couleur des types »
 const FAMILY = { behaviour: 'Comportement', technical: 'Technique' }
 const KINDS = {
     behaviour: [
-        { k: 'missed', label: 'Appel manqué', short: 'Manqués', tip: "Sonnerie allée au bout sans décroché, ou page rechargée pendant la sonnerie (comme Live) ; l'agent doit retaper son PIN" },
-        { k: 'reload', label: 'Page rechargée en sonnerie ou en appel', short: 'Rechargés', tip: 'Rechargement bloqué pendant une sonnerie ou un appel, ou page quittée pendant un appel (client coupé)' },
-        { k: 'closed', label: 'Page fermée ou deuxième page', short: 'Page\nfermée', tip: "Onglet fermé en travail ou sur l'écran PIN, déconnexion sur l'écran PIN, ou deuxième page ouverte" },
-        { k: 'phone', label: 'Téléphone laissé éteint', short: 'Téléphone\néteint', tip: "Page ouverte et téléphone éteint 2 min ou plus aux heures d'ouverture, hors pause" },
-        { k: 'pin', label: 'PIN pas retapé', short: 'PIN pas\nretapé', tip: "Resté 2 min ou plus sur l'écran PIN aux heures d'ouverture, sans recevoir d'appel" },
-        { k: 'hangup', label: "Raccroché par l'agent", short: 'Raccrochés', tip: "L'agent a raccroché lui-même, avec la raison qu'il a donnée" },
-        { k: 'transfer', label: 'Transfert dans les 10 s', short: 'Transferts\n< 10 s', tip: 'Appel transféré moins de 10 s après le décroché' },
-        { k: 'hold', label: 'Attente de 20 min', short: 'Attentes\n20 min', tip: 'Client laissé 20 min en attente, raccroché par la page' },
-        { k: 'other', label: 'Autre', short: 'Autre', tip: "Autre fait de comportement ; nom de l'événement dans le détail" },
+        { k: 'missed', c: 'amber', label: 'Appel manqué', short: 'Manqués', tip: "Sonnerie allée au bout sans décroché, ou page rechargée pendant la sonnerie (comme Live) ; l'agent doit retaper son PIN" },
+        { k: 'reload', c: 'blue', label: 'Page rechargée en sonnerie ou en appel', short: 'Rechargés', tip: 'Rechargement bloqué pendant une sonnerie ou un appel, ou page quittée pendant un appel (client coupé)' },
+        { k: 'closed', c: 'violet', label: 'Page fermée ou deuxième page', short: 'Page\nfermée', tip: "Onglet fermé en travail ou sur l'écran PIN, déconnexion sur l'écran PIN, ou deuxième page ouverte" },
+        { k: 'phone', c: 'lime', label: 'Téléphone laissé éteint', short: 'Téléphone\néteint', tip: "Page ouverte et téléphone éteint 2 min ou plus aux heures d'ouverture, hors pause" },
+        { k: 'pin', c: 'fuchsia', label: 'PIN pas retapé', short: 'PIN pas\nretapé', tip: "Resté 2 min ou plus sur l'écran PIN aux heures d'ouverture, sans recevoir d'appel" },
+        { k: 'hangup', c: 'cyan', label: "Raccroché par l'agent", short: 'Raccrochés', tip: "L'agent a raccroché lui-même, avec la raison qu'il a donnée" },
+        { k: 'transfer', c: 'emerald', label: 'Transfert dans les 10 s', short: 'Transferts\n< 10 s', tip: 'Appel transféré moins de 10 s après le décroché' },
+        { k: 'hold', c: 'slate', label: 'Attente de 20 min', short: 'Attentes\n20 min', tip: 'Client laissé 20 min en attente, raccroché par la page' },
+        { k: 'other', c: 'gray', label: 'Autre', short: 'Autre', tip: "Autre fait de comportement ; nom de l'événement dans le détail" },
     ],
     technical: [
-        { k: 'lost', label: 'Sonnerie perdue ou en retard', short: 'Sonneries\nperdues', tip: "Le serveur a fait sonner mais la page n'a rien reçu, l'a reçue en retard ou n'en a pas vu la fin ; pas de PIN" },
-        { k: 'breaker', label: 'Retiré des appels', short: 'Retiré des\nappels', tip: "3 sonneries perdues en 10 min : l'agent est mis en pause et doit recharger sa page" },
-        { k: 'ghost', label: 'Appel libéré, resté ouvert sur la page', short: 'Appels\nlibérés', tip: "Appel fini pour le serveur mais encore ouvert sur la page, libéré pour qu'il reprenne des appels" },
-        { k: 'restart', label: 'Téléphone relancé', short: 'Téléphone\nrelancé', tip: "Notre serveur ne joignait plus le téléphone de l'agent : la page l'a relancé" },
-        { k: 'net', label: 'Coupure réseau', short: 'Coupures\nréseau', tip: 'Plus aucun signe de la page pendant 45 s ou plus en travail, ou téléphone injoignable' },
-        { k: 'page', label: 'Page bloquée ou plantée', short: 'Page\nbloquée', tip: 'Page figée ou en erreur, navigateur planté, ou onglet mis en veille par le navigateur pendant un appel' },
-        { k: 'mic', label: 'Micro ou sonnerie bloqués', short: 'Micro ou\nsonnerie', tip: 'Le navigateur a refusé le micro ou la sonnerie, ou le décroché a échoué' },
-        { k: 'unpause', label: 'Échec de pause sur le serveur', short: 'Échecs\nde pause', tip: "Le serveur n'a pas levé la pause, n'a pas enregistré sa fin, ou n'avait pas reçu son début" },
-        { k: 'unverified', label: 'Sonnerie non vérifiable', short: 'Non\nvérifiables', tip: "Sonnerie Voxnode vue par la page, sans fin tracée : on ne sait pas ce qui s'est passé" },
+        { k: 'lost', c: 'sky', label: 'Sonnerie perdue ou en retard', short: 'Sonneries\nperdues', tip: "Le serveur a fait sonner mais la page n'a rien reçu, l'a reçue en retard ou n'en a pas vu la fin ; pas de PIN" },
+        { k: 'breaker', c: 'indigo', label: 'Retiré des appels', short: 'Retiré des\nappels', tip: "3 sonneries perdues en 10 min : l'agent est mis en pause et doit recharger sa page" },
+        { k: 'ghost', c: 'teal', label: 'Appel libéré, resté ouvert sur la page', short: 'Appels\nlibérés', tip: "Appel fini pour le serveur mais encore ouvert sur la page, libéré pour qu'il reprenne des appels" },
+        { k: 'restart', c: 'pink', label: 'Téléphone relancé', short: 'Téléphone\nrelancé', tip: "Notre serveur ne joignait plus le téléphone de l'agent : la page l'a relancé" },
+        { k: 'net', c: 'orange', label: 'Coupure réseau', short: 'Coupures\nréseau', tip: 'Plus aucun signe de la page pendant 45 s ou plus en travail, ou téléphone injoignable' },
+        { k: 'page', c: 'purple', label: 'Page bloquée ou plantée', short: 'Page\nbloquée', tip: 'Page figée ou en erreur, navigateur planté, ou onglet mis en veille par le navigateur pendant un appel' },
+        { k: 'mic', c: 'green', label: 'Micro ou sonnerie bloqués', short: 'Micro ou\nsonnerie', tip: 'Le navigateur a refusé le micro ou la sonnerie, ou le décroché a échoué' },
+        { k: 'unpause', c: 'yellow', label: 'Échec de pause sur le serveur', short: 'Échecs\nde pause', tip: "Le serveur n'a pas levé la pause, n'a pas enregistré sa fin, ou n'avait pas reçu son début" },
+        { k: 'unverified', c: 'gray', label: 'Sonnerie non vérifiable', short: 'Non\nvérifiables', tip: "Sonnerie Voxnode vue par la page, sans fin tracée : on ne sait pas ce qui s'est passé" },
     ],
 }
 const KIND = Object.fromEntries(Object.entries(KINDS).flatMap(([fam, list]) => list.map((x) => [x.k, { ...x, fam }])))
@@ -202,7 +206,7 @@ const agentOpts = computed(() => props.agents.map((a) => ({ value: a.value, labe
 const FIELDS = computed(() => [
     { k: 'centers', label: 'Centre', fixed: props.centers },
     { k: 'agents', label: 'Agent', fixed: agentOpts.value, search: true },
-    { k: 'kinds', label: 'Alerte', fixed: KINDS[f.family].map((x) => ({ value: x.k, label: x.label })) },
+    { k: 'kinds', label: 'Alerte', fixed: KINDS[f.family].map((x) => ({ value: x.k, label: x.label, sw: x.c })) },
 ])
 // Changer de famille vide le filtre Alerte ; changer un filtre ramène la liste à sa première page
 watch(() => f.family, () => { f.kinds = [] })
@@ -368,7 +372,7 @@ const rankCols = computed(() => {
     const rows = R.d?.ranking ?? []
     const kinds = famKinds.value.map((x) => {
         const m = isMeasured(x.k)
-        return { k: x.k, label: x.short, tip: kindTip(x), val: (r) => (m ? r.counts[x.k] ?? 0 : null), f: nf }
+        return { k: x.k, sw: x.c, label: x.short, tip: kindTip(x), val: (r) => (m ? r.counts[x.k] ?? 0 : null), f: nf }
     })
     const total = {
         k: 'total', label: 'Total', sub: cmpSub.value, strong: true, cmp: true, val: (r) => r[fam.value], f: nf,
@@ -472,7 +476,7 @@ const typeTable = computed(() => {
             const s = d.kinds[x.k]
             if (x.k === 'other' && !s.n && !s.cmp) continue
             const m = isMeasured(x.k)
-            rows.push({ key: x.k, label: kindName(x), ltip: `${narrow.value ? `${x.label} : ` : ''}${kindTip(x)}`, link: `kind:${x.k}`, cells: m ? [{ v: nf(s.n) }, cmpCell(s.n, s.cmp), { v: nf(s.agents) }, partCell(s.agents)] : nmCells() })
+            rows.push({ key: x.k, label: kindName(x), sw: x.c, ltip: `${narrow.value ? `${x.label} : ` : ''}${kindTip(x)}`, link: `kind:${x.k}`, cells: m ? [{ v: nf(s.n) }, cmpCell(s.n, s.cmp), { v: nf(s.agents) }, partCell(s.agents)] : nmCells() })
         }
     }
     return {
@@ -613,7 +617,7 @@ const links = computed(() => {
 })
 // Jour par jour : mêmes colonnes que le classement (sans comparaison ni Dernière)
 const daysCols = (ks) => [
-    ...ks.map((x, i) => ({ label: x.short, tip: kindTip(x), cls: i === 0 ? 'gs' : '' })),
+    ...ks.map((x, i) => ({ label: x.short, sw: x.c, tip: kindTip(x), cls: i === 0 ? 'gs' : '' })),
     { label: 'Total', tip: `Alertes ${famWord.value}`, cls: 'strong' },
     { label: 'Total', tip: `Alertes ${other.value === 'behaviour' ? 'de comportement' : 'techniques'}`, cls: 'gs' },
     { label: 'Décrochés', cls: 'gs' }, { label: 'Travail', tip: V5_TIP }, { label: 'Pauses', tip: BREAK_TIP },
@@ -821,7 +825,8 @@ if (import.meta.env.DEV) {
                                     </tr>
                                     <tr>
                                         <th class="l w2 ge sortable" :class="sortKey === 'agent' && 'sorted'" @click="sortBy('agent')"><ChevronDown v-if="sortKey === 'agent'" :size="12" :stroke-width="2.4" class="sort-i" :class="sort.dir > 0 && 'up'" />Agent</th>
-                                        <th v-for="(c, i) in rankCols" :key="c.k" class="w2 sortable" :class="[...sepCls(rankCols, i), sortKey === c.k && 'sorted']" :title="c.tip" @click="sortBy(c.k)">
+                                        <th v-for="(c, i) in rankCols" :key="c.k" class="w2 sortable" :class="[...sepCls(rankCols, i), sortKey === c.k && 'sorted', c.sw && 'has-sw']" :title="c.tip" @click="sortBy(c.k)">
+                                            <i v-if="c.sw" class="ui-sw top" :class="`c-${c.sw}`" />
                                             <template v-for="(l, j) in hlines(c.label)" :key="j">{{ j ? ' ' : '' }}<span class="hp"><ChevronDown v-if="sortKey === c.k && j === hlines(c.label).length - 1" :size="12" :stroke-width="2.4" class="sort-i" :class="sort.dir > 0 && 'up'" />{{ l }}</span></template>
                                             <div v-if="c.sub && (c.k !== 'total' || MV?.comparable)" class="ui-thsub">{{ NB(c.sub) }}</div>
                                         </th>
@@ -875,7 +880,7 @@ if (import.meta.env.DEV) {
                         <ListTable :cols="listCols" :rows="R.d?.items ?? null" :skeleton="6" :pager="listPager" :busy="R.loading && !!R.d" :empty="emptyText" link @row="openAlert" @page="goPage" @per-page="(n) => (f.per_page = n)">
                             <template #c-at="{ r: a }"><div class="v" :title="narrow && !multiDay ? hms(a.at) : undefined">{{ narrow && !multiDay ? hmn(a.at) : when(a.at) }}</div></template>
                             <template #c-agent="{ r: a }"><div class="v" :title="agentSub(a)"><span class="lbl">{{ full(a.agent, a.name) }}</span><span v-if="agentLine(a)" class="ag-n">{{ agentLine(a) }}</span></div></template>
-                            <template #c-kind="{ r: a }"><div class="v" :title="narrow ? KIND[a.kind]?.label : undefined">{{ KIND[a.kind] ? kindName(KIND[a.kind]) : a.kind }}</div></template>
+                            <template #c-kind="{ r: a }"><div class="v" :title="narrow ? KIND[a.kind]?.label : undefined"><span class="ui-ctag" :class="`c-${KIND[a.kind]?.c ?? 'gray'}`">{{ KIND[a.kind] ? kindName(KIND[a.kind]) : a.kind }}</span></div></template>
                             <template #c-det="{ r: a }"><div class="v">{{ detailOf(a) || '—' }}</div></template>
                             <template #c-call="{ r: a }"><div class="v"><a v-if="a.callId" class="ui-more" :href="`/calls?appel=${a.callId}`" target="_blank" rel="noopener" @click.stop>Voir l'appel<ChevronRight :size="14" :stroke-width="2" /></a><template v-else>—</template></div></template>
                         </ListTable>
@@ -948,7 +953,7 @@ if (import.meta.env.DEV) {
                                 <tr v-for="x in feed" :key="x.id" class="r-plain" :class="[x.family === 'info' && 'info', A.flash && A.flash === String(x.id) && 'flash']" :data-id="x.id">
                                     <td class="l" :title="narrow ? hms(x.at) : undefined">{{ narrow ? hmn(x.at) : hms(x.at) }}</td>
                                     <td v-if="!narrow" class="l ui-muted fam">{{ x.family === 'info' ? '' : FAMILY[x.family] }}</td>
-                                    <td class="l ev">{{ feedLabel(x) }}</td>
+                                    <td class="l ev"><span v-if="x.family !== 'info'" class="ui-ctag" :class="`c-${KIND[x.kind]?.c ?? 'gray'}`">{{ feedLabel(x) }}</span><template v-else>{{ feedLabel(x) }}</template></td>
                                     <!-- Pas de détail : « — » gris, rangées d'information comprises (« Début de journée » ; revue D3, finition 3) -->
                                     <td class="l det" :class="!feedDetail(x) && !(narrow && x.family !== 'info') && 'zero'"><span v-if="narrow && x.family !== 'info'" class="fam-m">{{ FAMILY[x.family] }}{{ feedDetail(x) ? ' · ' : '' }}</span>{{ feedDetail(x) || (narrow && x.family !== 'info' ? '' : '—') }}</td>
                                     <td v-if="feedHasCall" :class="!x.callId && 'zero'"><a v-if="x.callId" class="ui-more" :href="`/calls?appel=${x.callId}`" target="_blank" rel="noopener">Voir l'appel<ChevronRight :size="14" :stroke-width="2" /></a><template v-else>—</template></td>
