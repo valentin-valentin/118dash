@@ -213,7 +213,7 @@ const allChecked = computed(() => pileLot.value.length > 0 && pileLot.value.ever
 const toggleAll = () => (checked.value = allChecked.value ? [] : pileLot.value.map((i) => i.key))
 
 // ─── Dossier ──────────────────────────────────────────────────────────────────
-const D = reactive({ key: null, data: null, error: null, loading: false, gone: null, mode: 'L', des: null, aliases: {}, transfer: false, replace: false, enable: false, call: 0, off: [], inc: [], full: false, t30: {} })
+const D = reactive({ key: null, data: null, error: null, loading: false, gone: null, mode: 'L', des: null, aliases: {}, extra: '', transfer: false, replace: false, enable: false, call: 0, off: [], inc: [], full: false, t30: {} })
 const cache = new Map()
 const forms = new Map()
 let lockUntil = 0
@@ -282,6 +282,7 @@ function setData(d) {
     D.inc = []
     D.full = false
     D.t30 = {}
+    D.extra = ''
     D.mode = 'L'
     D.des = null
     if (d.designated && cand(d.designated)) designate(d.designated)
@@ -437,7 +438,7 @@ function associate() {
     const ids = actionIds()
     if (!c || !ids.length || readOnly.value) return
     const keys = [D.key, ...D.inc]
-    const body = { ids, brand_id: c.id, aliases: Object.entries(D.aliases).filter(([, v]) => v).map(([k]) => k) }
+    const body = { ids, brand_id: c.id, aliases: [...dChecked.value, ...dTyped.value.add] }
     if (D.transfer !== c.can_transfer) body.can_transfer = D.transfer
     if (D.replace && c.replace) body.phonenumber = c.replace.to
     if (D.enable) body.enable = true
@@ -505,7 +506,7 @@ async function undo(entry = lastUndo()) {
 }
 
 // ─── Créer ────────────────────────────────────────────────────────────────────
-const F = reactive({ name: '', phonenumber: '', type: 'service', country: 'FR', countryTouched: false, can_transfer: true, why: null, transfer_announcement: true, aliases: [], note: '', scenario: '', more: false, busy: false, errors: {}, err: '', exists: null })
+const F = reactive({ name: '', phonenumber: '', type: 'service', country: 'FR', countryTouched: false, can_transfer: true, why: null, transfer_announcement: true, aliases: [], extra: '', note: '', scenario: '', more: false, busy: false, errors: {}, err: '', exists: null })
 function openForm({ number = null, name = null } = {}) {
     if (!D.data || readOnly.value) return
     const saved = forms.get(D.key)
@@ -513,7 +514,7 @@ function openForm({ number = null, name = null } = {}) {
     Object.assign(F, saved ?? {
         name: def.name, phonenumber: def.phonenumber ? formatPhone(def.phonenumber) : '', type: props.types.includes(def.type) ? def.type : props.types[0] ?? 'service',
         country: def.country, countryTouched: false, can_transfer: !!def.transfer, why: def.transfer_why, transfer_announcement: true,
-        aliases: def.aliases.map((a) => ({ ...a })), note: '', scenario: '', more: false,
+        aliases: def.aliases.map((a) => ({ ...a })), extra: '', note: '', scenario: '', more: false,
     }, { busy: false, errors: {}, err: '', exists: null })
     if (name) F.name = name
     if (number) setNumber(number)
@@ -556,6 +557,7 @@ const fGuard = computed(() => {
 })
 const fOwners = computed(() => (fNorm.value ? (palette.brands ?? []).filter((b) => b.norm && b.norm === fNorm.value) : []))
 const fAliases = computed(() => F.aliases.filter((a) => brandKey(a.name) !== brandKey(F.name)))
+const fTyped = computed(() => typedNames(F.extra, [F.name, ...fAliases.value.filter((a) => a.checked).map((a) => a.name)]))
 async function submitCreate() {
     if (D.mode !== 'F' || F.busy || readOnly.value) return
     F.errors = {}
@@ -569,7 +571,7 @@ async function submitCreate() {
     const name = D.data.name
     const body = {
         ids, name: F.name.trim(), phonenumber: fNorm.value, country: F.country, type: F.type.trim(), can_transfer: !!fNorm.value && F.can_transfer,
-        transfer_announcement: F.transfer_announcement, aliases: fAliases.value.filter((a) => a.checked).map((a) => a.name), note: F.note || null, scenario: F.scenario || null,
+        transfer_announcement: F.transfer_announcement, aliases: [...fAliases.value.filter((a) => a.checked).map((a) => a.name), ...fTyped.value.add], note: F.note || null, scenario: F.scenario || null,
     }
     F.busy = true
     try {
@@ -612,7 +614,11 @@ function associateInstead() {
 
 // ─── Palette des marques ──────────────────────────────────────────────────────
 const palette = reactive({ open: false, brands: null, error: '', stale: true, query: '' })
-async function loadBrands() {
+let brandsLoading = null
+function loadBrands() {
+    return (brandsLoading ??= fetchBrands().finally(() => (brandsLoading = null)))
+}
+async function fetchBrands() {
     try {
         palette.brands = (await api('/data/brand-requests/brands')).items
         palette.error = ''
@@ -628,6 +634,39 @@ function openPalette() {
     palette.open = true
     if (palette.stale || !palette.brands) loadBrands()
 }
+// ─── Autres noms tapés (un par ligne), en plus des noms cochés ──────────────────
+// Espaces en trop retirés, lignes vides ignorées ; doublons retirés sur la clé du nom (brandKey, comme le serveur), entre
+// les lignes et avec les noms déjà retenus (nom de la marque, ses autres noms, noms cochés). Un nom qui est déjà celui d'une
+// autre fiche n'est pas envoyé (le serveur refuserait toute l'action) : il est signalé sous le champ. Le serveur garde sa
+// propre garde de clé (addAliases).
+function typedNames(text, taken, selfId = null) {
+    const seen = new Set(taken.map(brandKey))
+    const add = []
+    const owned = []
+    const long = []
+    for (const line of String(text ?? '').split('\n')) {
+        const n = line.replace(/\s+/g, ' ').trim()
+        const k = brandKey(n)
+        if (!k || seen.has(k)) continue
+        seen.add(k)
+        const o = (palette.brands ?? []).find((b) => b.id !== selfId && b.keys.includes(k))
+        if (o) owned.push({ name: n, brand: o })
+        else if (n.length > 120) long.push(n)
+        else add.push(n)
+    }
+    return { add, owned, long }
+}
+const dChecked = computed(() => Object.entries(D.aliases).filter(([, v]) => v).map(([k]) => k))
+const dTyped = computed(() => (desC.value ? typedNames(D.extra, [desC.value.name, ...desC.value.aliases, ...dChecked.value], desC.value.id) : { add: [], owned: [], long: [] }))
+// Un nom tapé : les fiches sont lues pour signaler ceux qui sont déjà pris
+watch(() => (D.mode === 'D' && D.extra.trim()) || (D.mode === 'F' && F.extra.trim()), (v) => v && (palette.stale || !palette.brands) && loadBrands())
+const textRows = (t) => Math.min(8, Math.max(2, String(t ?? '').split('\n').length))
+function focusExtra() {
+    const el = document.getElementById(D.mode === 'F' ? 'f-extra' : 'd-extra')
+    if (!el || readOnly.value) return
+    el.focus()
+}
+
 function onPaletteCreate(name) {
     openForm({ name })
 }
@@ -831,7 +870,7 @@ const primary = computed(() => {
     if (D.mode === 'F') return { label: `Créer ${F.name.trim() || 'la marque'}`, kbd: '⌘↵', act: submitCreate, busy: F.busy }
     const c = desC.value
     // Aucun nom coché alors qu'il y en a à proposer : le bouton le dit (O1) ; la touche a coche le premier
-    const none = c && c.aliasOptions.length && !Object.values(D.aliases).some(Boolean)
+    const none = c && c.aliasOptions.length && !dChecked.value.length && !dTyped.value.add.length
     if (D.mode === 'D' && c) return { label: `Associer à ${c.name}${!c.enabled && !D.enable ? ' (désactivée, reste invisible des agents)' : none ? ', aucun nom ajouté' : ''}`, kbd: '↵', act: associate }
     // « Sans numéro » : le geste par défaut cherche le numéro (Google, comme g) ; créer une fiche sans numéro reste un geste
     // volontaire, le bouton secondaire Créer et sa touche c (réponse 9 du propriétaire)
@@ -856,6 +895,11 @@ function onKey(e) {
         }
         if (mod && e.key === 'Enter' && D.mode === 'F' && t.closest('.rq-form')) {
             if (!e.repeat && !locked()) primary.value?.act()
+            return true
+        }
+        // Autres noms tapés de l'association : Entrée va à la ligne, ⌘↵ associe
+        if (mod && e.key === 'Enter' && D.mode === 'D' && t.id === 'd-extra') {
+            if (!e.repeat && !locked() && !readOnly.value) associate()
             return true
         }
         // Entrée seule dans un champ du formulaire : rien (seul ⌘↵ crée, O1 du tour 2) ; touche prise pour que le navigateur
@@ -963,6 +1007,10 @@ function onKey(e) {
         case 'o':
             if (D.mode === 'D') openFiche(D.des)
             return true
+        case 't':
+            // Autres noms tapés : le champ sous les noms à cocher (association ou formulaire)
+            if (D.mode === 'D' || D.mode === 'F') focusExtra()
+            return true
         case 'a':
             // Premier nom proposé (le nom tapé) coché ou décoché, sans la souris (O1)
             if (D.mode === 'D' && desC.value?.aliasOptions[0] && !readOnly.value) {
@@ -988,7 +1036,7 @@ function stepPile(d) {
 const keysOpen = ref(false)
 const KEYS = [
     { title: 'Demandes', rows: [['↓ · j', 'demande suivante'], ['↑ · k', 'demande précédente'], ['Maj J · Maj K', 'pile suivante, précédente'], ['s', 'passer (en bas de la pile)'], ['x', 'cocher pour le lot'], ['Maj ↑ · Maj ↓', 'étendre la sélection'], ['⌘↵', 'récapitulatif du lot (lignes cochées, sinon toute la pile)'], ['u', 'annuler la dernière action'], ['Échap', 'décocher, retirer la marque, fermer']] },
-    { title: 'Décider', rows: [['1 – 5', 'désigner la candidate'], ['↵', 'associer, ouvrir le formulaire ; en Sans numéro, chercher sur Google'], ['a', 'cocher le nom tapé'], ['/', 'chercher une marque'], ['c', 'créer la marque'], ['n puis 1 – 5', 'créer avec ce numéro'], ['⌫ · Suppr', 'classer sans marque'], ['o', 'fiche de la marque désignée'], ['g', 'chercher sur Google']] },
+    { title: 'Décider', rows: [['1 – 5', 'désigner la candidate'], ['↵', 'associer, ouvrir le formulaire ; en Sans numéro, chercher sur Google'], ['a', 'cocher le nom tapé'], ['t', 'taper d\'autres noms (dans le champ : ⌘↵ enregistre)'], ['/', 'chercher une marque'], ['c', 'créer la marque'], ['n puis 1 – 5', 'créer avec ce numéro'], ['⌫ · Suppr', 'classer sans marque'], ['o', 'fiche de la marque désignée'], ['g', 'chercher sur Google']] },
     { title: 'Écouter', rows: [['espace', 'écouter, pause'], ['← · →', '5 s avant, après'], ['0', 'revenir au nom'], ['Maj ← · Maj →', 'appel précédent, suivant']] },
     { title: 'Formulaire', rows: [['⌘↵', 'créer la marque'], ['Échap', 'sortir du champ, puis fermer']] },
 ]
@@ -1078,6 +1126,15 @@ if (import.meta.env.DEV) {
         'marque-designee': async () => {
             await openWhere((x) => x.pile === 1 && x.designated && x.calls > 1, (x) => x.designated && x.calls > 1, designated)
             if (D.mode !== 'D' && D.data.candidates[0]) designate(D.data.candidates[0].id)
+        },
+        // Autres noms tapés sous les cases : deux nouveaux, un doublon d'un nom coché (retiré), un nom d'une autre fiche (signalé)
+        'noms-tapes': async () => {
+            await openWhere((x) => x.pile === 1 && x.designated && x.calls > 1, (x) => x.designated && x.calls > 1, designated)
+            if (D.mode !== 'D' && D.data.candidates[0]) designate(D.data.candidates[0].id)
+            await loadBrands()
+            const other = palette.brands.find((b) => b.id !== D.des && b.enabled && b.name.length < 24)
+            D.extra = ['Service clients Exemple', '  Exemple   assistance ', dChecked.value[0] ?? '', other?.name ?? ''].join('\n')
+            await nextTick()
         },
         formulaire: async () => {
             await openWhere((x) => x.pile === 5, (x) => !x.designated)
@@ -1431,12 +1488,16 @@ watch(narrow, (n) => !n && (mobileDz.value = false))
                             <section v-if="D.mode === 'D' && desC" class="rq-sec">
                                 <h3 class="ui-dlg-h4">Réglages de l'association<a :href="`/brands/${desC.id}/edit`" target="_blank" class="ui-more">Fiche<span class="ui-kbd">o</span><ExternalLink :size="12" :stroke-width="2" /></a></h3>
                                 <div class="rq-as">
-                                    <div class="rq-asr">
-                                        <span class="rq-asl" title="Ajoutés à la fiche, s'ils sont cochés : le softphone trouvera la marque sous ces noms">Noms à ajouter</span>
-                                        <div v-if="desC.aliasOptions.length" class="rq-chips">
-                                            <button v-for="o in desC.aliasOptions" :key="o.name" type="button" class="ui-chip" :class="D.aliases[o.name] && 'on'" @click="D.aliases[o.name] = !D.aliases[o.name]">{{ o.name }}<span class="fact">{{ o.fact }}</span></button>
+                                    <div class="rq-asr rq-top">
+                                        <label class="rq-asl" for="d-extra" title="Ajoutés à la fiche, s'ils sont cochés ou tapés : le softphone trouvera la marque sous ces noms">Noms à ajouter</label>
+                                        <div class="rq-names">
+                                            <div v-if="desC.aliasOptions.length" class="rq-chips">
+                                                <button v-for="o in desC.aliasOptions" :key="o.name" type="button" class="ui-chip" :class="D.aliases[o.name] && 'on'" @click="D.aliases[o.name] = !D.aliases[o.name]">{{ o.name }}<span class="fact">{{ o.fact }}</span></button>
+                                            </div>
+                                            <span v-else class="ui-muted">aucun nom proposé : ils sont déjà sur la fiche ou pris par une autre</span>
+                                            <TextArea id="d-extra" v-model="D.extra" class="rq-extra" :rows="textRows(D.extra)" placeholder="Autres noms (un par ligne)" label="Autres noms (un par ligne)" :disabled="readOnly" />
+                                            <span v-if="dTyped.owned.length || dTyped.long.length" class="rq-guard"><template v-for="(o, k) in dTyped.owned" :key="o.name">{{ k ? ' · ' : '' }}« {{ o.name }} » est déjà un nom de <a :href="`/brands/${o.brand.id}/edit`" target="_blank" class="ui-lnk">{{ o.brand.name }}</a>, pas ajouté</template><template v-for="(n, k) in dTyped.long" :key="n">{{ k || dTyped.owned.length ? ' · ' : '' }}« {{ n.slice(0, 24) }}… » : 120 caractères au plus, pas ajouté</template></span>
                                         </div>
-                                        <span v-else class="ui-muted">aucun nom à ajouter : ils sont déjà sur la fiche ou pris par une autre</span>
                                     </div>
                                     <div class="rq-asr">
                                         <span class="rq-asl">Transfert</span>
@@ -1482,9 +1543,10 @@ watch(narrow, (n) => !n && (mobileDz.value = false))
                                         <!-- Sans transfert, le message n'est pas lu : piste neutre et texte grisé, comme la fiche d'une marque -->
                                         <span class="rq-sw" :title="F.can_transfer && fNorm ? 'Message lu au client avant le transfert' : 'Lu seulement si Transfert'"><label class="ui-switch" :class="!(F.can_transfer && fNorm) && 'idle'"><input v-model="F.transfer_announcement" type="checkbox" role="switch" aria-label="Message avant transfert" /><i /></label><span :class="!(F.can_transfer && fNorm) && 'ui-muted'">{{ F.transfer_announcement ? 'oui' : 'non' }}<template v-if="!(F.can_transfer && fNorm)"> (lu seulement si Transfert)</template></span></span>
                                     </FormRow>
-                                    <FormRow label="Autres noms">
+                                    <FormRow label="Autres noms" for="f-extra">
                                         <div v-if="fAliases.length" class="rq-chips"><button v-for="a in fAliases" :key="a.name" type="button" class="ui-chip" :class="a.checked && 'on'" @click="a.checked = !a.checked">{{ a.name }}<span class="fact">{{ a.source }}</span></button></div>
-                                        <span v-else class="ui-muted">aucun</span>
+                                        <TextArea id="f-extra" v-model="F.extra" class="rq-extra" :rows="textRows(F.extra)" placeholder="Autres noms (un par ligne)" label="Autres noms (un par ligne)" />
+                                        <span v-if="fTyped.owned.length || fTyped.long.length" class="rq-guard"><template v-for="(o, k) in fTyped.owned" :key="o.name">{{ k ? ' · ' : '' }}« {{ o.name }} » est déjà un nom de <a :href="`/brands/${o.brand.id}/edit`" target="_blank" class="ui-lnk">{{ o.brand.name }}</a>, pas ajouté</template><template v-for="(n, k) in fTyped.long" :key="n">{{ k || fTyped.owned.length ? ' · ' : '' }}« {{ n.slice(0, 24) }}… » : 120 caractères au plus, pas ajouté</template></span>
                                     </FormRow>
                                     <FormRow label="Note et scénario">
                                         <span v-if="!F.more" class="rq-fl"><button type="button" class="ui-lnk" @click="F.more = true">Ajouter une note ou un scénario</button></span>
@@ -1748,6 +1810,12 @@ watch(narrow, (n) => !n && (mobileDz.value = false))
 .rq-asr { display: flex; align-items: center; gap: 12px; min-height: 26px; font-size: 13px; }
 .rq-asr .ui-switch { margin: -2px 0; }
 .rq-asl { flex: none; width: 132px; color: var(--tx-3); }
+/* Noms à ajouter : cases puis champ libre dessous ; libellé aligné sur la première ligne de cases */
+.rq-asr.rq-top { align-items: flex-start; }
+.rq-top .rq-asl { line-height: 26px; }
+.rq-names { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.rq-names > .ui-muted { line-height: 26px; }
+.rq-extra { width: 480px; max-width: 100%; resize: vertical; }
 .ck-l { padding-left: 144px; gap: 8px; cursor: pointer; color: var(--tx-2); }
 .rq-said { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 20px; }
 .rq-tr { display: flex; flex-direction: column; gap: 0; min-width: 0; }

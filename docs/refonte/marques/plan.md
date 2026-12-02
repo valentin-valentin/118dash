@@ -358,6 +358,7 @@ Il n'y a pas d'état « traitée » : la page est déjà sur la demande suivante
 | `⌫` / `Suppr` | **sans marque**, puis suivante (annulable) | idem | idem | idem | — | — |
 | `s` | passe (en bas de la pile, et gardée dans « passées ») | idem | idem | ferme le formulaire et passe | — | — |
 | `u` | annule la dernière action de la séance (un lot entier si c'était un lot) ; répétée, remonte la séance | idem | idem | idem | — | — |
+| `t` | — | — | met le focus dans « Autres noms (un par ligne) » ; dans le champ, Entrée va à la ligne et `⌘↵` associe | met le focus dans « Autres noms » du formulaire (`⌘↵` crée) | — | — |
 | `x` | coche / décoche (ligne admissible) | — | idem L | — | — | coche / décoche la ligne |
 | `Maj+↑` / `Maj+↓` | étend la sélection aux lignes admissibles | — | idem | — | — | — |
 | `Échap` | décoche tout | — | retire la désignation | ferme le formulaire (la saisie est gardée pour la séance) | ferme la palette | ferme le récapitulatif |

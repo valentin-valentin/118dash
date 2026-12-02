@@ -1162,7 +1162,8 @@ class BrandRequestController extends Controller
         $added = [];
         $wanted = [];
         foreach ($aliases as $alias) {
-            $alias = trim($alias);
+            // Espaces en trop retirés (noms cochés comme noms tapés dans « Autres noms »)
+            $alias = trim(preg_replace('/\s+/u', ' ', $alias));
             $k = BrandName::key($alias);
             if ($k === '' || in_array($k, $keys, true)) {
                 continue;
