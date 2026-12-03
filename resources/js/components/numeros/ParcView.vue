@@ -123,8 +123,8 @@ const lastFault = (r) => !!r.issue && !pfFault(r)
 const listMin = computed(() => `${837 + 173 + cols.value.filter((c) => ['dedicated', 'total_assignments', 'calls', 'calls_dur', 'created', 'deleted'].includes(c.k)).reduce((s, c) => s + parseInt(c.w), 0)}px`)
 const pfTip = (r) => [r.platform?.current === 'free' ? 'scr.sip.twilio.com' : '', pfFault(r) ? `À corriger : ${issueText(r.issue, r.provider)}` : '', r.platform?.switching_to ? `bascule vers ${PLATFORMS[r.platform.switching_to]}` : ''].filter(Boolean).join(' · ') || null
 // Mention après le numéro (une seule, la plus importante) ; « Supprimé » n'est pas répété quand la colonne Supprimé le est là
-const numNote = (r) => (r.deleted_at && !showDeleted.value ? deletedOn(r.deleted_at) : r.will_be_deleted ? `sera supprimé à ${hm(r.real_end)}` : !r.sip_registered && !r.deleted_at ? 'pas encore déclaré chez Voxwide' : '')
-const numTip = (r) => (r.will_be_deleted ? "Supprimé à la fin de ses appels (fin réelle) ; Annuler ou Supprimer maintenant : dans sa fiche" : !r.sip_registered && !r.deleted_at ? 'Obligatoire pour être attribué ; fait toutes les 5 min pour les numéros neufs' : null)
+const numNote = (r) => (r.deleted_at && !showDeleted.value ? deletedOn(r.deleted_at) : r.will_be_deleted ? `sera supprimé à ${hm(r.real_end)}` : !r.sip_registered && !r.deleted_at ? 'pas encore sur Voxwide' : '')
+const numTip = (r) => (r.will_be_deleted ? "Supprimé à la fin de ses appels (fin réelle) ; Annuler ou Supprimer maintenant : dans sa fiche" : !r.sip_registered && !r.deleted_at ? 'Pas encore déclaré chez Voxwide : obligatoire pour être attribué ; fait toutes les 5 min pour les numéros neufs ou réactivés' : null)
 const enterSearch = () => {
     // Entrée : un seul numéro trouvé → sa fiche
     if (list.rows?.length === 1 && list.pager?.total === 1) act.openSheet(list.rows[0].id)
@@ -302,6 +302,11 @@ if (import.meta.env.DEV) {
             await new Promise((r) => setTimeout(r, 400))
             await ready()
         },
+        // Numéros juste ajoutés ou réactivés, pas encore déclarés chez Voxwide : la mention sous le numéro (rien n'est écrit en base)
+        'non-declares': async () => {
+            await ready()
+            list.rows = list.rows.map((x, i) => (i < 3 ? { ...x, sip_registered: false } : x))
+        },
         'recherche-vide': async () => {
             await ready()
             f.q = '99999999'
@@ -425,7 +430,7 @@ defineExpose({ uiStates: UI })
                 @per-page="(n) => (perPage = n)"
             >
                 <template #c-number="{ r }">
-                    <div class="v numc"><span class="num">{{ fmtNum(r.number) }}</span><button v-if="act.softphone.value && !r.deleted_at" type="button" class="ui-btn icon sm" :title="`Appeler ${fmtNum(r.number)} avec le softphone`" :aria-label="`Appeler ${fmtNum(r.number)}`" @click.stop="act.call(r.number)"><Phone :size="13" :stroke-width="2" /></button><span v-if="numNote(r)" class="note" :title="numTip(r)">· {{ numNote(r) }}</span></div>
+                    <div class="v numc"><span class="num">{{ fmtNum(r.number) }}</span><button v-if="act.softphone.value && !r.deleted_at" type="button" class="ui-btn icon sm" :title="`Appeler ${fmtNum(r.number)} avec le softphone`" :aria-label="`Appeler ${fmtNum(r.number)}`" @click.stop="act.call(r.number)"><Phone :size="13" :stroke-width="2" /></button></div><div v-if="numNote(r)" class="d numn" :title="numTip(r)">{{ numNote(r) }}</div>
                 </template>
                 <template #c-pair="{ r }"><div class="v clip" :title="`${r.provider ?? '—'} · ${r.company ?? '—'}`"><PcTags :p="{ company: ent('company', r.company), provider: ent('provider', r.provider) }" /></div></template>
                 <template #c-source="{ r }">
@@ -478,7 +483,8 @@ defineExpose({ uiStates: UI })
 .lfix :deep(td .v.numc) { display: flex; align-items: baseline; gap: 4px; overflow: visible; }
 .numc .num { flex: none; }
 .numc .ui-btn { flex: none; align-self: flex-start; margin: -4px 0 -3px; }
-.numc .note { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tx-3); font-size: 12.5px; }
+/* Mention sous le numéro (pas encore déclaré, sera supprimé, supprimé le…) : seconde ligne, jamais coupée ni masquée par la largeur */
+.numn { color: var(--tx-3); }
 /* Heure du dernier routage d'À corriger : valeur de la case qui ouvre le routage (couleur de la case, accent au survol) */
 .cellb { display: block; max-width: 100%; padding: 0; border: 0; background: transparent; color: var(--tx); font: inherit; line-height: 19px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .cellb:hover { color: var(--acc); }

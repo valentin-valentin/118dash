@@ -305,7 +305,9 @@ const act = {
         addOpen.value = false
         // Créés, réactivés (case « Réactiver les numéros supprimés »), déjà dans le parc ; le routage de chacun est lancé
         const parts = [r.created || !r.restored ? `${nb(r.created)} ajouté${r.created > 1 ? 's' : ''}` : '', r.restored ? `${r.created ? nf(r.restored) : nb(r.restored)} réactivé${r.restored > 1 ? 's' : ''}` : '', r.existing ? `${nf(r.existing)} déjà dans le parc` : '']
-        notice.value = { tone: 'ok', text: `${parts.filter(Boolean).join(' · ')}, routage lancé` }
+        // Un numéro créé ou réactivé n'est attribuable qu'une fois déclaré chez Voxwide (tâche de voxnode118, toutes les 5 min)
+        const fresh = (r.created ?? 0) + (r.restored ?? 0)
+        notice.value = { tone: 'ok', text: `${parts.filter(Boolean).join(' · ')}, routage lancé${fresh ? ' · déclaration chez Voxwide en cours (5 min au plus)' : ''}` }
         reload()
     },
     showNumberLog(id, vue) {
