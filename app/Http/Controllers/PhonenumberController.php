@@ -381,6 +381,9 @@ class PhonenumberController extends Controller
     /**
      * Ajout d'une liste de numéros (08… ou +33…, espaces et points acceptés). Avec « check », rien n'est créé :
      * la réponse dit, ligne par ligne, ce qui serait ajouté, ce qui est déjà dans le parc, ce qui est illisible.
+     * Avec « reactivate », un numéro dont toutes les lignes sont supprimées est remis dans le parc : sa dernière ligne supprimée
+     * (une seule, pour garder son historique sans créer deux lignes actives) est restaurée avec les réglages choisis, puis routée.
+     * sip_registered n'est pas touché : voxnode118 le pose après la réinscription chez Voxnode.
      */
     public function bulkImport(Request $request): JsonResponse
     {
@@ -391,6 +394,7 @@ class PhonenumberController extends Controller
             'company_id' => 'required_unless:check,true|nullable|exists:companies,id',
             'provider_id' => 'required_unless:check,true|nullable|exists:providers,id',
             'only_source_id' => 'nullable|exists:sources,id',
+            'reactivate' => 'boolean',
         ]);
         $numbers = [];
         $unreadable = [];
@@ -418,18 +422,33 @@ class PhonenumberController extends Controller
                 return ['number' => $n, 'deleted' => $p->deleted_at !== null, 'id' => $p->id, 'company' => $p->company?->name, 'provider' => $p->provider?->name];
             })->values();
         $new = array_values(array_diff($numbers, $existing->pluck('number')->all()));
+        // Numéros sans aucune ligne active : la ligne retenue ci-dessus est leur dernière ligne supprimée
+        $restorable = $existing->where('deleted', true)->pluck('id')->values();
 
         if ($request->boolean('check')) {
-            return response()->json(['new' => $new, 'existing' => $existing, 'unreadable' => $unreadable, 'duplicates' => $duplicates]);
+            return response()->json(['new' => $new, 'existing' => $existing, 'restorable' => $restorable->count(), 'unreadable' => $unreadable, 'duplicates' => $duplicates]);
         }
-        $ids = DB::transaction(fn () => collect($new)->map(fn ($n) => Phonenumber::create([
-            'phonenumber' => $n, 'company_id' => $v['company_id'], 'provider_id' => $v['provider_id'], 'only_source_id' => $v['only_source_id'] ?? null,
-        ])->id));
-        foreach ($ids as $id) {
+        $restore = $request->boolean('reactivate') ? $restorable : collect();
+        $set = ['company_id' => $v['company_id'], 'provider_id' => $v['provider_id'], 'only_source_id' => $v['only_source_id'] ?? null];
+        [$ids, $restored] = DB::transaction(function () use ($new, $restore, $set) {
+            $ids = collect($new)->map(fn ($n) => Phonenumber::create(['phonenumber' => $n, ...$set])->id);
+            $restored = Phonenumber::onlyTrashed()->whereIn('id', $restore)->get()->each(function ($p) use ($set) {
+                $p->restore();
+                // La ligne repart libre : mêmes champs que voxnode118 remet à null en libérant un numéro (UnassignPhoneNumber.php,
+                // l.103-109) ; last_assigned_at et les compteurs (total_calls, total_duration) restent, c'est l'historique gardé
+                // forceFill : « target » n'est pas dans $fillable, un update() l'ignorerait sans rien dire
+                $p->forceFill([...$set, 'will_be_deleted' => false,
+                    'source_id' => null, 'target' => null, 'assigned_at' => null, 'display_expires_at' => null, 'real_expires_at' => null])->save();
+            })->pluck('id');
+
+            return [$ids, $restored];
+        });
+        foreach ($ids->concat($restored) as $id) {
             DashboardRoutePhoneNumber::dispatch($id);
         }
 
-        return response()->json(['created' => $ids->count(), 'ids' => $ids, 'existing' => $existing->count(), 'unreadable' => count($unreadable)]);
+        return response()->json(['created' => $ids->count(), 'ids' => $ids, 'restored' => $restored->count(), 'restored_ids' => $restored,
+            'existing' => $existing->count() - $restored->count(), 'unreadable' => count($unreadable)]);
     }
 
     // ─── Outils ──────────────────────────────────────────────────────────────

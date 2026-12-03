@@ -303,7 +303,9 @@ const act = {
     },
     added(r) {
         addOpen.value = false
-        notice.value = { tone: 'ok', text: `${nb(r.created)} ajouté${r.created > 1 ? 's' : ''}, routage lancé` }
+        // Créés, réactivés (case « Réactiver les numéros supprimés »), déjà dans le parc ; le routage de chacun est lancé
+        const parts = [r.created || !r.restored ? `${nb(r.created)} ajouté${r.created > 1 ? 's' : ''}` : '', r.restored ? `${r.created ? nf(r.restored) : nb(r.restored)} réactivé${r.restored > 1 ? 's' : ''}` : '', r.existing ? `${nf(r.existing)} déjà dans le parc` : '']
+        notice.value = { tone: 'ok', text: `${parts.filter(Boolean).join(' · ')}, routage lancé` }
         reload()
     },
     showNumberLog(id, vue) {
@@ -394,6 +396,21 @@ if (import.meta.env.DEV) {
             await new Promise((r) => setTimeout(r, 50))
             addEl.value.provider = p.provider_id
             await until(() => document.querySelector('[role=dialog] .sum b'), 15000)
+        },
+        // Liste avec des numéros supprimés, case « Réactiver » cochée (la vérification ne restaure rien)
+        'ajouter-reactivation': async () => {
+            const del = (await getJson('/data/phonenumbers?state=deleted')).items.slice(0, 6).map((r) => r.number)
+            if (!del.length) throw new Error('aucun numéro supprimé')
+            const act = (await getJson('/data/phonenumbers')).items.slice(0, 1).map((r) => r.number)
+            addOpen.value = true
+            await until(() => addEl.value)
+            addEl.value.text = ['08 99 11 22 33', '08 99 11 22 34', ...del, ...act].join('\n')
+            const p = opt.pairs[0]
+            addEl.value.company = p.company_id
+            await new Promise((r) => setTimeout(r, 50))
+            addEl.value.provider = p.provider_id
+            addEl.value.reactivate = true
+            await until(() => document.querySelector('[role=dialog] .rev'), 15000)
         },
         bandeau: async () => (notice.value = { tone: 'ok', text: '3 numéros modifiés', action: 'Router ces numéros', act: () => {} }),
         'bandeau-erreur': async () => (notice.value = { tone: 'error', text: "Le routage de 3 numéros n'a pas pu être relancé.", detail: 'HTTP 500' }),

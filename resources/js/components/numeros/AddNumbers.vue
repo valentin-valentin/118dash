@@ -3,7 +3,8 @@
  * Ajouter des numéros (fenêtre de la page Numéros) : liste collée à gauche, résumé en direct à droite.
  * Chaque ligne est lue comme la recherche (08…, +33…, espaces et points acceptés) ; le serveur dit lesquels sont déjà
  * dans le parc (avec sa company, son provider et sa fiche) ; le bouton donne le nombre réel de numéros ajoutés. Le routage de
- * chaque numéro ajouté est lancé.
+ * chaque numéro ajouté est lancé. Case « Réactiver les numéros supprimés » (décochée) : un numéro dont toutes les lignes sont
+ * supprimées est remis dans le parc avec les réglages choisis (sa dernière ligne, historique gardé), puis routé.
  * Gabarit des fenêtres de saisie du kit (revues D2, N1, finition 3) : DetailDialog avec pied fixe (#foot) : l'erreur d'envoi à
  * gauche, Annuler puis le bouton principal à droite, comme Sources ; le pied reste en vue quelle que soit la longueur de la liste.
  */
@@ -23,6 +24,8 @@ const text = ref('')
 const company = ref(null)
 const provider = ref(null)
 const dedicated = ref('')
+const reactivate = ref(false)
+const REACT_TIP = 'Un numéro supprimé est remis dans le parc avec les réglages choisis ; son historique est gardé. Il est réinscrit chez Voxnode et routé dans les minutes qui suivent.'
 const check = ref(null)
 const checking = ref(false)
 const busy = ref(false)
@@ -59,14 +62,20 @@ watch(company, () => {
 })
 watch(provider, () => (dedicated.value = ''))
 const n = computed(() => check.value?.new.length ?? 0)
-const ready = computed(() => n.value > 0 && company.value && provider.value && !checking.value)
+// Réactivés : comptés seulement case cochée ; sinon ils restent « supprimés du parc » dans « déjà dans le parc »
+const r = computed(() => (reactivate.value ? check.value?.restorable ?? 0 : 0))
+const inParc = computed(() => (check.value?.existing.length ?? 0) - r.value)
+const total = computed(() => n.value + r.value)
+const ready = computed(() => total.value > 0 && company.value && provider.value && !checking.value)
+const nb = (k) => `${nf(k)} numéro${k > 1 ? 's' : ''}`
+const label = computed(() => (!total.value ? 'Ajouter' : !r.value ? `Ajouter ${nb(n.value)}` : !n.value ? `Réactiver ${nb(r.value)}` : `Ajouter ${nf(n.value)} et réactiver ${nf(r.value)}`))
 // États pour les captures et les contrôles (ui:shots, ui:check), hors production : la page les déclare (rien n'est ajouté)
-defineExpose(import.meta.env.DEV ? { text, company, provider } : {})
+defineExpose(import.meta.env.DEV ? { text, company, provider, reactivate } : {})
 async function submit() {
     busy.value = true
     error.value = ''
     try {
-        const r = await postJson('/data/phonenumbers/bulk-import', { lines: lines.value, company_id: Number(company.value), provider_id: Number(provider.value), only_source_id: dedicated.value === '' ? null : Number(dedicated.value) })
+        const r = await postJson('/data/phonenumbers/bulk-import', { lines: lines.value, company_id: Number(company.value), provider_id: Number(provider.value), only_source_id: dedicated.value === '' ? null : Number(dedicated.value), reactivate: reactivate.value })
         act.added(r)
     } catch (e) {
         error.value = e.message
@@ -86,15 +95,16 @@ async function submit() {
                 <FormRow label="Company"><SelectField v-model="company" :options="companies" placeholder="Choisir" label="Company" /></FormRow>
                 <FormRow label="Provider" :hint="company && !providers.length ? 'Aucun provider pour cette company.' : ''"><SelectField v-model="provider" :options="providers" placeholder="Choisir" label="Provider" :disabled="!company" /></FormRow>
                 <FormRow label="Source dédiée"><SelectField v-model="dedicated" :options="sources" label="Source dédiée" :disabled="!provider" /></FormRow>
+                <FormRow><label class="re" :title="REACT_TIP"><input v-model="reactivate" type="checkbox" class="ui-check" /><span>Réactiver les numéros supprimés</span></label></FormRow>
                 <!-- Le résumé n'apparaît qu'avec la liste : l'exemple de la zone de texte dit déjà quoi y coller -->
                 <div v-if="lines.length" class="sum">
                     <template v-if="check">
-                        <p><b>{{ nf(n) }} numéro{{ n > 1 ? 's' : '' }} à ajouter</b><template v-if="check.existing.length"> · {{ nf(check.existing.length) }} déjà dans le parc</template><template v-if="check.duplicates?.length"> · {{ nf(check.duplicates.length) }} en double dans la liste</template><template v-if="check.unreadable.length"> · <span class="ui-neg">{{ nf(check.unreadable.length) }} illisible{{ check.unreadable.length > 1 ? 's' : '' }}</span></template></p>
+                        <p><b>{{ nf(n) }} numéro{{ n > 1 ? 's' : '' }} à ajouter</b><template v-if="r"> · <span class="nw"><b>{{ nf(r) }} {{ r > 1 ? 'seraient réactivés' : 'serait réactivé' }}</b> (supprimé{{ r > 1 ? 's' : '' }} auparavant)</span></template><template v-if="inParc"> · <span class="nw">{{ nf(inParc) }} déjà dans le parc</span></template><template v-if="check.duplicates?.length"> · <span class="nw">{{ nf(check.duplicates.length) }} en double dans la liste</span></template><template v-if="check.unreadable.length"> · <span class="ui-neg">{{ nf(check.unreadable.length) }} illisible{{ check.unreadable.length > 1 ? 's' : '' }}</span></template></p>
                         <ul v-if="check.unreadable.length || check.existing.length || check.duplicates?.length" class="rev">
                             <li v-for="(l, i) in check.unreadable.slice(0, 50)" :key="`u${i}`"><span class="k ui-neg">illisible</span><span class="t">{{ l }}</span></li>
                             <li v-for="(n, i) in (check.duplicates ?? []).slice(0, 50)" :key="`d${i}`"><span class="k ui-muted">en double</span><span class="t">{{ fmtNum(n) }}</span></li>
                             <!-- Déjà présent : sa company et son provider (une erreur d'import se voit), le numéro ouvre sa fiche -->
-                            <li v-for="e in check.existing.slice(0, 50)" :key="e.number"><span class="k ui-muted">{{ e.deleted ? 'supprimé du parc' : 'déjà dans le parc' }}</span><span class="t"><button v-if="e.id" type="button" class="ui-lnk" :title="`Fiche de ${fmtNum(e.number)}`" @click="act.openSheet(e.id)">{{ fmtNum(e.number) }}</button><template v-else>{{ fmtNum(e.number) }}</template><span v-if="e.company || e.provider" class="ui-muted"> · {{ e.provider ?? '—' }} · {{ e.company ?? '—' }}</span></span></li>
+                            <li v-for="e in check.existing.slice(0, 50)" :key="e.number"><span class="k" :class="!(e.deleted && reactivate) && 'ui-muted'">{{ e.deleted ? (reactivate ? 'à réactiver' : 'supprimé du parc') : 'déjà dans le parc' }}</span><span class="t"><button v-if="e.id" type="button" class="ui-lnk" :title="`Fiche de ${fmtNum(e.number)}`" @click="act.openSheet(e.id)">{{ fmtNum(e.number) }}</button><template v-else>{{ fmtNum(e.number) }}</template><span v-if="e.company || e.provider" class="ui-muted"> · {{ e.provider ?? '—' }} · {{ e.company ?? '—' }}</span></span></li>
                         </ul>
                     </template>
                     <p v-else class="ui-muted">Lecture de la liste…</p>
@@ -102,9 +112,9 @@ async function submit() {
             </div>
         </form>
         <template #foot>
-            <span class="ferr" role="alert"><span v-if="error" class="ui-neg" :title="`Réponse du serveur : ${error}`">L'ajout n'a pas abouti.</span><span v-else-if="n && !checking && !(company && provider)" class="ui-muted">{{ !company ? 'Choisir la company et le provider' : 'Choisir le provider' }}</span></span>
+            <span class="ferr" role="alert"><span v-if="error" class="ui-neg" :title="`Réponse du serveur : ${error}`">L'ajout n'a pas abouti.</span><span v-else-if="total && !checking && !(company && provider)" class="ui-muted">{{ !company ? 'Choisir la company et le provider' : 'Choisir le provider' }}</span></span>
             <button type="button" class="ui-btn" @click="open = false">Annuler</button>
-            <Btn primary type="submit" form="add-form" :busy="busy" busy-label="Ajout…" :disabled="!ready">{{ n ? `Ajouter ${nf(n)} numéro${n > 1 ? 's' : ''}` : 'Ajouter' }}</Btn>
+            <Btn primary type="submit" form="add-form" :busy="busy" busy-label="Ajout…" :disabled="!ready">{{ label }}</Btn>
         </template>
     </DetailDialog>
 </template>
@@ -115,9 +125,13 @@ async function submit() {
 .add-r { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .sum { padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
 .sum p { margin: 0; }
+/* Un compte du résumé ne se coupe pas entre son nombre et son libellé */
+.nw { white-space: nowrap; }
 .rev { margin: 8px 0 0; padding: 0; list-style: none; max-height: 160px; overflow: auto; font-variant-numeric: tabular-nums; }
 .rev li { display: flex; gap: 10px; line-height: 22px; }
 .rev li .k { width: 120px; flex: none; }
+/* Case du formulaire : alignée sur le bord des champs, à la hauteur d'un champ (30 px) */
+.re { display: inline-flex; align-items: center; gap: 8px; min-height: 30px; font-size: 13px; color: var(--tx); cursor: pointer; }
 .rev li .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Pied fixe : le message (erreur, champ manquant) à gauche pousse Annuler et le bouton principal à droite */
 .ferr { flex: 1 1 0; min-width: 0; font-size: 13px; }
