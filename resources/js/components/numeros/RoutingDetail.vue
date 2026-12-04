@@ -1,6 +1,6 @@
 <script setup>
 /**
- * Détail d'un routage (fenêtre de la page Numéros) : faits, puis données envoyées au provider et reçues (jetons masqués).
+ * Détail d'un routage (fenêtre de la page Numéros) : faits, puis données envoyées au provider et reçues, telles quelles (jetons compris).
  */
 import { computed, inject, onMounted, reactive, watch } from 'vue'
 import Notice from '@/components/kit/Notice.vue'
