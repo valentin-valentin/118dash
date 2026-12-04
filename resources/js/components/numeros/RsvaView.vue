@@ -75,7 +75,16 @@ const cols = [
     { k: 'holder', label: 'Titulaire', l: true, tip: 'Titulaire du numéro au registre ; dessous, le service déclaré' },
     { k: 'link', label: 'Annuaire', l: true, w: '118px', raw: true, tip: 'Fiche du numéro sur Numero08, annuaire officiel des numéros surtaxés' },
 ]
-const day = (s) => (s ? dt(`${s}T12:00:00Z`).replace(/ \d\d:\d\d$/, '') : '—')
+// Date de début de l'état RSVA (numero08.com : « period.from ») : forme AAAA-MM-JJ, avec ou sans heure, ou JJ/MM/AAAA ;
+// une forme inconnue s'écrit telle quelle (une date illisible cassait tout le tableau : RangeError, 04/12)
+function day(s) {
+    if (!s) return '—'
+    const t = String(s)
+    const iso = t.match(/^(\d{4})-(\d{2})-(\d{2})/)
+    const fr = t.match(/^(\d{2})\/(\d{2})\/(\d{4})/)
+    const ymd = iso ? `${iso[1]}-${iso[2]}-${iso[3]}` : fr ? `${fr[3]}-${fr[2]}-${fr[1]}` : null
+    return ymd ? dt(`${ymd}T12:00:00Z`).replace(/ \d\d:\d\d$/, '') : t
+}
 const remove = () => act.del({ ids: [...selected.value], rows: selRows.value.map((r) => ({ ...r, assigned_at: r.source ? 1 : null })), done: () => markDeleted() })
 function markDeleted() {
     for (const r of selRows.value) r.source ? (r.will_be_deleted = true) : (r.deleted = true)

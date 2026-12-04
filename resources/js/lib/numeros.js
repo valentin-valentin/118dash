@@ -19,26 +19,31 @@ export function fmtNum(n) {
     return m ? `0${m[1]}`.replace(/(\d{2})(?=\d)/g, '$1 ') : n
 }
 
-const parts = (iso) => Object.fromEntries(new Intl.DateTimeFormat('fr-FR', { timeZone: TZ, year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).formatToParts(new Date(iso)).map((p) => [p.type, p.value]))
+const parts = (iso) => {
+    const d = new Date(iso)
+    return Object.fromEntries(new Intl.DateTimeFormat('fr-FR', { timeZone: TZ, year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).formatToParts(d).map((p) => [p.type, p.value]))
+}
+// Date illisible : « — » au lieu d'une erreur qui casserait tout le tableau qui l'affiche (RangeError, Audit RSVA, 04/12)
+const bad = (iso) => !iso || Number.isNaN(new Date(iso).getTime())
 const MS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.']
 const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']
 const WDL = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi']
 export const ymdParis = (iso) => { const p = parts(iso); return `${p.year}-${p.month.padStart(2, '0')}-${p.day.padStart(2, '0')}` }
-export const hm = (iso) => { if (!iso) return '—'; const p = parts(iso); return `${p.hour}:${p.minute}` }
-export const hms = (iso) => { if (!iso) return '—'; const p = parts(iso); return `${p.hour}:${p.minute}:${p.second}` }
+export const hm = (iso) => { if (bad(iso)) return '—'; const p = parts(iso); return `${p.hour}:${p.minute}` }
+export const hms = (iso) => { if (bad(iso)) return '—'; const p = parts(iso); return `${p.hour}:${p.minute}:${p.second}` }
 // « 12 nov. 14:05 » ; l'année si ce n'est pas l'année en cours
 export function dt(iso) {
-    if (!iso) return '—'
+    if (bad(iso)) return '—'
     const p = parts(iso)
     const y = Number(p.year) !== new Date().getFullYear() ? ` ${p.year}` : ''
     return `${Number(p.day)} ${MS[p.month - 1]}${y} ${p.hour}:${p.minute}`
 }
 // Journal de routage (rafales à la seconde) : « 30 sept. 23:58:11 »
-export const dts = (iso) => (!iso ? '—' : `${dt(iso)}:${parts(iso).second}`)
+export const dts = (iso) => (bad(iso) ? '—' : `${dt(iso)}:${parts(iso).second}`)
 // Heure seule si c'est aujourd'hui, sinon date et heure
-export const when = (iso) => (!iso ? '—' : ymdParis(iso) === ymdParis(new Date().toISOString()) ? hm(iso) : dt(iso))
+export const when = (iso) => (bad(iso) ? '—' : ymdParis(iso) === ymdParis(new Date().toISOString()) ? hm(iso) : dt(iso))
 export function day(iso) {
-    if (!iso) return '—'
+    if (bad(iso)) return '—'
     const p = parts(iso)
     return `${Number(p.day)} ${MS[p.month - 1]} ${p.year}`
 }
