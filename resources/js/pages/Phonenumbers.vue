@@ -51,7 +51,7 @@ const { filters: f } = useFilters(
     {
         vue: 'parc', q: '', period: 'day', date: props.today, week: thisWeek, month: thisMonth,
         company_id: [], provider_id: [], source_id: [], only_source_id: [], platform: [], routing: [], activity: [], assigned: [], state: [],
-        result: [], reason: [], numero: '', routage: '', ajouter: '', nlog: '', cols: ['calls'],
+        result: [], reason: [], numero: '', routage: '', ajouter: '', nlog: '', cols: ['calls', 'r_pair'],
     },
     (v) => {
         const k = dataKey(v)
