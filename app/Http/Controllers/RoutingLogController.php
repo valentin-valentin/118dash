@@ -256,25 +256,10 @@ class RoutingLogController extends Controller
 
         return response()->json([
             ...$this->listItem($l),
-            'request' => self::mask($l->request_data),
-            'response' => self::mask($l->response_data),
+            // Données envoyées et reçues telles quelles, jetons compris : on doit pouvoir vérifier que le bon jeton part
+            // (décision du propriétaire, 04/12 ; les jetons sont déjà visibles dans le panel et en base)
+            'request' => $l->request_data,
+            'response' => $l->response_data,
         ]);
-    }
-
-    /** Jetons, mots de passe et clés remplacés par « •••• » (ils sont stockés en clair dans routing_logs). */
-    public static function mask($data)
-    {
-        if (! is_array($data)) {
-            return $data;
-        }
-        foreach ($data as $k => $v) {
-            if (is_array($v)) {
-                $data[$k] = self::mask($v);
-            } elseif (is_string($k) && preg_match('/token|password|secret|api_?key|authorization/i', $k)) {
-                $data[$k] = '••••';
-            }
-        }
-
-        return $data;
     }
 }
