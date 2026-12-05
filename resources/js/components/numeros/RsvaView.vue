@@ -77,6 +77,9 @@ const cols = [
 ]
 // Date de début de l'état RSVA (numero08.com : « period.from ») : forme AAAA-MM-JJ, avec ou sans heure, ou JJ/MM/AAAA ;
 // une forme inconnue s'écrit telle quelle (une date illisible cassait tout le tableau : RangeError, 04/12)
+// Tarif renvoyé par numero08.com (« Service 0,80 € / min + prix d'un appel ») : la partie utile seulement, comme l'ancienne page ;
+// le libellé complet et le code en infobulle
+const tariffText = (r) => r.tariff_label?.replace(/^Service\s*/i, '').replace(/\s*\+\s*prix d.un appel$/i, '') || r.tariff_code || '—'
 function day(s) {
     if (!s) return '—'
     const t = String(s)
@@ -101,7 +104,7 @@ if (import.meta.env.DEV) {
         const rows = (await getJson('/data/phonenumbers')).items.slice(0, n).map((x) => ({ id: x.id, phonenumber: x.number, source: x.source, display_end: x.display_end, company: x.company, provider: x.provider, group: null }))
         // Réponses cohérentes avec la fiche du numéro (revue O4, finition 3) : titulaire = sa company, opérateur = son provider
         const R = (r) => [
-            { group: 'inactive', status_label: 'Résilié', tariff_code: 'D080', tariff_label: '0,80 € / min', operator: r.provider, holder: r.company, service: 'Renseignements téléphoniques', since: '2026-11-14', public_url: 'https://www.numero08.fr/' },
+            { group: 'inactive', status_label: 'Résilié', tariff_code: 'D080', tariff_label: "Service 0,80 € / min + prix d'un appel", operator: 'Société Française du Radiotéléphone - SFR', holder: 'EVENMEDIA SERVICES DE RENSEIGNEMENTS TÉLÉPHONIQUES SAS', service: 'Renseignements téléphoniques et mise en relation', since: '2026-11-14T00:00:00+01:00', public_url: 'https://www.numero08.fr/' },
             { group: 'bad_tariff', status_label: 'En service', tariff_code: 'D050', tariff_label: '0,50 € / min', operator: r.provider, holder: r.company, service: 'Annuaire', since: '2025-03-02', public_url: 'https://www.numero08.fr/' },
             { group: 'unknown', status_label: 'Inconnu', error: 'Absent du registre' },
             { group: 'error', status_label: null, error: 'Accès à Numero08 refusé', detail: "Jeton d'accès invalide (HTTP 404)" },
@@ -193,9 +196,9 @@ defineExpose({ uiStates: UI })
                 <template #c-pair="{ r }"><div class="v clip" :title="`${r.provider ?? '—'} · ${r.company ?? '—'}`"><EntityName kind="provider" :name="r.provider" /></div><div class="d clip"><EntityName v-if="r.company" kind="company" :name="r.company" /></div></template>
                 <template #c-source="{ r }"><div class="v clip"><EntityName kind="source" :name="r.source" /></div></template>
                 <template #c-status="{ r }"><div v-if="g.key === 'error'" class="v err" :title="r.detail ? `${r.error} : ${r.detail}` : r.error">{{ r.error ?? '—' }}</div><template v-else><div class="v" :class="(g.key === 'inactive') && 'ui-neg'">{{ r.status_label ?? '—' }}</div><div class="d">{{ r.since ? `depuis le ${day(r.since)}` : '' }}</div></template></template>
-                <template #c-tariff="{ r }"><div class="v" :class="g.key === 'bad_tariff' && 'ui-neg'" :title="r.tariff_code ? `Code ${r.tariff_code}` : null">{{ r.tariff_label ?? r.tariff_code ?? '—' }}</div></template>
-                <template #c-operator="{ r }"><div class="v clip" :title="r.operator">{{ r.operator ?? '—' }}</div></template>
-                <template #c-holder="{ r }"><div class="v clip" :title="[r.holder, r.service].filter(Boolean).join(' · ')">{{ r.holder ?? '—' }}</div><div class="d clip">{{ r.service && r.service !== r.holder ? r.service : '' }}</div></template>
+                <template #c-tariff="{ r }"><div class="v clip" :class="g.key === 'bad_tariff' && 'ui-neg'" :title="[r.tariff_label, r.tariff_code && `code ${r.tariff_code}`].filter(Boolean).join(' · ') || null">{{ tariffText(r) }}</div></template>
+                <template #c-operator="{ r }"><div class="v wrap">{{ r.operator ?? '—' }}</div></template>
+                <template #c-holder="{ r }"><div class="v wrap">{{ r.holder ?? '—' }}</div><div class="d wrap">{{ r.service && r.service !== r.holder ? r.service : '' }}</div></template>
                 <template #c-link="{ r }"><a v-if="r.public_url" class="ext" :href="r.public_url" target="_blank" rel="noopener" @click.stop>Numero08<ExternalLink :size="12" :stroke-width="2" /></a></template>
             </ListTable>
         </div>
@@ -211,7 +214,9 @@ defineExpose({ uiStates: UI })
 /* Le titre ne se coupe pas quand la recherche des résultats prend place à droite */
 .ui-sec > .ui-h2 { white-space: nowrap; }
 .num { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.clip { overflow: hidden; text-overflow: ellipsis; }
+.clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Opérateur et titulaire du registre : noms longs (« Société Française du Radiotéléphone - SFR ») à la ligne, jamais coupés ni superposés */
+.wrap { white-space: normal; overflow-wrap: anywhere; }
 /* Largeurs tenues au pixel, quelles que soient les données (T10 entre les sections) ; défile en dessous de 1 032 px */
 .rs :deep(table.lt) { table-layout: fixed; min-width: 1032px; }
 /* Erreur de vérification : la cause sur les deux lignes de la rangée (texte entier en infobulle) */
