@@ -80,6 +80,15 @@ const cols = [
 // Tarif renvoyé par numero08.com (« Service 0,80 € / min + prix d'un appel ») : la partie utile seulement, comme l'ancienne page ;
 // le libellé complet et le code en infobulle
 const tariffText = (r) => r.tariff_label?.replace(/^Service\s*/i, '').replace(/\s*\+\s*prix d.un appel$/i, '') || r.tariff_code || '—'
+// Opérateur du registre en nom court (« Société Française du Radiotéléphone - SFR » → « SFR ») ; nom complet en infobulle.
+// Règle : le sigle après « - » s'il y en a un, sinon les formes juridiques retirées (SA, SAS, SARL…) ; un nom court reste tel quel
+function opShort(o) {
+    if (!o) return '—'
+    const t = String(o).trim()
+    const tail = t.match(/\s[-–]\s*([^-–]{2,24})$/)
+    if (tail) return tail[1].trim()
+    return t.replace(/\b(SA|SAS|SASU|SARL|SE|S\.A\.S?\.?)\b\.?/g, '').replace(/\s{2,}/g, ' ').replace(/[\s,]+$/, '').trim() || t
+}
 function day(s) {
     if (!s) return '—'
     const t = String(s)
@@ -197,7 +206,7 @@ defineExpose({ uiStates: UI })
                 <template #c-source="{ r }"><div class="v clip"><EntityName kind="source" :name="r.source" /></div></template>
                 <template #c-status="{ r }"><div v-if="g.key === 'error'" class="v err" :title="r.detail ? `${r.error} : ${r.detail}` : r.error">{{ r.error ?? '—' }}</div><template v-else><div class="v" :class="(g.key === 'inactive') && 'ui-neg'">{{ r.status_label ?? '—' }}</div><div class="d">{{ r.since ? `depuis le ${day(r.since)}` : '' }}</div></template></template>
                 <template #c-tariff="{ r }"><div class="v clip" :class="g.key === 'bad_tariff' && 'ui-neg'" :title="[r.tariff_label, r.tariff_code && `code ${r.tariff_code}`].filter(Boolean).join(' · ') || null">{{ tariffText(r) }}</div></template>
-                <template #c-operator="{ r }"><div class="v wrap">{{ r.operator ?? '—' }}</div></template>
+                <template #c-operator="{ r }"><div class="v wrap" :title="opShort(r.operator) !== r.operator ? r.operator : null">{{ opShort(r.operator) }}</div></template>
                 <template #c-holder="{ r }"><div class="v wrap">{{ r.holder ?? '—' }}</div><div class="d wrap">{{ r.service && r.service !== r.holder ? r.service : '' }}</div></template>
                 <template #c-link="{ r }"><a v-if="r.public_url" class="ext" :href="r.public_url" target="_blank" rel="noopener" @click.stop>Numero08<ExternalLink :size="12" :stroke-width="2" /></a></template>
             </ListTable>
