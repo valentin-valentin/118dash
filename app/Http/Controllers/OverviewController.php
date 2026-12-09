@@ -255,6 +255,82 @@ class OverviewController extends Controller
         ]);
     }
 
+    /**
+     * Un jour heure par heure (fenêtre d'un jour du Dashboard, DashboardController::hourlyBreakdown).
+     * total : exactement la rangée du jour de displaysDaily (mêmes bornes : jusqu'à maintenant aujourd'hui ; J-7 mesuré en entier).
+     * hours / prev_hours : par heure depuis les demandes enregistrées une à une (number_displays, mêmes comptes que le dernier
+     * jour incomplet de displaysBySource), clé = rang de l'heure depuis le début du jour ; null quand elles ne refont pas le
+     * total du jour (demandes plus enregistrées, filtre non applicable) : le détail ne contredit jamais le jour.
+     */
+    public function hourlyDisplays(Request $request, CarbonInterface $day): array
+    {
+        $now = Carbon::now(self::TZ);
+        $from = Carbon::instance($day)->setTimezone(self::TZ)->startOfDay();
+        $to = $from->isSameDay($now) ? $now->copy() : $from->copy()->endOfDay();
+        $total = $this->displayFigures($request, $from, $to);
+        $prevTotal = $this->displays($request, $from->copy()->subDays(7), $to->copy()->subDays(7), true);
+        $only = $request->filled('source_id') ? array_map('intval', $this->listParam($request, 'source_id')) : null;
+
+        return [
+            'total' => $total + ['prev_displays' => $prevTotal],
+            'hours' => $this->displaysByHour($from, $to, $only, $total['displays'], true),
+            'prev_hours' => $this->displaysByHour($from->copy()->subDays(7), $to->copy()->subDays(7), $only, $prevTotal, false),
+        ];
+    }
+
+    /** Affichages par heure de [$from, $to] (et appels pour 100 affichages service ouvert si $ratio), ou null (voir hourlyDisplays). */
+    private function displaysByHour(Carbon $from, Carbon $to, ?array $only, ?int $expected, bool $ratio): ?array
+    {
+        if ($expected === null) {
+            return null;
+        }
+        $fromUtc = $from->copy()->utc()->format('Y-m-d H:i:s');
+        $rank = 'FLOOR(TIMESTAMPDIFF(SECOND, ?, %s) / 3600)';
+        try {
+            $rows = DB::table('number_displays')
+                ->where('at', '>=', $fromUtc)->where('at', '<=', $to->copy()->utc()->format('Y-m-d H:i:s.v'))
+                ->when($only, fn ($q) => $q->whereIn('source_id', $only))
+                ->selectRaw(sprintf($rank, 'at').' h, SUM(NOT robot AND phonenumber_id IS NOT NULL) displays, SUM(NOT robot AND phonenumber_id IS NOT NULL AND closed) displays_closed', [$fromUtc])
+                ->groupBy('h')->get();
+        } catch (\Throwable $e) {
+            return null;
+        }
+        if ((int) $rows->sum('displays') !== $expected) {
+            return null;
+        }
+        $calls = [];
+        if ($ratio) {
+            // Appels de 10 s et plus des sources, depuis la première demande enregistrée (comme displayFigures)
+            $startAt = $this->displaysStartAt();
+            $callsFrom = $startAt && $startAt->greaterThan($from) ? $startAt : $from;
+            $calls = Call::query()->where('total_duration', '>=', self::MIN_DURATION)->whereNotNull('source_id')
+                ->whereBetween('called_at', [$callsFrom->copy()->utc(), $to->copy()->utc()])
+                ->when($only, fn ($q) => $q->whereIn('source_id', $only))
+                ->selectRaw(sprintf($rank, 'called_at').' h, COUNT(*) n', [$fromUtc])
+                ->groupBy('h')->toBase()->pluck('n', 'h')->all();
+        }
+        // Rang de l'heure → heure de Paris (0-23), comme DashboardController::hourlyBreakdown
+        $paris = fn ($rank) => (int) $from->copy()->utc()->addHours((int) $rank)->setTimezone(self::TZ)->format('G');
+        $out = [];
+        foreach ($rows as $r) {
+            $h = $paris($r->h);
+            $o = $out[$h] ?? ['displays' => 0, 'displays_open' => 0, 'calls_10s' => 0];
+            $o['displays'] += (int) $r->displays;
+            $o['displays_open'] += (int) $r->displays - (int) $r->displays_closed;
+            $out[$h] = $o;
+        }
+        foreach ($calls as $rank => $n) {
+            if (isset($out[$h = $paris($rank)])) {
+                $out[$h]['calls_10s'] += (int) $n;
+            }
+        }
+        foreach ($out as &$o) {
+            $o['calls_per_100'] = $ratio && $o['displays_open'] > 0 ? round($o['calls_10s'] / $o['displays_open'] * 100, 1) : null;
+        }
+
+        return $out;
+    }
+
     /** Affichages de [$from, $to] et appels pour 100 affichages service ouvert (null : pas mesuré ou filtre non applicable). */
     private function displayFigures(Request $request, CarbonInterface $from, CarbonInterface $to): array
     {

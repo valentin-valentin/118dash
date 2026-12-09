@@ -263,31 +263,40 @@ const table = computed(() => {
 })
 
 // ─── Fenêtre : un jour heure par heure, une source jour par jour ─────────────
-const modal = reactive({ open: false, kind: '', title: '', sub: '', rows: null, total: null, cols: [], error: null, retry: null, missing: '' })
+const modal = reactive({ open: false, kind: '', title: '', sub: '', rows: null, total: null, cols: [], error: null, retry: null, missing: '', sun: false })
 // Sous-titre de comparaison seulement quand il y a des rangées à comparer
 const modalSub = computed(() => (modal.rows && !modal.rows.length ? '' : modal.sub))
-const HOUR_COLS = [
-    { k: 'calls', label: 'Appels', f: (v) => nf(v) },
-    { k: 'total_duration', label: 'Durée totale', f: hm, gs: true },
-    { k: 'avg_duration', label: 'Durée moy.', f: ms },
-    { k: 'ca', label: 'CA', f: eur, gs: true },
-    { k: 'reverse', label: 'Reverse', f: eur },
-    { k: 'benefice', label: 'Bénéfice', f: eur, strong: true },
-]
+// Un jour heure par heure : les colonnes de Jour par jour (COLS : mêmes options, formats, comparaison et couleurs), chaque heure
+// vs la même heure à J-7 ; la journée = la rangée du jour. Affichages par heure : seulement quand les demandes enregistrées une
+// à une refont le total du jour (sinon « — » par heure, le total du jour reste, et l'en-tête le dit)
+const hourData = ref(null)
+const hourCols = computed(() => {
+    const h = hourData.value
+    const noHourDisp = h && h.total.displays != null && h.rows.every((r) => r.x.displays == null)
+    return COLS.value.map((c) => (noHourDisp && (c.k === 'displays' || c.k === 'per100') ? { ...c, tip: `${c.tip}. Pas de détail par heure ce jour-là : seul le total du jour est enregistré` } : c))
+})
+// Cases recalculées avec COLS (options cochées) et le mode Écart / Valeur comparée
+const hourView = computed(() => (hourData.value ? { total: rowCells(...hourData.value.total), rows: hourData.value.rows.map((r) => ({ ...r, cells: rowCells(r.x, r.y) })) } : null))
 async function openDay(d) {
     const p = back7(d.date)
     // Même formule que la page (« jour vs J-7 »), la date comparée dite
     const vs = `Chaque heure vs J-7 (${WDL[p.getDay()]} ${p.getDate()} ${MONTHS[p.getMonth()]})`
-    Object.assign(modal, { open: true, missing: '', kind: 'hour', key: d.key, title: `${cap(WDL[d.date.getDay()])} ${d.d} ${MONTHS[d.date.getMonth()]} · heure par heure`, sub: vs, rows: null, total: null, error: null, retry: () => openDay(d) })
-    const r = await get(`/data/hourly-breakdown?${qs({ date: d.key })}`).catch((e) => ({ error: e.message }))
+    hourData.value = null
+    Object.assign(modal, { open: true, missing: '', kind: 'hour', key: d.key, sun: d.sun, title: `${cap(WDL[d.date.getDay()])} ${d.d} ${MONTHS[d.date.getMonth()]} · heure par heure`, sub: vs, rows: null, total: null, error: null, retry: () => openDay(d) })
+    // Rejetés : comptés seulement avec l'option (plus coûteux), comme Jour par jour
+    const r = await get(`/data/hourly-breakdown?${qs({ date: d.key, with_rejected: f.with_rejected ? 'true' : null })}`).catch((e) => ({ error: e.message }))
     if (modal.key !== d.key) return
     if (r.error) return (modal.error = r.error)
     // Aujourd'hui : chiffres jusqu'à maintenant − 45 min, J-7 au même moment
     if (r.cutoff) modal.sub = `${vs}, jusqu'à ${r.cutoff}`
-    const hc = (x, pre = '') => HOUR_COLS.map((c) => ({ ...cell(c.f, c.k === 'avg_duration' ? avgOf(x[`${pre}avg_duration`], x[`${pre}calls`]) : x[`${pre}${c.k}`], c.k === 'avg_duration' ? avgOf(x.prev_avg_duration, x.prev_calls) : x[`prev_${c.k}`], 'pct'), gs: c.gs, strong: c.strong }))
-    // Heure écrite en plage (« 10–11 »), comme Live (hourRange, lib/format)
-    modal.rows = (r.items ?? []).filter((h) => h.calls || h.prev_calls).map((h) => ({ key: h.hour, label: hourRange(h.hour), cells: hc(h) }))
-    modal.total = hc(r.totals ?? {})
+    // Mêmes valeurs que la rangée d'un jour (dayVals) : le serveur rend les champs du jour et des affichages sous les mêmes noms.
+    // Heure écrite en plage (« 10–11 »), comme Live (hourRange, lib/format) ; toutes les heures qui ont un chiffre
+    const rows = (r.items ?? []).filter((h) => h.calls || h.prev_calls || h.rejected_calls || h.displays).map((h) => {
+        const [x, y] = dayVals(h, h)
+        return { key: h.hour, label: hourRange(h.hour), x, y }
+    })
+    hourData.value = { rows, total: dayVals(r.totals ?? {}, r.totals ?? {}) }
+    modal.rows = rows
 }
 // Définitions dans l'infobulle des en-têtes (P4), plus de note sous le tableau
 const SOURCE_COLS = [
@@ -459,6 +468,15 @@ if (import.meta.env.DEV) {
     // Après un changement de filtre (useFilters attend 250 ms) : chiffres relus
     const settle = async () => { await sleep(400); await ready(); await nextTick() }
     const firstDay = () => table.value?.weeks[0]?.days[0]
+    async function openBusiest() {
+        await ready()
+        const top = [...(D.daily?.items ?? [])].sort((a, b) => b.calls - a.calls)[0]
+        const d = top && table.value?.weeks.flatMap((w) => w.days).find((x) => x.key === top.date)
+        if (!d) throw new Error('aucun jour')
+        openDay(d)
+        await until(() => hourView.value || modal.error)
+        await nextTick()
+    }
     const STATES = {
         chargement: async () => { await ready(); seq++; Object.assign(D, { daily: null, disp: null, brands: null, sources: null, companies: null }); loading.value = true; await nextTick() },
         rechargement: async () => { await ready(); seq++; loading.value = true; await nextTick() },
@@ -471,6 +489,9 @@ if (import.meta.env.DEV) {
         'valeur-comparee': async () => { await ready(); cmpMode.value = 'prev'; await nextTick() },
         'marques-par-benefice': async () => { await ready(); brandSort.value = 'benefice'; await nextTick() },
         'fenetre-chargement': async () => { await ready(); const d = firstDay(); if (!d) throw new Error('aucun jour'); openDay(d); modal.key = null; await nextTick() },
+        // Fenêtre heure par heure du jour le plus chargé du mois, sans puis avec toutes les options de colonnes
+        'fenetre-heures': () => openBusiest(),
+        'fenetre-heures-options': async () => { await ready(); EXTRA.forEach((x) => (f[x.k] = true)); await settle(); await openBusiest() },
         'fenetre-erreur': async () => { await ready(); const d = firstDay(); if (!d) throw new Error('aucun jour'); openDay(d); modal.key = null; modal.error = 'HTTP 500'; await nextTick() },
         // Recherche globale (palette de la barre du haut, AppLayout) : valeurs de la base de dev
         recherche: () => search(''),
@@ -712,19 +733,20 @@ if (import.meta.env.DEV) {
 
         <!-- ═══ Fenêtre de détail ═══ -->
         <!-- Fenêtre d'une source sans affichage enregistré (Date et Appels seulement) : ajustée à son contenu, pas 1 000 px de vide -->
-        <DetailDialog v-model:open="modal.open" :title="modal.title" :sub="modalSub" :fit="(modal.kind === 'source' && modal.cols.length < 3) || modal.kind === 'missing'" :link="modal.kind !== 'missing'">
+        <DetailDialog v-model:open="modal.open" :title="modal.title" :sub="modalSub" :fit="(modal.kind === 'source' && modal.cols.length < 3) || modal.kind === 'missing' || modal.kind === 'hour'" :wide="modal.kind === 'hour'" :link="modal.kind !== 'missing'">
             <p v-if="modal.missing" class="ui-note dlg-msg">{{ modal.missing }}</p>
             <div v-else-if="modal.error" class="dlg-msg" :title="`Erreur : ${modal.error}`"><Notice tone="error" text="Impossible de charger le détail." action="Réessayer" :closable="false" @act="modal.retry?.()" /></div>
             <div v-else-if="!modal.rows" class="ui-sk" />
             <p v-else-if="!modal.rows.length" class="ui-note dlg-msg">{{ modal.kind === 'hour' ? emptyCalls('ce jour-là') : hasFilters ? 'Aucun affichage ce mois-ci avec ces filtres.' : 'Aucun affichage ce mois-ci.' }}</p>
-            <table v-else-if="modal.kind === 'hour'" class="ui-table">
-                <thead><tr><th class="l">Heure</th><th v-for="c in HOUR_COLS" :key="c.k" :class="c.gs && 'gs'">{{ c.label }}</th></tr></thead>
+            <table v-else-if="modal.kind === 'hour' && hourView" class="ui-table">
+                <thead><tr><th class="l">Heure</th><th v-for="c in hourCols" :key="c.k" :class="c.gs && 'gs'" :title="c.tip">{{ c.label }}</th></tr></thead>
                 <tbody>
-                    <tr class="r-total">
+                    <!-- Dimanche : écarts sans couleur, comme la rangée du jour -->
+                    <tr class="r-total" :class="modal.sun && 'sun'">
                         <td class="l"><span class="lbl">Journée</span></td>
-                        <td v-for="(c, i) in modal.total" :key="i" :class="[c.gs && 'gs', c.strong && 'strong', isNil(c.v) && 'zero']"><div class="v">{{ c.v }}</div><div class="d" :class="c.tone" :data-gap="c.gap">{{ c.c }}</div></td>
+                        <td v-for="(c, i) in hourView.total" :key="i" :class="[c.gs && 'gs', c.strong && 'strong', isNil(c.v) && 'zero']" :title="c.tip"><div class="v">{{ c.v }}</div><div class="d" :class="c.tone" :data-gap="c.gap">{{ c.c }}</div></td>
                     </tr>
-                    <tr v-for="r in modal.rows" :key="r.key" class="r-plain">
+                    <tr v-for="r in hourView.rows" :key="r.key" class="r-plain" :class="modal.sun && 'sun'">
                         <td class="l dim-l">{{ r.label }}</td>
                         <td v-for="(c, i) in r.cells" :key="i" :class="[c.gs && 'gs', c.strong && 'strong', isNil(c.v) && 'zero']" :title="c.tip"><div class="v">{{ c.v }}</div><div class="d" :class="c.tone" :data-gap="c.gap">{{ c.c }}</div></td>
                     </tr>

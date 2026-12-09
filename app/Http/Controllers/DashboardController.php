@@ -1322,263 +1322,141 @@ class DashboardController extends Controller
     }
 
     /**
-     * Breakdown heure par heure pour un jour donné (9h-20h FR)
-     * avec comparaison avec le même jour de la semaine précédente
+     * Un jour heure par heure (clic sur un jour de Jour par jour) : les colonnes de Jour par jour, mêmes définitions, mêmes
+     * filtres, mêmes bornes (aujourd'hui : maintenant − 45 min, J-7 au même moment), chaque heure de Paris comparée à la même
+     * heure à J-7. Toutes les heures du jour (pas seulement l'ouverture) : la somme des heures fait la rangée du jour.
+     * Une requête groupée par heure pour le jour, une pour J-7 : rang de l'heure depuis le début du jour de Paris (pas de table
+     * de fuseaux dans MySQL), ramené à l'heure de Paris, pour comparer la même heure à J-7 même un jour de changement d'heure.
      */
     public function hourlyBreakdown(Request $request): JsonResponse
     {
-        $date = $request->input('date'); // Format: YYYY-MM-DD
-        if (!$date) {
+        $date = (string) $request->input('date');
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
             return response()->json(['error' => 'Date requise'], 400);
         }
 
-        $currentDate = \Carbon\Carbon::parse($date)->setTimezone('Europe/Paris');
-        $previousWeekDate = $currentDate->copy()->subDays(7);
+        $day = \Carbon\Carbon::createFromFormat('Y-m-d', $date, 'Europe/Paris')->startOfDay();
+        $prevDay = $day->copy()->subDays(7);
+        $cut = $day->isSameDay(\Carbon\Carbon::now('Europe/Paris')) ? $this->cutoff() : null;
+        $displayed = $this->hasDisplayedDuration();
 
-        // Créer une closure pour appliquer les filtres (réutilisable)
-        $applyFilters = function($query) use ($request) {
-            if ($request->filled('brand_name')) {
-                $brands = $this->parseMultiSelect($request->brand_name);
-                $query->whereIn('brand_name', $brands);
-            }
+        // Mêmes sommes que dailyBreakdown, par heure
+        $byHour = function (\Carbon\Carbon $from, \Carbon\Carbon $to) use ($request, $displayed) {
+            $fromUtc = $from->copy()->utc();
 
-            if ($request->filled('agent_name')) {
-                $agents = $this->parseMultiSelect($request->agent_name);
-                $query->whereIn('agent_name', $agents);
-            }
-
-            if ($request->filled('center')) {
-                $this->applyCenters($query, $this->parseMultiSelect($request->center), 'agent_name');
-            }
-
-            if ($request->filled('carrier')) {
-                $carriers = $this->parseMultiSelect($request->carrier);
-                $query->whereIn('carrier', $carriers);
-            }
-            // Plateforme : selfhosted = notre serveur ; NULL ou voxnode = Voxnode
-            if ($request->filled('platform')) {
-                $request->platform === 'selfhosted'
-                    ? $query->where('platform', 'selfhosted')
-                    : $query->where(fn ($q) => $q->whereNull('platform')->orWhere('platform', '!=', 'selfhosted'));
-            }
-
-            if ($request->filled('provider_id')) {
-                $providers = array_map('intval', $this->parseMultiSelect($request->provider_id));
-                $query->whereHas('phonenumber', function ($q) use ($providers) {
-                    $q->withTrashed()->whereIn('provider_id', $providers);
-                });
-            }
-
-            if ($request->filled('company_id')) {
-                $companies = array_map('intval', $this->parseMultiSelect($request->company_id));
-                $query->whereHas('phonenumber', function ($q) use ($companies) {
-                    $q->withTrashed()->whereIn('company_id', $companies);
-                });
-            }
-
-            if ($request->filled('source_id')) {
-                $sources = array_map('intval', $this->parseMultiSelect($request->source_id));
-                $query->where(function ($q) use ($sources) {
-                    $q->whereIn('source_id', $sources)
-                      ->orWhere(function ($sq) use ($sources) {
-                          $sq->whereNull('source_id')
-                             ->whereHas('phonenumber', function ($psq) use ($sources) {
-                                 $psq->withTrashed()->whereIn('source_id', $sources);
-                             });
-                      });
-                });
-            }
-
-            // Filtre optionnel : appels >= 10 secondes
-            if ($request->filled('min_duration') && $request->min_duration == 'true') {
-                $query->where('total_duration', '>=', 10);
-            }
-
-            return $query;
+            return $this->filterCalls($request, Call::query())
+                ->whereBetween('calls.called_at', [$fromUtc, $to->copy()->utc()])
+                ->selectRaw('
+                    FLOOR(TIMESTAMPDIFF(SECOND, ?, calls.called_at) / 3600) as h,
+                    COUNT(*) as calls,
+                    COALESCE(SUM(calls.payout), 0) as ca,
+                    COALESCE(SUM(calls.payout_source), 0) as reverse,
+                    COALESCE(SUM(COALESCE(calls.payout, 0) - COALESCE(calls.payout_source, 0)), 0) as benefice,
+                    COALESCE(SUM(calls.total_duration), 0) as total_duration,
+                    COUNT(calls.audio_quality) as quality_calls,
+                    COALESCE(SUM(calls.audio_quality), 0) as quality_sum,
+                    COALESCE(SUM(COALESCE(calls.duration_agent, 0) = 0), 0) as lost_calls,
+                    COALESCE(SUM(CASE WHEN calls.duration_agent > 0 AND calls.queue_wait IS NOT NULL THEN LEAST(calls.queue_wait, 1800) END), 0) as wait_sum,
+                    COUNT(CASE WHEN calls.duration_agent > 0 AND calls.queue_wait IS NOT NULL THEN 1 END) as wait_n,
+                    COALESCE(SUM(calls.total_duration >= ' . self::LONG_CALL . '), 0) as long_calls
+                ' . ($displayed ? ',
+                    COALESCE(SUM(calls.total_duration_displayed), 0) as displayed_total,
+                    COUNT(calls.total_duration_displayed) as displayed_calls
+                ' : ''), [$fromUtc->format('Y-m-d H:i:s')])
+                ->groupBy('h')
+                ->toBase()->get();
         };
+        $sumKeys = ['calls', 'ca', 'reverse', 'benefice', 'total_duration', 'quality_calls', 'quality_sum', 'lost_calls', 'wait_sum', 'wait_n', 'long_calls', 'displayed_total', 'displayed_calls'];
+        $zero = (object) array_fill_keys($sumKeys, 0);
+        // Rang de l'heure depuis le début du jour → heure de Paris (0-23) ; un jour de changement d'heure, les deux « 2 h » ensemble
+        $parisHour = fn (\Carbon\Carbon $from, int $rank) => (int) $from->copy()->utc()->addHours($rank)->setTimezone('Europe/Paris')->format('G');
+        $rekey = function ($rows, \Carbon\Carbon $from) use ($parisHour, $sumKeys, $zero) {
+            $out = [];
+            foreach ($rows as $r) {
+                $h = $parisHour($from, (int) $r->h);
+                $o = $out[$h] ?? clone $zero;
+                foreach ($sumKeys as $k) {
+                    $o->$k += (float) ($r->$k ?? 0);
+                }
+                $out[$h] = $o;
+            }
 
-        // Aujourd'hui : chaque heure et la journée s'arrêtent à maintenant − 45 min, J-7 au même moment (glossaire, « Comparaisons »)
-        $cut = $currentDate->isSameDay(\Carbon\Carbon::now('Europe/Paris')) ? $this->cutoff() : null;
-        $clip = fn (\Carbon\Carbon $end, int $daysBack = 0) => $cut ? $end->copy()->min($cut->copy()->subDays($daysBack)->utc()) : $end;
+            return collect($out);
+        };
+        $cur = $rekey($byHour($day, $cut ?? $day->copy()->endOfDay()), $day);
+        $prev = $rekey($byHour($prevDay, $cut ? $cut->copy()->subDays(7) : $prevDay->copy()->endOfDay()), $prevDay);
 
-        // Générer les heures de 8h à 21h (heures d'ouverture)
-        $hours = range(8, 21);
-        $hourlyData = [];
-
-        foreach ($hours as $hour) {
-            // Période actuelle (heure spécifique du jour sélectionné)
-            // Créer les dates en Europe/Paris puis convertir en UTC pour la requête
-            $hourStart = $currentDate->copy()->setTime($hour, 0, 0)->utc();
-            $hourEnd = $clip($currentDate->copy()->setTime($hour, 59, 59)->utc());
-
-            $currentQuery = Call::query();
-            $applyFilters($currentQuery);
-            $currentStats = $currentQuery->whereBetween('called_at', [$hourStart, $hourEnd])
-                ->selectRaw('
-                    COUNT(*) as calls,
-                    COALESCE(SUM(payout), 0) as ca,
-                    COALESCE(SUM(payout_source), 0) as reverse,
-                    COALESCE(SUM(COALESCE(payout, 0) - COALESCE(payout_source, 0)), 0) as benefice,
-                    COALESCE(SUM(total_duration), 0) as total_duration,
-                    COALESCE(AVG(total_duration), 0) as avg_duration
-                ')
-                ->first();
-
-            // Même heure, 7 jours avant (convertir en UTC)
-            $prevHourStart = $previousWeekDate->copy()->setTime($hour, 0, 0)->utc();
-            $prevHourEnd = $clip($previousWeekDate->copy()->setTime($hour, 59, 59)->utc(), 7);
-
-            $prevQuery = Call::query();
-            $applyFilters($prevQuery);
-            $prevStats = $prevQuery->whereBetween('called_at', [$prevHourStart, $prevHourEnd])
-                ->selectRaw('
-                    COUNT(*) as calls,
-                    COALESCE(SUM(payout), 0) as ca,
-                    COALESCE(SUM(payout_source), 0) as reverse,
-                    COALESCE(SUM(COALESCE(payout, 0) - COALESCE(payout_source, 0)), 0) as benefice,
-                    COALESCE(SUM(total_duration), 0) as total_duration,
-                    COALESCE(AVG(total_duration), 0) as avg_duration
-                ')
-                ->first();
-
-            $calls = $currentStats ? (int) $currentStats->calls : 0;
-            $ca = $currentStats ? round((float) $currentStats->ca, 2) : 0;
-            $reverse = $currentStats ? round((float) $currentStats->reverse, 2) : 0;
-            $benefice = $currentStats ? round((float) $currentStats->benefice, 2) : 0;
-            $totalDuration = $currentStats ? (int) $currentStats->total_duration : 0;
-            $avgDuration = $currentStats ? round((float) $currentStats->avg_duration) : 0;
-
-            $prevCalls = $prevStats ? (int) $prevStats->calls : 0;
-            $prevCa = $prevStats ? round((float) $prevStats->ca, 2) : 0;
-            $prevReverse = $prevStats ? round((float) $prevStats->reverse, 2) : 0;
-            $prevBenefice = $prevStats ? round((float) $prevStats->benefice, 2) : 0;
-            $prevTotalDuration = $prevStats ? (int) $prevStats->total_duration : 0;
-            $prevAvgDuration = $prevStats ? round((float) $prevStats->avg_duration) : 0;
-
-            // Calcul des variations
-            $callsVar = ($prevCalls > 0) ? round((($calls - $prevCalls) / $prevCalls) * 100, 1) : null;
-            $caVar = ($prevCa > 0) ? round((($ca - $prevCa) / $prevCa) * 100, 1) : null;
-            $reverseVar = ($prevReverse > 0) ? round((($reverse - $prevReverse) / $prevReverse) * 100, 1) : null;
-            $beneficeVar = ($prevBenefice > 0) ? round((($benefice - $prevBenefice) / $prevBenefice) * 100, 1) : null;
-            $totalDurationVar = ($prevTotalDuration > 0) ? round((($totalDuration - $prevTotalDuration) / $prevTotalDuration) * 100, 1) : null;
-            $avgDurationVar = ($prevAvgDuration > 0) ? round((($avgDuration - $prevAvgDuration) / $prevAvgDuration) * 100, 1) : null;
-
-            $hourlyData[] = [
-                'hour' => sprintf('%02d:00', $hour),
-                'calls' => $calls,
-                'ca' => $ca,
-                'reverse' => $reverse,
-                'benefice' => $benefice,
-                'total_duration' => $totalDuration,
-                'avg_duration' => $avgDuration,
-                'prev_calls' => $prevCalls,
-                'prev_ca' => $prevCa,
-                'prev_reverse' => $prevReverse,
-                'prev_benefice' => $prevBenefice,
-                'prev_total_duration' => $prevTotalDuration,
-                'prev_avg_duration' => $prevAvgDuration,
-                'calls_var' => $callsVar,
-                'ca_var' => $caVar,
-                'reverse_var' => $reverseVar,
-                'benefice_var' => $beneficeVar,
-                'total_duration_var' => $totalDurationVar,
-                'avg_duration_var' => $avgDurationVar,
-            ];
+        // Rejetés : mêmes appels que la rangée du jour (RejectedCallAnalyzer, jour entier), par heure
+        $rejected = null;
+        if ($request->input('with_rejected') == 'true') {
+            $rejected = [];
+            $analyzer = app(\App\Services\RejectedCallAnalyzer::class);
+            foreach ($analyzer->dedupedCalls($request, $day->copy(), $day->copy()->endOfDay()) as $call) {
+                $h = (int) $call['paris_at']->format('G');
+                $rejected[$h] = ($rejected[$h] ?? 0) + 1;
+            }
         }
 
-        // Calculer les totaux de la journée (0h-23h59) en interrogeant directement la base
-        // Convertir en UTC pour la requête
-        $dayStart = $currentDate->copy()->startOfDay()->utc();
-        $dayEnd = $clip($currentDate->copy()->endOfDay()->utc());
+        // Affichages : le jour comme Jour par jour, chaque heure si les demandes une à une refont ce total (sinon « — »)
+        $disp = app(OverviewController::class)->hourlyDisplays($request, $day);
 
-        $totalQuery = Call::query();
-        $applyFilters($totalQuery);
-        $totalStats = $totalQuery->whereBetween('called_at', [$dayStart, $dayEnd])
-            ->selectRaw('
-                COUNT(*) as calls,
-                COALESCE(SUM(payout), 0) as ca,
-                COALESCE(SUM(payout_source), 0) as reverse,
-                COALESCE(SUM(COALESCE(payout, 0) - COALESCE(payout_source, 0)), 0) as benefice,
-                COALESCE(SUM(total_duration), 0) as total_duration,
-                COALESCE(AVG(total_duration), 0) as avg_duration
-            ')
-            ->first();
+        $fields = function (object $c, object $p, ?int $rej, array $ds) {
+            $calls = (int) $c->calls;
 
-        $totalCalls = $totalStats ? (int) $totalStats->calls : 0;
-        $totalCa = $totalStats ? round((float) $totalStats->ca, 2) : 0;
-        $totalReverse = $totalStats ? round((float) $totalStats->reverse, 2) : 0;
-        $totalBenefice = $totalStats ? round((float) $totalStats->benefice, 2) : 0;
-        $totalDuration = $totalStats ? (int) $totalStats->total_duration : 0;
-        $avgDuration = $totalStats ? round((float) $totalStats->avg_duration) : 0;
+            return [
+                'calls' => $calls,
+                'ca' => round((float) $c->ca, 2),
+                'reverse' => round((float) $c->reverse, 2),
+                'benefice' => round((float) $c->benefice, 2),
+                'total_duration' => (int) $c->total_duration,
+                'avg_duration' => $calls ? round($c->total_duration / $calls) : 0,
+                'quality_calls' => (int) $c->quality_calls,
+                'quality_mos' => $c->quality_calls ? round($c->quality_sum / $c->quality_calls, 2) : null,
+                'lost_calls' => (int) $c->lost_calls,
+                'wait_sum' => (int) $c->wait_sum,
+                'wait_n' => (int) $c->wait_n,
+                'rejected_calls' => $rej,
+                ...$this->displayedFields((int) ($c->displayed_total ?? 0), (int) ($c->displayed_calls ?? 0), $p),
+                ...$this->longFields((int) $c->long_calls, $calls, $p),
+                'prev_calls' => (int) $p->calls,
+                'prev_ca' => round((float) $p->ca, 2),
+                'prev_reverse' => round((float) $p->reverse, 2),
+                'prev_benefice' => round((float) $p->benefice, 2),
+                'prev_total_duration' => (int) $p->total_duration,
+                'prev_avg_duration' => $p->calls ? round($p->total_duration / $p->calls) : 0,
+                'prev_lost_calls' => (int) $p->lost_calls,
+                'prev_wait_sum' => (int) $p->wait_sum,
+                'prev_wait_n' => (int) $p->wait_n,
+                // Affichages, App. / 100 aff. (et leurs nombres, pour une somme d'heures) ; null : pas de détail par heure
+                'displays' => $ds['displays'] ?? null,
+                'calls_per_100' => $ds['calls_per_100'] ?? null,
+                'calls_10s' => $ds['calls_10s'] ?? null,
+                'displays_open' => $ds['displays_open'] ?? null,
+                'prev_displays' => $ds['prev_displays'] ?? null,
+            ];
+        };
 
-        // Totaux semaine précédente (0h-23h59) - convertir en UTC
-        $prevDayStart = $previousWeekDate->copy()->startOfDay()->utc();
-        $prevDayEnd = $clip($previousWeekDate->copy()->endOfDay()->utc(), 7);
+        $hours = collect($cur->keys())->merge($prev->keys())->merge(array_keys($rejected ?? []))->merge(array_keys($disp['hours'] ?? []))->unique()->sort()->values();
+        $items = $hours->map(function ($h) use ($cur, $prev, $zero, $rejected, $disp, $fields) {
+            $ds = $disp['hours'] === null ? [] : ($disp['hours'][$h] ?? ['displays' => 0, 'displays_open' => 0, 'calls_10s' => 0, 'calls_per_100' => null]);
+            if ($disp['hours'] !== null && $disp['prev_hours'] !== null) {
+                $ds['prev_displays'] = $disp['prev_hours'][$h]['displays'] ?? 0;
+            }
 
-        $prevTotalQuery = Call::query();
-        $applyFilters($prevTotalQuery);
-        $prevTotalStats = $prevTotalQuery->whereBetween('called_at', [$prevDayStart, $prevDayEnd])
-            ->selectRaw('
-                COUNT(*) as calls,
-                COALESCE(SUM(payout), 0) as ca,
-                COALESCE(SUM(payout_source), 0) as reverse,
-                COALESCE(SUM(COALESCE(payout, 0) - COALESCE(payout_source, 0)), 0) as benefice,
-                COALESCE(SUM(total_duration), 0) as total_duration,
-                COALESCE(AVG(total_duration), 0) as avg_duration
-            ')
-            ->first();
+            return ['hour' => sprintf('%02d:00', $h)]
+                + $fields($cur->get($h, $zero), $prev->get($h, $zero), $rejected === null ? null : ($rejected[$h] ?? 0), $ds);
+        })->values();
 
-        $prevTotalCalls = $prevTotalStats ? (int) $prevTotalStats->calls : 0;
-        $prevTotalCa = $prevTotalStats ? round((float) $prevTotalStats->ca, 2) : 0;
-        $prevTotalReverse = $prevTotalStats ? round((float) $prevTotalStats->reverse, 2) : 0;
-        $prevTotalBenefice = $prevTotalStats ? round((float) $prevTotalStats->benefice, 2) : 0;
-        $prevTotalDuration = $prevTotalStats ? (int) $prevTotalStats->total_duration : 0;
-        $prevAvgDuration = $prevTotalStats ? round((float) $prevTotalStats->avg_duration) : 0;
-
-        // Variations totales
-        $callsVar = ($prevTotalCalls > 0) ? round((($totalCalls - $prevTotalCalls) / $prevTotalCalls) * 100, 1) : null;
-        $caVar = ($prevTotalCa > 0) ? round((($totalCa - $prevTotalCa) / $prevTotalCa) * 100, 1) : null;
-        $reverseVar = ($prevTotalReverse > 0) ? round((($totalReverse - $prevTotalReverse) / $prevTotalReverse) * 100, 1) : null;
-        $beneficeVar = ($prevTotalBenefice > 0) ? round((($totalBenefice - $prevTotalBenefice) / $prevTotalBenefice) * 100, 1) : null;
-        $totalDurationVar = ($prevTotalDuration > 0) ? round((($totalDuration - $prevTotalDuration) / $prevTotalDuration) * 100, 1) : null;
-        $avgDurationVar = ($prevAvgDuration > 0) ? round((($avgDuration - $prevAvgDuration) / $prevAvgDuration) * 100, 1) : null;
-
-        $dayName = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'][$currentDate->dayOfWeek];
-        $prevDayName = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'][$previousWeekDate->dayOfWeek];
-
-        // Heure actuelle en France pour le highlighting
-        $nowInFrance = \Carbon\Carbon::now('Europe/Paris');
-        $currentHour = $nowInFrance->hour;
+        // Journée : sommes des heures (mêmes appels que la rangée du jour) ; affichages : la rangée du jour elle-même
+        $sum = fn ($rows) => (object) array_map(fn ($k) => $rows->sum($k), array_combine($sumKeys, $sumKeys));
+        $totals = $fields($sum($cur), $sum($prev), $rejected === null ? null : array_sum($rejected), $disp['total']);
 
         return response()->json([
             'date' => $date,
-            'date_label' => $dayName . ' ' . $currentDate->format('d/m/Y'),
-            'comparison_date' => $previousWeekDate->format('Y-m-d'),
-            'comparison_label' => $prevDayName . ' ' . $previousWeekDate->format('d/m/Y'),
-            'current_hour' => $currentHour,
             // Aujourd'hui : chiffres jusqu'à cette heure de Paris
             'cutoff' => $cut?->format('H:i'),
-            'items' => $hourlyData,
-            'totals' => [
-                'calls' => $totalCalls,
-                'ca' => $totalCa,
-                'reverse' => $totalReverse,
-                'benefice' => $totalBenefice,
-                'total_duration' => $totalDuration,
-                'avg_duration' => $avgDuration,
-                'prev_calls' => $prevTotalCalls,
-                'prev_ca' => $prevTotalCa,
-                'prev_reverse' => $prevTotalReverse,
-                'prev_benefice' => $prevTotalBenefice,
-                'prev_total_duration' => $prevTotalDuration,
-                'prev_avg_duration' => $prevAvgDuration,
-                'calls_var' => $callsVar,
-                'ca_var' => $caVar,
-                'reverse_var' => $reverseVar,
-                'benefice_var' => $beneficeVar,
-                'total_duration_var' => $totalDurationVar,
-                'avg_duration_var' => $avgDurationVar,
-            ],
+            'items' => $items,
+            'totals' => $totals,
         ]);
     }
 
