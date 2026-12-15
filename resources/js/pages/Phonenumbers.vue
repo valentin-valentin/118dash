@@ -303,10 +303,13 @@ const act = {
     },
     added(r) {
         addOpen.value = false
-        // Créés, réactivés (case « Réactiver les numéros supprimés »), déjà dans le parc ; le routage de chacun est lancé
-        const parts = [r.created || !r.restored ? `${nb(r.created)} ajouté${r.created > 1 ? 's' : ''}` : '', r.restored ? `${r.created ? nf(r.restored) : nb(r.restored)} réactivé${r.restored > 1 ? 's' : ''}` : '', r.existing ? `${nf(r.existing)} déjà dans le parc` : '']
-        // Un numéro créé ou réactivé n'est attribuable qu'une fois déclaré chez Voxwide (tâche de voxnode118, toutes les 5 min)
-        const fresh = (r.created ?? 0) + (r.restored ?? 0)
+        // Créés, réactivés et recréés (case « Réactiver les numéros supprimés »), déjà dans le parc ; le routage de chacun est lancé
+        // « 2 numéros ajoutés · 1 réactivé · 3 recréés » : le premier compte porte « numéros »
+        const done = [[r.created, 'ajouté'], [r.restored, 'réactivé'], [r.recreated, 'recréé']].filter(([k]) => k)
+        if (!done.length) done.push([0, 'ajouté'])
+        const parts = [...done.map(([k, w], i) => `${i ? nf(k) : nb(k)} ${w}${k > 1 ? 's' : ''}`), r.existing ? `${nf(r.existing)} déjà dans le parc` : '']
+        // Un numéro créé, réactivé ou recréé n'est attribuable qu'une fois déclaré chez Voxwide (tâche de voxnode118, toutes les 5 min)
+        const fresh = (r.created ?? 0) + (r.restored ?? 0) + (r.recreated ?? 0)
         notice.value = { tone: 'ok', text: `${parts.filter(Boolean).join(' · ')}, routage lancé${fresh ? ' · déclaration chez Voxwide en cours (5 min au plus)' : ''}` }
         reload()
     },
@@ -399,20 +402,28 @@ if (import.meta.env.DEV) {
             addEl.value.provider = p.provider_id
             await until(() => document.querySelector('[role=dialog] .sum b'), 15000)
         },
-        // Liste avec des numéros supprimés, case « Réactiver » cochée (la vérification ne restaure rien)
+        // Liste avec des numéros supprimés, case « Réactiver » cochée (la vérification ne restaure rien) : la paire choisie est celle
+        // du premier supprimé, ceux de cette paire seraient réactivés, les autres recréés (ancien Provider · Company en pastilles)
         'ajouter-reactivation': async () => {
-            const del = (await getJson('/data/phonenumbers?state=deleted')).items.slice(0, 6).map((r) => r.number)
-            if (!del.length) throw new Error('aucun numéro supprimé')
+            // Seulement les numéros sans ligne active (la vérification le dit) : les autres seraient « déjà dans le parc »
+            const all = (await getJson('/data/phonenumbers?state=deleted')).items.slice(0, 500)
+            const chk = await postJson('/data/phonenumbers/bulk-import', { lines: all.map((d) => d.number), check: true })
+            const gone = new Set(chk.existing.filter((e) => e.deleted).map((e) => e.id))
+            const del = all.filter((d) => gone.has(d.id))
+            const ok = (d) => opt.pairs.find((p) => p.company_id === d.company_id && p.provider_id === d.provider_id) && opt.companies.some((c) => c.value === d.company_id && !c.off)
+            const p = del.find(ok)
+            if (!p) throw new Error('aucun numéro supprimé sur une paire active')
+            const same = (d) => d.company_id === p.company_id && d.provider_id === p.provider_id
+            const pick = [...del.filter(same).slice(0, 2), ...del.filter((d) => !same(d)).slice(0, 4)].map((r) => r.number)
             const act = (await getJson('/data/phonenumbers')).items.slice(0, 1).map((r) => r.number)
             addOpen.value = true
             await until(() => addEl.value)
-            addEl.value.text = ['08 99 11 22 33', '08 99 11 22 34', ...del, ...act].join('\n')
-            const p = opt.pairs[0]
+            addEl.value.text = ['08 99 11 22 33', '08 99 11 22 34', ...pick, ...act].join('\n')
             addEl.value.company = p.company_id
             await new Promise((r) => setTimeout(r, 50))
             addEl.value.provider = p.provider_id
             addEl.value.reactivate = true
-            await until(() => document.querySelector('[role=dialog] .rev'), 15000)
+            await until(() => document.querySelector('[role=dialog] .rev')?.textContent.includes('à recréer'), 15000)
         },
         bandeau: async () => (notice.value = { tone: 'ok', text: '3 numéros modifiés', action: 'Router ces numéros', act: () => {} }),
         'bandeau-erreur': async () => (notice.value = { tone: 'error', text: "Le routage de 3 numéros n'a pas pu être relancé.", detail: 'HTTP 500' }),

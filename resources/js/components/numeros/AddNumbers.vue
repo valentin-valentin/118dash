@@ -4,7 +4,10 @@
  * Chaque ligne est lue comme la recherche (08…, +33…, espaces et points acceptés) ; le serveur dit lesquels sont déjà
  * dans le parc (avec sa company, son provider et sa fiche) ; le bouton donne le nombre réel de numéros ajoutés. Le routage de
  * chaque numéro ajouté est lancé. Case « Réactiver les numéros supprimés » (décochée) : un numéro dont toutes les lignes sont
- * supprimées est remis dans le parc avec les réglages choisis (sa dernière ligne, historique gardé), puis routé.
+ * supprimées est remis dans le parc, puis routé. Même provider et même company que sa dernière ligne : elle est réactivée
+ * (historique gardé). Sinon une ligne neuve est créée et l'ancienne reste supprimée chez son ancienne company, avec ses appels
+ * (demande du propriétaire, 15/12). Le serveur dit lequel des deux pour chaque numéro : la vérification reçoit la company et le
+ * provider choisis, et l'aperçu montre l'ancien Provider · Company en pastilles.
  * Gabarit des fenêtres de saisie du kit (revues D2, N1, finition 3) : DetailDialog avec pied fixe (#foot) : l'erreur d'envoi à
  * gauche, Annuler puis le bouton principal à droite, comme Sources ; le pied reste en vue quelle que soit la longueur de la liste.
  */
@@ -15,6 +18,8 @@ import DetailDialog from '@/components/kit/DetailDialog.vue'
 import FormRow from '@/components/kit/FormRow.vue'
 import SelectField from '@/components/kit/SelectField.vue'
 import TextArea from '@/components/kit/TextArea.vue'
+import PcTags from '@/components/sources/PcTags.vue'
+import { ent } from '@/lib/entityColor'
 import { fmtNum, nf, postJson } from '@/lib/numeros'
 
 const open = defineModel('open', { type: Boolean, default: false })
@@ -25,26 +30,32 @@ const company = ref(null)
 const provider = ref(null)
 const dedicated = ref('')
 const reactivate = ref(false)
-const REACT_TIP = 'Un numéro supprimé est remis dans le parc avec les réglages choisis ; son historique est gardé. Il est réinscrit chez Voxnode et routé dans les minutes qui suivent.'
+const REACT_TIP = "Même provider et même company qu'avant : le numéro supprimé est réactivé, avec son historique, puis routé. Sinon, il est recréé pour la company choisie, puis routé ; l'ancienne ligne reste supprimée chez son ancienne company, avec ses appels."
 const check = ref(null)
 const checking = ref(false)
 const busy = ref(false)
 const error = ref('')
 
 const lines = computed(() => text.value.split(/[\r\n,;\t]+/).map((l) => l.trim()).filter(Boolean))
+// La company et le provider choisis partent avec la vérification : le serveur dit, pour chaque numéro supprimé, s'il serait
+// réactivé ou recréé. Seule la dernière réponse compte (une réponse lente ne remplace pas une plus récente).
+let seq = 0
 const runCheck = useDebounceFn(async () => {
+    const me = ++seq
     if (!lines.value.length) return (check.value = null)
     checking.value = true
     try {
-        check.value = await postJson('/data/phonenumbers/bulk-import', { lines: lines.value, check: true })
+        const r = await postJson('/data/phonenumbers/bulk-import', { lines: lines.value, check: true, company_id: company.value ? Number(company.value) : null, provider_id: provider.value ? Number(provider.value) : null })
+        if (me !== seq) return
+        check.value = r
         error.value = ''
     } catch (e) {
-        error.value = e.message
+        if (me === seq) error.value = e.message
     } finally {
-        checking.value = false
+        if (me === seq) checking.value = false
     }
 }, 400)
-watch(text, runCheck)
+watch([text, company, provider], runCheck)
 
 // Nouvelle saisie : pas de company désactivée (opt.companies les garde, en fin de liste, pour le filtre)
 const companies = computed(() => opt.companies.filter((c) => !c.off))
@@ -62,13 +73,26 @@ watch(company, () => {
 })
 watch(provider, () => (dedicated.value = ''))
 const n = computed(() => check.value?.new.length ?? 0)
-// Réactivés : comptés seulement case cochée ; sinon ils restent « supprimés du parc » dans « déjà dans le parc »
+// Réactivés et recréés : comptés seulement case cochée ; sinon ils restent « supprimés du parc » dans « déjà dans le parc ».
+// Case cochée sans company ni provider : le serveur ne peut pas encore dire lequel des deux (« pending »).
+const pair = computed(() => !!(company.value && provider.value))
 const r = computed(() => (reactivate.value ? check.value?.restorable ?? 0 : 0))
-const inParc = computed(() => (check.value?.existing.length ?? 0) - r.value)
-const total = computed(() => n.value + r.value)
-const ready = computed(() => total.value > 0 && company.value && provider.value && !checking.value)
+const rc = computed(() => (reactivate.value ? check.value?.recreatable ?? 0 : 0))
+const pending = computed(() => (reactivate.value && !pair.value ? check.value?.deleted ?? 0 : 0))
+const inParc = computed(() => (check.value?.existing.length ?? 0) - r.value - rc.value - pending.value)
+const total = computed(() => n.value + r.value + rc.value + pending.value)
+const ready = computed(() => n.value + r.value + rc.value > 0 && pair.value && !checking.value)
 const nb = (k) => `${nf(k)} numéro${k > 1 ? 's' : ''}`
-const label = computed(() => (!total.value ? 'Ajouter' : !r.value ? `Ajouter ${nb(n.value)}` : !n.value ? `Réactiver ${nb(r.value)}` : `Ajouter ${nf(n.value)} et réactiver ${nf(r.value)}`))
+const pl = (k, one, many) => (k > 1 ? many : one)
+// « Ajouter 2 numéros » pour un seul geste ; « Ajouter 2, réactiver 1, recréer 3 » pour plusieurs
+const label = computed(() => {
+    const acts = [['Ajouter', n.value], ['Réactiver', r.value], ['Recréer', rc.value]].filter(([, k]) => k)
+    if (!acts.length) return 'Ajouter'
+    if (acts.length === 1) return `${acts[0][0]} ${nb(acts[0][1])}`
+    return acts.map(([v, k], i) => `${i ? v.toLowerCase() : v} ${nf(k)}`).join(', ')
+})
+// Clé d'une ligne déjà en base, selon la case et la réponse du serveur
+const kind = (e) => (!e.deleted ? 'déjà dans le parc' : !reactivate.value ? 'supprimé du parc' : e.action === 'restore' ? 'à réactiver' : e.action === 'recreate' ? 'à recréer' : 'supprimé du parc')
 // États pour les captures et les contrôles (ui:shots, ui:check), hors production : la page les déclare (rien n'est ajouté)
 defineExpose(import.meta.env.DEV ? { text, company, provider, reactivate } : {})
 async function submit() {
@@ -99,12 +123,13 @@ async function submit() {
                 <!-- Le résumé n'apparaît qu'avec la liste : l'exemple de la zone de texte dit déjà quoi y coller -->
                 <div v-if="lines.length" class="sum">
                     <template v-if="check">
-                        <p><b>{{ nf(n) }} numéro{{ n > 1 ? 's' : '' }} à ajouter</b><template v-if="r"> · <span class="nw"><b>{{ nf(r) }} {{ r > 1 ? 'seraient réactivés' : 'serait réactivé' }}</b> (supprimé{{ r > 1 ? 's' : '' }} auparavant)</span></template><template v-if="inParc"> · <span class="nw">{{ nf(inParc) }} déjà dans le parc</span></template><template v-if="check.duplicates?.length"> · <span class="nw">{{ nf(check.duplicates.length) }} en double dans la liste</span></template><template v-if="check.unreadable.length"> · <span class="ui-neg">{{ nf(check.unreadable.length) }} illisible{{ check.unreadable.length > 1 ? 's' : '' }}</span></template></p>
+                        <p><b>{{ nf(n) }} numéro{{ n > 1 ? 's' : '' }} à ajouter</b><template v-if="r"> · <b class="nw">{{ nf(r) }} {{ pl(r, 'serait réactivé', 'seraient réactivés') }}</b> ({{ pl(r, 'supprimé', 'supprimés') }} auparavant, même provider et company)</template><template v-if="rc"> · <b class="nw">{{ nf(rc) }} {{ pl(rc, 'serait recréé', 'seraient recréés') }}</b> pour la company choisie (avant : autre provider ou company)</template><template v-if="pending"> · <span class="nw">{{ nf(pending) }} {{ pl(pending, 'supprimé', 'supprimés') }} auparavant</span> (réactivé{{ pending > 1 ? 's' : '' }} ou recréé{{ pending > 1 ? 's' : '' }} selon la company et le provider)</template><template v-if="inParc"> · <span class="nw">{{ nf(inParc) }} déjà dans le parc</span></template><template v-if="check.duplicates?.length"> · <span class="nw">{{ nf(check.duplicates.length) }} en double dans la liste</span></template><template v-if="check.unreadable.length"> · <span class="ui-neg">{{ nf(check.unreadable.length) }} illisible{{ check.unreadable.length > 1 ? 's' : '' }}</span></template></p>
                         <ul v-if="check.unreadable.length || check.existing.length || check.duplicates?.length" class="rev">
                             <li v-for="(l, i) in check.unreadable.slice(0, 50)" :key="`u${i}`"><span class="k ui-neg">illisible</span><span class="t">{{ l }}</span></li>
                             <li v-for="(n, i) in (check.duplicates ?? []).slice(0, 50)" :key="`d${i}`"><span class="k ui-muted">en double</span><span class="t">{{ fmtNum(n) }}</span></li>
-                            <!-- Déjà présent : sa company et son provider (une erreur d'import se voit), le numéro ouvre sa fiche -->
-                            <li v-for="e in check.existing.slice(0, 50)" :key="e.number"><span class="k" :class="!(e.deleted && reactivate) && 'ui-muted'">{{ e.deleted ? (reactivate ? 'à réactiver' : 'supprimé du parc') : 'déjà dans le parc' }}</span><span class="t"><button v-if="e.id" type="button" class="ui-lnk" :title="`Fiche de ${fmtNum(e.number)}`" @click="act.openSheet(e.id)">{{ fmtNum(e.number) }}</button><template v-else>{{ fmtNum(e.number) }}</template><span v-if="e.company || e.provider" class="ui-muted"> · {{ e.provider ?? '—' }} · {{ e.company ?? '—' }}</span></span></li>
+                            <!-- Déjà présent : son Provider · Company en pastilles (une erreur d'import se voit ; « était chez » quand il est recréé
+                                 ailleurs), le numéro ouvre sa fiche -->
+                            <li v-for="e in check.existing.slice(0, 50)" :key="e.number"><span class="k" :class="!['à réactiver', 'à recréer'].includes(kind(e)) && 'ui-muted'">{{ kind(e) }}</span><span class="t" :title="`${e.provider ?? '—'} · ${e.company ?? '—'}`"><button v-if="e.id" type="button" class="ui-lnk" :title="`Fiche de ${fmtNum(e.number)}`" @click="act.openSheet(e.id)">{{ fmtNum(e.number) }}</button><template v-else>{{ fmtNum(e.number) }}</template><template v-if="e.company || e.provider"><span class="ui-muted"> · {{ kind(e) === 'à recréer' ? 'était chez ' : '' }}</span><PcTags :p="{ provider: ent('provider', e.provider), company: ent('company', e.company) }" /></template></span></li>
                         </ul>
                     </template>
                     <p v-else class="ui-muted">Lecture de la liste…</p>

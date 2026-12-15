@@ -381,9 +381,14 @@ class PhonenumberController extends Controller
     /**
      * Ajout d'une liste de numéros (08… ou +33…, espaces et points acceptés). Avec « check », rien n'est créé :
      * la réponse dit, ligne par ligne, ce qui serait ajouté, ce qui est déjà dans le parc, ce qui est illisible.
-     * Avec « reactivate », un numéro dont toutes les lignes sont supprimées est remis dans le parc : sa dernière ligne supprimée
-     * (une seule, pour garder son historique sans créer deux lignes actives) est restaurée avec les réglages choisis, puis routée.
-     * sip_registered n'est pas touché : voxnode118 le pose après la réinscription chez Voxnode.
+     * Avec « reactivate », un numéro dont toutes les lignes sont supprimées est remis dans le parc :
+     *  - même company ET même provider que le formulaire : sa dernière ligne supprimée (une seule, pour garder son historique
+     *    sans créer deux lignes actives) est restaurée, libérée, puis routée ;
+     *  - company ou provider différent : une ligne neuve est créée comme un numéro neuf ; l'ancienne reste supprimée, rattachée à
+     *    son ancienne company. Plusieurs écrans rattachent les appels à la company ACTUELLE du numéro (Dashboard, Appels) : restaurer
+     *    l'ancienne ligne sous une autre company y ferait passer ses anciens appels (demande du propriétaire, 15/12).
+     * sip_registered n'est pas touché à la restauration (voxnode118 le pose après la réinscription chez Voxnode) ; une ligne
+     * recréée part à 0, comme toute création.
      */
     public function bulkImport(Request $request): JsonResponse
     {
@@ -411,27 +416,40 @@ class PhonenumberController extends Controller
             $n ? $numbers[$n] = true : $unreadable[] = $line;
         }
         $numbers = array_keys($numbers);
+        $companyId = isset($v['company_id']) ? (int) $v['company_id'] : null;
+        $providerId = isset($v['provider_id']) ? (int) $v['provider_id'] : null;
         // Un numéro présent deux fois (supprimé puis remis dans le parc, N2) : une seule ligne, « déjà dans le parc »
         // Avec sa company, son provider et sa fiche (le numéro actif, sinon le dernier supprimé) : une erreur d'import se voit (revue O9)
+        // Numéro sans ligne active : « restore » si sa dernière ligne a la company et le provider du formulaire, sinon « recreate »
+        // (null tant que le formulaire n'a pas les deux, en vérification)
         $existing = Phonenumber::withTrashed()->with(['company:id,name', 'provider:id,name'])->whereIn('phonenumber', $numbers)
             ->get(['id', 'phonenumber', 'deleted_at', 'company_id', 'provider_id'])
             ->groupBy('phonenumber')
-            ->map(function ($g, $n) {
+            ->map(function ($g, $n) use ($companyId, $providerId) {
                 $p = $g->firstWhere('deleted_at', null) ?? $g->sortByDesc('deleted_at')->first();
+                $deleted = $p->deleted_at !== null;
+                $same = (int) $p->company_id === $companyId && (int) $p->provider_id === $providerId;
 
-                return ['number' => $n, 'deleted' => $p->deleted_at !== null, 'id' => $p->id, 'company' => $p->company?->name, 'provider' => $p->provider?->name];
+                return ['number' => $n, 'deleted' => $deleted, 'id' => $p->id, 'company' => $p->company?->name, 'provider' => $p->provider?->name,
+                    'action' => ! $deleted || ! $companyId || ! $providerId ? null : ($same ? 'restore' : 'recreate')];
             })->values();
         $new = array_values(array_diff($numbers, $existing->pluck('number')->all()));
-        // Numéros sans aucune ligne active : la ligne retenue ci-dessus est leur dernière ligne supprimée
-        $restorable = $existing->where('deleted', true)->pluck('id')->values();
+        $restorable = $existing->where('action', 'restore');
+        $recreatable = $existing->where('action', 'recreate');
 
         if ($request->boolean('check')) {
-            return response()->json(['new' => $new, 'existing' => $existing, 'restorable' => $restorable->count(), 'unreadable' => $unreadable, 'duplicates' => $duplicates]);
+            return response()->json(['new' => $new, 'existing' => $existing, 'deleted' => $existing->where('deleted', true)->count(),
+                'restorable' => $restorable->count(), 'recreatable' => $recreatable->count(), 'unreadable' => $unreadable, 'duplicates' => $duplicates]);
         }
-        $restore = $request->boolean('reactivate') ? $restorable : collect();
-        $set = ['company_id' => $v['company_id'], 'provider_id' => $v['provider_id'], 'only_source_id' => $v['only_source_id'] ?? null];
-        [$ids, $restored] = DB::transaction(function () use ($new, $restore, $set) {
-            $ids = collect($new)->map(fn ($n) => Phonenumber::create(['phonenumber' => $n, ...$set])->id);
+        $reactivate = $request->boolean('reactivate');
+        $restore = $reactivate ? $restorable->pluck('id')->values() : collect();
+        $recreate = $reactivate ? $recreatable->pluck('number')->values() : collect();
+        $set = ['company_id' => $companyId, 'provider_id' => $providerId, 'only_source_id' => $v['only_source_id'] ?? null];
+        [$ids, $restored, $recreated] = DB::transaction(function () use ($new, $restore, $recreate, $set) {
+            // Création, numéro neuf ou recréé : le même code (sip_registered à 0 par défaut, comme toute création)
+            $create = fn ($n) => Phonenumber::create(['phonenumber' => $n, ...$set])->id;
+            $ids = collect($new)->map($create);
+            $recreated = $recreate->map($create);
             $restored = Phonenumber::onlyTrashed()->whereIn('id', $restore)->get()->each(function ($p) use ($set) {
                 $p->restore();
                 // La ligne repart libre : mêmes champs que voxnode118 remet à null en libérant un numéro (UnassignPhoneNumber.php,
@@ -441,14 +459,15 @@ class PhonenumberController extends Controller
                     'source_id' => null, 'target' => null, 'assigned_at' => null, 'display_expires_at' => null, 'real_expires_at' => null])->save();
             })->pluck('id');
 
-            return [$ids, $restored];
+            return [$ids, $restored, $recreated];
         });
-        foreach ($ids->concat($restored) as $id) {
+        foreach ($ids->concat($restored)->concat($recreated) as $id) {
             DashboardRoutePhoneNumber::dispatch($id);
         }
 
         return response()->json(['created' => $ids->count(), 'ids' => $ids, 'restored' => $restored->count(), 'restored_ids' => $restored,
-            'existing' => $existing->count() - $restored->count(), 'unreadable' => count($unreadable)]);
+            'recreated' => $recreated->count(), 'recreated_ids' => $recreated,
+            'existing' => $existing->count() - $restored->count() - $recreated->count(), 'unreadable' => count($unreadable)]);
     }
 
     // ─── Outils ──────────────────────────────────────────────────────────────
